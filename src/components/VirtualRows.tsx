@@ -2,11 +2,21 @@
 // A long list, or a grid of cards, of which only what is near the view is drawn (docs/14,
 // Spatial navigation). The screen's own scroll area scrolls it.
 import { defaultRangeExtractor, useVirtualizer, type Range, type Rect } from '@tanstack/react-virtual';
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { CardPlace, roomFor, type CardKind } from './cardRoom';
 import { ListSize } from './listSize';
+import { ListParts } from './ListParts';
 import { useHeldFocus } from './useHeldFocus';
 import { bringIntoView, CARD_MARGIN } from './intoView';
-import { cn } from './ui/cn';
 
 /** Rows drawn beyond the view in each direction, so that focus always has where to go. */
 const OVERSCAN = 3;
@@ -21,9 +31,12 @@ export function VirtualRows<T>({
   items,
   keyOf,
   children,
+  menu,
   rowHeight,
-  gap = 0,
-  cardWidth,
+  gap: apart = 0,
+  cards,
+  preview,
+  onQuickView,
   reveal,
   onNearEnd,
 }: {
@@ -31,14 +44,23 @@ export function VirtualRows<T>({
   items: readonly T[];
   keyOf: (item: T) => string;
   children: (item: T) => ReactNode;
+  /** The context menu of an item. */
+  menu?: (item: T) => ReactNode;
   /**
    * A first guess, for each item where rows differ, and so one for each kind of row. Once rows
    * are drawn, they have the say for the others of their kind.
    */
   rowHeight: number | ((item: T) => number);
   gap?: number;
-  /** Makes it a grid: as many cards of this width in a row as fit, the rest of it in the gaps. */
-  cardWidth?: number;
+  /**
+   * Makes it a grid of these cards, which share its width from edge to edge. The gap is that of the
+   * cards, and a first guess for the height is for one of the least width.
+   */
+  cards?: CardKind;
+  /** What a card holds back: a `PreviewCard`. */
+  preview?: (item: T) => ReactNode;
+  /** Asked for by the key of the preview where there is no room for one. */
+  onQuickView?: (item: T) => void;
   /** An item to bring into view and focus. A new object asks again. */
   reveal?: { key: string };
   /**
@@ -49,7 +71,12 @@ export function VirtualRows<T>({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const size = useContext(ListSize);
-  const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, rows: NONE });
+  const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, rows: NONE });
+  /** How the cards of a grid share its width. Nothing before it is laid out. */
+  const [shared, setShared] = useState<{ count: number; width: number; gap: number }>();
+  const gap = shared?.gap ?? apart;
+  const place = useMemo(() => shared && { width: shared.width }, [shared]);
+  const isGrid = cards !== undefined;
   const [focused, setFocused] = useState<string | undefined>(reveal?.key);
   // Kept mounted like a focused one, so that it is there to take the focus.
   const [asked, setAsked] = useState(reveal);
@@ -57,7 +84,7 @@ export function VirtualRows<T>({
     setAsked(reveal);
     if (reveal) setFocused(reveal.key);
   }
-  const columns = cardWidth ? Math.max(1, Math.floor((layout.width + gap) / (layout.card + gap))) : 1;
+  const columns = shared?.count ?? 1;
   const guessOf = (row: number) => (typeof rowHeight === 'number' ? rowHeight : rowHeight(items[row * columns]!));
   const focusedAt = focused === undefined ? -1 : items.findIndex((item) => keyOf(item) === focused);
 
@@ -70,7 +97,9 @@ export function VirtualRows<T>({
     if (focusedAt >= 0) stood.current = focusedAt;
     if (held.current && at >= 0 && document.activeElement === document.body) {
       const item = list.current?.querySelector(`[aria-posinset="${at + 1}"]`);
-      item?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
+      // An item may say which of its controls goes on with what was done to the last one.
+      const next = item?.querySelector<HTMLElement>('[data-goes-on]') ?? item?.querySelector<HTMLElement>('a, button');
+      next?.focus({ preventScroll: true });
     }
   });
   useLayoutEffect(() => giveBack(), [columns, items, focusedAt]);
@@ -88,46 +117,51 @@ export function VirtualRows<T>({
     const element = list.current;
     const scroller = element?.closest('main');
     if (!element || !scroller) return;
-    let next = { width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, rows: NONE };
+    if (cards) {
+      const room = roomFor(element, cards, false, size);
+      const same = shared?.width === room.width && shared.count === room.count && shared.gap === room.gap;
+      // The rows are of another height then, and are looked at once they are drawn anew.
+      if (!same) return setShared({ count: room.count, width: room.width, gap: room.gap });
+    }
+    let next = { width: size?.width ?? 0, top: 0, rows: NONE };
     // A test names the room, which has no layout of its own to measure.
     if (!size) {
-      // A card is wider and taller in controller mode, so the drawn one has the say.
-      const drawn = cardWidth ? element.querySelector<HTMLElement>('[role="listitem"] > *') : null;
-      const card = cardWidth ? drawn?.offsetWidth || cardWidth : 0;
       // Where the list begins in the scrolled content, whatever it is positioned against.
       const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
       // A guess in pixels knows nothing of the text size, or of a row that took a second line, so
       // the drawn rows have the say for the others of their kind, which is what brings Back to the
-      // same place in a long one. Each kind is learned once for a width and a size of card. Rows
-      // are not all as tall, and a guess that followed whichever of them is drawn first would
-      // change what is drawn, and so itself, without end.
+      // same place in a long one. Each kind is learned once for a width. Rows are not all
+      // as tall, and a guess that followed whichever of them is drawn first would change what is
+      // drawn, and so itself, without end.
       const width = element.offsetWidth;
-      const rows = new Map(width === layout.width && card === layout.card ? layout.rows : NONE);
+      const rows = new Map(width === layout.width ? layout.rows : NONE);
       const seen = new Map<number, number[]>();
       for (const row of element.querySelectorAll<HTMLElement>(':scope > [data-index]')) {
         const guess = guessOf(Number(row.dataset.index));
         if (row.offsetHeight && !rows.has(guess)) seen.set(guess, [...(seen.get(guess) ?? []), row.offsetHeight]);
       }
       for (const [guess, tall] of seen) rows.set(guess, median(tall));
-      next = { width, top: Math.round(top), card, rows };
+      next = { width, top: Math.round(top), rows };
     }
-    const { width, top, card } = layout;
-    const same = width === next.width && top === next.top && card === next.card;
+    const same = layout.width === next.width && layout.top === next.top;
     if (same && layout.rows.size === next.rows.size) return;
     setLayout(next);
   });
-  // What is above the list can grow, such as a header that has loaded.
-  useLayoutEffect(() => measure());
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => measure());
-    if (list.current) observer.observe(list.current);
+    // What the list stands in too: that grows with what is above the list, such as a header that
+    // has loaded, which moves the list and leaves its size alone.
+    for (let element: HTMLElement | null = list.current; element; element = element.parentElement) {
+      observer.observe(element);
+      if (element.tagName === 'MAIN') break;
+    }
     return () => observer.disconnect();
   }, []);
 
   // It hands out functions that must not be memoised, which nothing here does.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
-    count: Math.ceil(items.length / columns),
+    count: cards && !shared ? 0 : Math.ceil(items.length / columns),
     getScrollElement: () => list.current?.closest('main') ?? null,
     estimateSize: (row) => layout.rows.get(guessOf(row)) ?? guessOf(row),
     gap,
@@ -154,6 +188,10 @@ export function VirtualRows<T>({
 
   // Working out what to draw brings the range in view up to date.
   const drawn = virtualizer.getVirtualItems();
+  // At once, for a list that comes or changes, until it has said all there is to learn. From then on
+  // a size that changes is what asks for it: a scroll would have the layout worked out each time.
+  const isDrawn = drawn.length > 0;
+  useLayoutEffect(() => measure(), [items, cards, shared, size, layout, isDrawn]);
   // Asked of the range in view, not of what is drawn: a focused row far down is drawn too.
   const nearEnd = (virtualizer.range?.endIndex ?? -1) >= Math.ceil(items.length / columns) - 1 - OVERSCAN;
   const reachedEnd = useEffectEvent(() => onNearEnd?.());
@@ -162,47 +200,48 @@ export function VirtualRows<T>({
   });
 
   return (
-    <div
-      ref={list}
-      role="list"
-      aria-label={label}
-      className="relative w-full"
-      style={{ height: virtualizer.getTotalSize() }}
-      {...holding}
-    >
-      {drawn.map((row) => (
-        <div
-          key={row.key}
-          // Only its items are told to a screen reader.
-          role="presentation"
-          ref={size ? undefined : virtualizer.measureElement}
-          data-index={row.index}
-          className="absolute inset-x-0 top-0 grid"
-          style={{
-            transform: `translateY(${row.start - layout.top}px)`,
-            gridTemplateColumns: cardWidth ? `repeat(${columns}, ${layout.card}px)` : 'minmax(0, 1fr)',
-            columnGap: gap,
-            justifyContent: cardWidth ? 'space-between' : undefined,
-          }}
-        >
-          {items.slice(row.index * columns, (row.index + 1) * columns).map((item, column) => (
-            <div
-              key={keyOf(item)}
-              role="listitem"
-              aria-setsize={items.length}
-              aria-posinset={row.index * columns + column + 1}
-              // As wide as its card and not as its place, or the measured card would be the guess.
-              className={cn(cardWidth && ['w-fit', CARD_MARGIN])}
-              onFocus={(event) => {
-                setFocused(keyOf(item));
-                if (cardWidth) bringIntoView(event);
-              }}
-            >
-              {children(item)}
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
+    <ListParts items={items} keyOf={keyOf} menu={menu} preview={preview} onQuickView={onQuickView}>
+      <div
+        ref={list}
+        role="list"
+        aria-label={label}
+        data-nav-group="grid"
+        className="relative w-full"
+        style={{ height: virtualizer.getTotalSize() }}
+        {...holding}
+      >
+        {drawn.map((row) => (
+          <div
+            key={row.key}
+            // Only its items are told to a screen reader.
+            role="presentation"
+            ref={size ? undefined : virtualizer.measureElement}
+            data-index={row.index}
+            className="absolute inset-x-0 top-0 grid"
+            style={{
+              transform: `translateY(${row.start - layout.top}px)`,
+              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+              columnGap: gap,
+            }}
+          >
+            {items.slice(row.index * columns, (row.index + 1) * columns).map((item, column) => (
+              <div
+                key={keyOf(item)}
+                role="listitem"
+                aria-setsize={items.length}
+                aria-posinset={row.index * columns + column + 1}
+                className={isGrid ? CARD_MARGIN : undefined}
+                onFocus={(event) => {
+                  setFocused(keyOf(item));
+                  if (isGrid) bringIntoView(event);
+                }}
+              >
+                {place ? <CardPlace value={place}>{children(item)}</CardPlace> : children(item)}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </ListParts>
   );
 }

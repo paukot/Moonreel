@@ -16,15 +16,17 @@ mod identity;
 mod image_protocol;
 mod licences;
 mod lifecycle;
+mod local_runtime;
 mod logging;
+mod notifications;
 mod overrides;
 mod player;
 mod reset;
 mod restart;
 mod screensaver;
-mod setup;
 mod start;
 mod state;
+mod trackers;
 mod updater;
 #[cfg(test)]
 mod updater_key;
@@ -35,7 +37,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use moonreel_common::paths::AppPaths;
-use moonreel_storage::history_file;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
 use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder, Window};
@@ -46,24 +47,20 @@ use crate::folders::Folders;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::restart::ThisProgram;
+use crate::start::StartClock;
 use crate::state::{AppState, Places};
 
 /// Longer than a slow machine needs to draw the first screen.
 const GO_ON_AFTER: Duration = Duration::from_secs(5);
 
 pub fn run() -> tauri::Result<()> {
+    let clock = StartClock::begin();
     let builder = tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
         .plugin(tauri_plugin_single_instance::init(|app, args, _folder| {
             lifecycle::show_window(app);
             for arg in args {
-                if arg.starts_with("moonreel://auth/") {
-                    use tauri::Emitter;
-                    let _ = app.emit(
-                        events::AUTH_CALLBACK_EVENT,
-                        events::AuthCallback { raw_url: arg },
-                    );
-                }
+                trackers::open_link(app, arg);
             }
         }))
         .plugin(
@@ -82,7 +79,6 @@ pub fn run() -> tauri::Result<()> {
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
-            commands::app::app_close_answer,
             commands::app::app_log,
             commands::app::app_licences,
             commands::app::app_open_external,
@@ -95,12 +91,19 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_quit,
             commands::app::app_set_host_strings,
             commands::app::app_show_window,
-            commands::catalog::catalog_home,
-            commands::catalog::catalog_identify,
-            commands::catalog::catalog_match_results,
-            commands::catalog::catalog_open_result,
+            commands::catalog::catalog_rows,
+            commands::catalog::catalog_taste,
+            commands::catalog::catalog_schedule,
+            commands::catalog::catalog_filters,
+            commands::catalog::catalog_studio,
+            commands::catalog::catalog_staff,
+            commands::catalog::catalog_character,
+            commands::catalog::catalog_cast,
+            commands::catalog::catalog_open_link,
             commands::catalog::catalog_rematch,
+            commands::catalog::catalog_search,
             commands::catalog::catalog_search_metadata,
+            commands::catalog::catalog_search_own,
             commands::catalog::catalog_check_connection,
             commands::catalog::catalog_show,
             commands::catalog::catalog_episode_metadata,
@@ -115,25 +118,34 @@ pub fn run() -> tauri::Result<()> {
             commands::local_library::local_roots_list,
             commands::local_library::local_scan,
             commands::local_library::local_show_files,
-            commands::local_library::local_show_groups,
+            commands::local_library::local_shows,
             commands::local_library::local_purge_missing,
             commands::local_library::local_unmatched_list,
             commands::history::history_clear,
             commands::history::history_forget_search,
             commands::history::history_hide_continue,
-            commands::history::history_import_anicli,
             commands::history::history_list,
             commands::history::history_recent_searches,
             commands::history::history_record_search,
             commands::history::history_remove,
+            commands::library::library_add_collection,
+            commands::library::library_collections,
+            commands::library::library_delete_collection,
+            commands::library::library_entry,
             commands::library::library_export,
             commands::library::library_import,
             commands::library::library_list,
             commands::library::library_remove,
+            commands::library::library_remove_many,
             commands::library::library_set_entry,
+            commands::library::library_set_statuses,
+            commands::notifications::notifications_list,
+            commands::notifications::notifications_mark_read,
             commands::player::player_command,
             commands::player::player_list_backends,
             commands::player::player_pick_subtitle,
+            commands::player::player_show_playback,
+            commands::player::player_forget_playback,
             commands::player::player_play,
             commands::player::player_state,
             commands::library::progress_set,
@@ -142,19 +154,32 @@ pub fn run() -> tauri::Result<()> {
             commands::settings::settings_reset,
             commands::settings::settings_set,
             commands::setup::setup_accept_notice,
-            commands::setup::setup_cancel,
             commands::setup::setup_choose_path,
             commands::setup::setup_clear_path,
             commands::setup::setup_finish,
-            commands::setup::setup_install,
-            commands::setup::setup_load_list,
-            commands::setup::setup_remove,
             commands::setup::setup_status,
+            commands::stats::stats_overview,
             commands::trackers::trackers_begin_login,
+            commands::trackers::trackers_clients,
+            commands::trackers::trackers_compare,
             commands::trackers::trackers_conflict_resolve,
             commands::trackers::trackers_conflicts_list,
             commands::trackers::trackers_disconnect,
             commands::trackers::trackers_finish_login,
+            commands::trackers::trackers_missing,
+            commands::trackers::trackers_activity,
+            commands::trackers::trackers_following,
+            commands::trackers::trackers_like,
+            commands::trackers::trackers_mal_profile,
+            commands::trackers::trackers_mal_show,
+            commands::trackers::trackers_profile,
+            commands::trackers::trackers_favourites,
+            commands::trackers::trackers_set_favourite,
+            commands::trackers::trackers_show,
+            commands::trackers::trackers_recommend,
+            commands::trackers::trackers_notifications,
+            commands::trackers::trackers_queue,
+            commands::trackers::trackers_retry,
             commands::trackers::trackers_status,
             commands::trackers::trackers_sync_now,
             commands::updates::updates_cancel_app,
@@ -165,19 +190,22 @@ pub fn run() -> tauri::Result<()> {
         ])
         // The window starts hidden so no blank frame is seen, and the page shows it once it
         // has drawn itself.
-        .on_page_load(|webview, payload| match payload.event() {
-            // Also when it is loaded again: the page before has gone.
-            PageLoadEvent::Started => webview.state::<AppState>().set_page_listens(false),
-            PageLoadEvent::Finished => go_on_if_the_page_does_not_report(webview.window()),
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                go_on_if_the_page_does_not_report(webview.window());
+            }
         })
         .on_window_event(lifecycle::on_window_event)
-        .setup(|app| Ok(start(app)?))
+        .setup(|app| Ok(start(app, clock)?))
         .build(tauri::generate_context!())?;
     let ended = Arc::new(OnceLock::new());
     let at_exit = ended.clone();
     let code = app.run_return(move |app, event| {
         if let RunEvent::Exit = event {
             let state = app.state::<AppState>();
+            // Free the OpenGL render context synchronously on the GTK main thread before
+            // `block_on(state.close())` blocks the main loop and shuts down `libmpv`.
+            state.video_surface().detach_sync_on_exit();
             tauri::async_runtime::block_on(state.close());
             let folders = app.state::<Folders>().inner().clone();
             let again = state
@@ -206,10 +234,9 @@ pub fn run() -> tauri::Result<()> {
 /// A page whose script failed never shows its window. It still has to be seen, and closed.
 /// Nothing is kept for such a page any longer either.
 fn go_on_if_the_page_does_not_report(window: Window) {
-    std::thread::spawn(move || {
-        std::thread::sleep(GO_ON_AFTER);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(GO_ON_AFTER).await;
         let state = window.state::<AppState>();
-        state.set_page_listens(true);
         let was_closed = state.background().is_hidden();
         if !was_closed && matches!(window.is_visible(), Ok(false)) {
             tracing::warn!("the page did not show the window");
@@ -222,7 +249,7 @@ fn go_on_if_the_page_does_not_report(window: Window) {
 /// The start-up order of docs/03-architecture.md: storage, settings, the catalog, the player,
 /// then the window. An error returned here ends the app without a window, so a storage failure
 /// is kept in the state for the page to show.
-fn start(app: &mut App) -> tauri::Result<()> {
+fn start(app: &mut App, clock: StartClock) -> tauri::Result<()> {
     let overrides = overrides::read(|name| std::env::var_os(name));
     // Before anything could put another file in its place.
     let this_program = ThisProgram::read(&overrides);
@@ -255,7 +282,6 @@ fn start(app: &mut App) -> tauri::Result<()> {
     }
 
     let defaults = SettingsDefaults {
-        downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
         pre_release: app.package_info().version.major == 0,
     };
     let places = Places {
@@ -272,18 +298,16 @@ fn start(app: &mut App) -> tauri::Result<()> {
         version,
         logging,
     ));
+    clock.database_is_open();
     state.start_catalog(paths.images(), &overrides);
+    let tracker_events = state.start_trackers(paths.data().join("tracker-tokens.json"));
     state.start_updater(&overrides);
-    // A build for testing keeps it with its other data: no run of one touches the user's own.
-    let history = match &overrides.data {
-        Some(root) => root.join("ani-hsts"),
-        None => history_file(|name| std::env::var_os(name), &places.home),
-    };
-    state.start_history(history);
     let told = tauri::async_runtime::block_on(state.start_services(places));
     app.manage(state);
     app.manage(folders);
     app.manage(this_program);
+    app.manage(overrides);
+    app.manage(clock);
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         start::keep_debug_bounded(&handle.state::<AppState>()).await;
@@ -294,10 +318,15 @@ fn start(app: &mut App) -> tauri::Result<()> {
     if let Ok(updater) = state.updater() {
         updater::forward_events(app.handle(), &updater.service);
     }
+    if let Some(events) = tracker_events {
+        trackers::forward_events(app.handle(), events);
+    }
+    for arg in std::env::args().skip(1) {
+        trackers::open_link(app.handle(), arg);
+    }
     if let (Ok(player), Some(told)) = (state.player(), told) {
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
-        setup::forward_events(app.handle(), told.setup);
         lifecycle::follow_the_player(app.handle(), player);
     }
 
@@ -309,6 +338,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         let window = WebviewWindowBuilder::from_config(app.handle(), window)?;
         let window = appearance::prepare(window, &settings).build()?;
         web_process::watch(&window)?;
+        web_process::keep_few_pictures(&window)?;
         if let Err(error) = state.video_surface().install(&window) {
             tracing::warn!(%error, "embedded video surface could not be installed");
         }
@@ -336,18 +366,13 @@ fn report_the_connection(app: &AppHandle) {
 fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {
     if let Some(root) = &overrides.data {
         let under = |name| root.join(name);
-        let paths = AppPaths::new(root.clone(), under("cache"), under("logs"), under("videos"));
+        let paths = AppPaths::new(root.clone(), under("cache"), under("logs"));
         return Ok(paths.for_testing());
     }
     let path = app.path();
     let data = path.app_data_dir()?;
     let logs = data.join("logs");
-    // A minimal Linux system has no videos folder configured.
-    let videos = match path.video_dir() {
-        Ok(folder) => folder,
-        Err(_) => path.home_dir()?.join("Videos"),
-    };
-    let paths = AppPaths::new(data, path.app_cache_dir()?, logs, videos);
+    let paths = AppPaths::new(data, path.app_cache_dir()?, logs);
     // Fails on a system without one.
     let runtime = path.runtime_dir().ok();
     Ok(paths.with_system_folders(path.app_config_dir().ok(), runtime.as_deref()))

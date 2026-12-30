@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// "Wrong show?" (docs/02): what the source calls the show, what it was matched to, and the two
-// ways to set that right. Each opening is a dialog of its own, so it is mounted by a new key.
+// "Wrong show?" (docs/02): what the show was found as, what it was matched to, and the way to
+// set that right. Each opening is a dialog of its own, so it is mounted by a new key.
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type SubmitEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import type { AnilistId } from '../api/bindings/AnilistId';
 import type { CatalogShow } from '../api/bindings/CatalogShow';
-import type { Rematch } from '../api/bindings/Rematch';
 import type { ShowInfo } from '../api/bindings/ShowInfo';
 import type { WantedShow } from '../api/bindings/WantedShow';
 import { commands } from '../api/commands';
-import { coverUrl } from '../api/images';
+import { ASKED_ANEW } from '../app/lifetimes';
+import { coverOf, type PictureSource } from '../api/images';
 import { toIpcError } from '../api/ipc';
 import { errorText } from '../app/errorText';
 import { useSettings } from '../app/queries';
 import { cardFacts, showTitle, titleLang } from '../features/show/facts';
 import { useRematch } from '../features/show/useRematch';
 import { Facts } from './Facts';
+import { Picture } from './Picture';
 import { LoadError } from './LoadError';
 import { Button } from './ui/Button';
 import { Dialog, DialogClose } from './ui/Dialog';
@@ -24,16 +26,14 @@ import { useFocusAfter } from './useHeldFocus';
 import { Input } from './ui/Input';
 import { RadioGroup } from './ui/RadioGroup';
 import { Waiting } from './Waiting';
-
-type Kind = 'entry' | 'result';
+import { useUsablePictures } from './useUsablePictures';
 
 interface Choice {
-  value: string;
+  id: AnilistId;
   title: string;
   facts?: readonly string[];
-  image?: string;
+  image?: PictureSource | null;
   current: boolean;
-  pick: Rematch;
 }
 
 export function WrongShowDialog({
@@ -41,43 +41,38 @@ export function WrongShowDialog({
   onClose,
   show,
   catalog,
-  onNewAddress,
   returnFocus,
 }: {
   open: boolean;
   onClose: () => void;
   show: WantedShow;
   catalog: CatalogShow;
-  /** The show is the same, and the source is asked at another address. */
-  onNewAddress: () => void;
   returnFocus: () => HTMLElement | null;
 }) {
   const { t } = useTranslation(['show', 'common']);
   const language = useSettings().data?.['ui.title_language'] ?? 'english';
-  // An entry is changed through an address that leads to the show.
-  const movable = 'local' in show || catalog.source_ref !== null;
-  const [kind, setKind] = useState<Kind>(movable ? 'entry' : 'result');
-  const [pick, setPick] = useState<Rematch>();
+  const movable = 'local' in show || catalog.rematchable;
+  const [pick, setPick] = useState<AnilistId>();
   const [step, setStep] = useState<'choose' | 'confirm' | 'back'>('choose');
-  const rematch = useRematch(show, onClose, onNewAddress);
+  const rematch = useRematch(show, onClose);
   const info = catalog.info;
   const matched = (info && showTitle(info, language)) || (catalog.anilist_id !== null ? catalog.title : '');
 
-  const choose = (next: Rematch | undefined) => {
+  const choose = (next: AnilistId | undefined) => {
     setPick(next);
     rematch.reset();
   };
-  const save = (chosen: Rematch) => {
+  const save = (chosen: AnilistId) => {
     // What the user did with the show goes along, so that is asked about first.
     const kept = catalog.library !== null || catalog.episodes.length > 0;
-    const moves = 'anilist' in chosen && 'anilist' in show && chosen.anilist !== show.anilist;
+    const moves = 'anilist' in show && chosen !== show.anilist;
     if (moves && kept && step !== 'confirm') setStep('confirm');
     else rematch.mutate(chosen);
   };
   // The name of the one chosen, for the question before anything moves.
   const [pickedTitle, setPickedTitle] = useState('');
   const picked = (choice: Choice) => {
-    choose(choice.pick);
+    choose(choice.id);
     setPickedTitle(choice.title);
   };
 
@@ -87,7 +82,7 @@ export function WrongShowDialog({
   const failed = rematch.error && toIpcError(rematch.error);
   const problem = failed && (
     <p role="alert" className="w-full text-danger">
-      {failed.code === 'engine.result_shifted' ? t('wrong_show.no_address') : errorText(failed).body}
+      {failed.code === 'engine.result_shifted' ? t('wrong_show.fixed') : errorText(failed).body}
     </p>
   );
 
@@ -146,7 +141,7 @@ export function WrongShowDialog({
         <dl className="flex flex-col gap-2">
           {catalog.source_title && (
             <div>
-              <dt className="text-caption text-text-muted">{t('wrong_show.source_calls')}</dt>
+              <dt className="text-caption text-text-muted">{t('wrong_show.found_as')}</dt>
               <dd lang={titleLang(catalog.source_title)}>{catalog.source_title}</dd>
             </div>
           )}
@@ -162,31 +157,7 @@ export function WrongShowDialog({
             </dd>
           </div>
         </dl>
-        <RadioGroup<Kind>
-          label={t('wrong_show.change')}
-          hideLabel
-          stacked
-          options={[
-            {
-              value: 'entry',
-              label: t('local' in show ? 'wrong_show.first_entry' : 'wrong_show.entry'),
-              disabled: !movable,
-            },
-            { value: 'result', label: t('wrong_show.result') },
-          ]}
-          value={kind}
-          onChange={(next) => {
-            setKind(next);
-            choose(undefined);
-          }}
-        />
-        {/* Both stay, so that each keeps its search while the other is looked at. */}
-        <div hidden={kind !== 'entry'}>
-          <Entries {...side} pick={kind === 'entry' ? pick : undefined} />
-        </div>
-        <div hidden={kind !== 'result'}>
-          <Results {...side} pick={kind === 'result' ? pick : undefined} />
-        </div>
+        {movable ? <Entries {...side} pick={pick} /> : <p>{t('wrong_show.fixed')}</p>}
       </div>
     </Dialog>
   );
@@ -195,7 +166,7 @@ export function WrongShowDialog({
 interface Side {
   show: WantedShow;
   catalog: CatalogShow;
-  pick: Rematch | undefined;
+  pick: AnilistId | undefined;
   onPick: (choice: Choice) => void;
   onSearch: () => void;
 }
@@ -252,23 +223,23 @@ function Choices({
 }: {
   label: string;
   choices: Choice[];
-  pick: Rematch | undefined;
+  pick: AnilistId | undefined;
   onPick: (choice: Choice) => void;
 }) {
   const { t } = useTranslation('show');
-  const chosen = choices.find((choice) => pick && JSON.stringify(choice.pick) === JSON.stringify(pick));
+  const listed = choices.some((choice) => choice.id === pick);
   return (
     <RadioGroup
       label={label}
       hideLabel
       stacked
-      value={chosen?.value ?? null}
-      onChange={(value) => onPick(choices.find((choice) => choice.value === value)!)}
+      value={listed ? String(pick) : null}
+      onChange={(value) => onPick(choices.find((choice) => String(choice.id) === value)!)}
       options={choices.map((choice) => ({
-        value: choice.value,
+        value: String(choice.id),
         label: (
           <span className="flex min-w-0 items-center gap-3 py-1">
-            {choice.image !== undefined && <Thumb src={choice.image} />}
+            {choice.image !== undefined && <Thumb image={choice.image} />}
             <span className="min-w-0">
               <span lang={titleLang(choice.title)} className="block">
                 {choice.title}
@@ -288,19 +259,20 @@ function Choices({
 }
 
 /** A small poster beside a choice, which its title names. */
-function Thumb({ src }: { src: string }) {
-  const [failed, setFailed] = useState(false);
+function Thumb({ image: wanted }: { image: PictureSource | null }) {
+  const [usable, fail] = useUsablePictures();
+  const image = usable(wanted);
   return (
     <span aria-hidden="true" className="h-15 w-10 shrink-0 overflow-hidden rounded-sm bg-surface-3">
-      {src && !failed && <img src={src} alt="" className="size-full object-cover" onError={() => setFailed(true)} />}
+      {image && <Picture image={image} width={{ base: 10 }} className="size-full" onFail={() => fail(image)} />}
     </span>
   );
 }
 
-function Searching({ on }: { on: 'source' | 'anilist' }) {
+function Searching() {
   const { t } = useTranslation('search');
   return (
-    <Waiting on={on}>
+    <Waiting on="anilist">
       <p className="text-text-muted">{t('searching')}</p>
     </Waiting>
   );
@@ -323,18 +295,18 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
   const entries = useQuery({
     queryKey: ['catalog_search_metadata', form.term],
     queryFn: () => commands.catalog_search_metadata(form.term!),
+    staleTime: ASKED_ANEW,
     enabled: form.term !== undefined,
   });
   const error = useHeldError(entries, form.term);
   const { side, holdingRetry } = useBackToField();
   const title = (info: ShowInfo) => showTitle(info, language) ?? t('untitled');
   const choices = (entries.data ?? []).map((info) => ({
-    value: String(info.anilist_id),
+    id: info.anilist_id,
     title: title(info),
     facts: cardFacts(info),
-    image: info.poster ? coverUrl(info.anilist_id, 'large') : '',
+    image: info.poster ? coverOf(info.anilist_id) : null,
     current: 'anilist' in show && info.anilist_id === show.anilist,
-    pick: { anilist: info.anilist_id },
   }));
 
   return (
@@ -351,7 +323,7 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
           <LoadError error={error} busy={entries.isFetching} onAction={() => void entries.refetch()} />
         </div>
       ) : entries.isFetching ? (
-        <Searching on="anilist" />
+        <Searching />
       ) : choices.length > 0 ? (
         <Choices label={t('wrong_show.entries')} choices={choices} pick={pick} onPick={onPick} />
       ) : (
@@ -359,9 +331,4 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
       )}
     </div>
   );
-}
-
-/** Source result search is retired in local-library mode. */
-function Results(_side: Side) {
-  return null;
 }

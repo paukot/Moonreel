@@ -8,4 +8,8 @@ export type LibraryChanged = {
 /**
  * None when it is of many shows at once, as after an import or a library scan.
  */
-anilist_id: AnilistId | null, };
+anilist_id: AnilistId | null, 
+/**
+ * Its last episode was watched just now, and the show is completed.
+ */
+finished: boolean, };

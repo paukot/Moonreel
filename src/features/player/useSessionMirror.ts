@@ -9,12 +9,13 @@ import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { settingsQuery } from '../../app/queries';
-import { noticeText } from '../../app/errorText';
-import { showToast } from '../../components/ui/toasts';
 import { adoptShow } from '../show/adopt';
-import { showKey, showPath } from '../show/show';
+import { collectionsQuery, entryQuery } from '../library/queries';
+import { isLocal, localKeys } from '../local/queries';
+import { catalogQuery, showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
-import { usePlayerStore } from './store';
+import { MISSING } from '../trackers/queries';
+import { playsInWindow, usePlayerStore } from './store';
 
 /** An offer with the time at which it runs out. */
 const running = (offer: NextOffer | null) => offer && { ...offer, until: Date.now() + offer.seconds * 1000 };
@@ -42,27 +43,6 @@ function follow(client: QueryClient, snapshot: PlayerSnapshot, corrected: (from:
   corrected(from, id);
 }
 
-/** What 10 asks of the page for an error of a play. */
-function recover(_client: QueryClient, snapshot: PlayerSnapshot): void {
-  const wish = wishOf(snapshot);
-  const { error } = snapshot;
-  if (!wish || !error) return;
-  if (error.code === 'engine.no_sources' && error.params?.mode === 'dub') {
-    useShowStore.getState().setDubMissing(showKey(wish.show), true);
-  }
-}
-
-function tellQuality(snapshot: PlayerSnapshot): void {
-  const wanted = snapshot.quality_wanted;
-  // Only a height can be named: "worst" falls back when no link says how tall it is.
-  if (!/^\d+$/.test(wanted)) return;
-  const { title, body } = noticeText({
-    code: 'player.quality_fallback',
-    params: { wanted, playing: snapshot.quality },
-  });
-  showToast({ level: 'warning', title, message: body });
-}
-
 export function useSessionMirror(): void {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -80,36 +60,37 @@ export function useSessionMirror(): void {
       // Another show, and so another page: nothing of this one's is carried over.
       void navigate(showPath({ anilist: to }), { replace: true });
     };
-    // The toast comes once for an episode.
-    let toldQuality = '';
+    let alive = true;
     let told = false;
     let openedEmbeddedSession: number | null = null;
+    let previousState: PlayerSnapshot['state'] | null = null;
     const take = (snapshot: PlayerSnapshot) => {
+      if (!alive) return;
+      const stateChanged = previousState !== snapshot.state;
+      previousState = snapshot.state;
       usePlayerStore.setState(({ offer }) => ({
         snapshot,
         // A reloaded page has not heard of an offer: the snapshot holds it too.
         offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
       }));
       follow(client, snapshot, corrected);
-      if (snapshot.backend === 'embedded' && snapshot.state !== 'idle' && snapshot.state !== 'error') {
+      if (playsInWindow(snapshot)) {
+        document.documentElement.dataset.videoActive = 'true';
         if (openedEmbeddedSession !== snapshot.session_id) {
           openedEmbeddedSession = snapshot.session_id;
           if (address.current !== '/watch') {
             void navigate('/watch');
           }
         }
-      } else if (snapshot.state === 'idle' || snapshot.state === 'error') {
-        openedEmbeddedSession = null;
+      } else {
+        delete document.documentElement.dataset.videoActive;
+        if (snapshot.state === 'idle' || snapshot.state === 'error') {
+          openedEmbeddedSession = null;
+        }
       }
       // A session that is over has stored the volume and the speed it ended at.
-      if (snapshot.state === 'idle' || snapshot.state === 'error') {
+      if (stateChanged && (snapshot.state === 'idle' || snapshot.state === 'error')) {
         void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
-      }
-      if (snapshot.state === 'error') recover(client, snapshot);
-      const file = `${snapshot.session_id}/${snapshot.episode}`;
-      if (snapshot.quality_fallback && snapshot.quality && file !== toldQuality) {
-        toldQuality = file;
-        tellQuality(snapshot);
       }
     };
 
@@ -121,15 +102,33 @@ export function useSessionMirror(): void {
       onHostEvent('moonreel://player/next-offer', (offer) => {
         usePlayerStore.setState({ offer: running(offer) });
       }),
-      onHostEvent('moonreel://library/changed', () => {
-        void client.invalidateQueries({ queryKey: ['catalog_show'] });
-        // Continue watching and the planned shows are worked out from the same rows.
-        void client.invalidateQueries({ queryKey: ['catalog_home', 'local'] });
-        // And so are the lists and the history.
+      onHostEvent('moonreel://library/changed', ({ anilist_id: id }) => {
+        // None names many shows at once, as after a scan or an import.
+        if (id) {
+          void client.invalidateQueries({ queryKey: catalogQuery({ anilist: id }).queryKey });
+          void client.invalidateQueries({ queryKey: entryQuery(id).queryKey });
+          void client.invalidateQueries({ queryKey: localKeys.showFiles(id) });
+          // "Wrong show?" also moves the files, from a show to another.
+          void client.invalidateQueries({ queryKey: localKeys.availability });
+          void client.invalidateQueries({ queryKey: localKeys.shows });
+        } else {
+          void client.invalidateQueries({ queryKey: ['catalog_show'] });
+          void client.invalidateQueries({ queryKey: ['library_entry'] });
+          void client.invalidateQueries({ predicate: isLocal });
+        }
+        // The rows of Home, and which there are, are worked out from the same.
+        void client.invalidateQueries({ queryKey: ['catalog_rows'] });
+        void client.invalidateQueries({ queryKey: ['catalog_taste'] });
+        // The cards of Browse and the schedule say what is here and on a list. The host still has their pages, so
+        // AniList is not asked.
+        void client.invalidateQueries({ queryKey: ['catalog_discover'] });
+        void client.invalidateQueries({ queryKey: ['catalog_schedule'] });
+        // And so are the lists, the history and the sums over it.
         void client.invalidateQueries({ queryKey: ['library_list'] });
+        void client.invalidateQueries({ queryKey: collectionsQuery.queryKey });
+        void client.invalidateQueries({ queryKey: MISSING });
         void client.invalidateQueries({ queryKey: ['history_list'] });
-        void client.invalidateQueries({ queryKey: ['local_availability'] });
-        void client.invalidateQueries({ queryKey: ['local_show_files'] });
+        void client.invalidateQueries({ queryKey: ['stats_overview'] });
       }),
     ];
     const failed = (error: unknown) =>
@@ -139,12 +138,14 @@ export function useSessionMirror(): void {
     listening[0]
       .then(() => commands.player_state())
       .then((snapshot) => {
-        if (!told && snapshot) take(snapshot);
+        if (alive && !told && snapshot) take(snapshot);
       })
       // Without a player, every Play says why.
       .catch(() => undefined);
 
     return () => {
+      alive = false;
+      delete document.documentElement.dataset.videoActive;
       for (const listener of listening) listener.then((stop) => stop()).catch(() => undefined);
     };
   }, [client, navigate]);

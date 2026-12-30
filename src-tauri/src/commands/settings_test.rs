@@ -108,20 +108,19 @@ fn a_chosen_program_is_kept_only_if_it_works_and_is_not_listed_once_gone() {
 }
 
 #[test]
-fn a_chosen_folder_is_where_new_downloads_go() {
+fn the_folder_watcher_hears_of_its_switch_however_it_is_turned() {
     let host = Host::new();
     let state = host.start_with_services();
-    let folder = host.path("other videos");
-    let text = folder.to_str().unwrap();
-    for key in super::FOLDERS {
-        assert_eq!(
-            block_on(super::use_folder(&state, key, &folder)).unwrap(),
-            text
-        );
-        // The page cannot name one.
-        assert_eq!(set(&state, key, json!("/etc")), refused());
-    }
-    assert_eq!(state.settings().downloads_folder, text);
-    assert_eq!(state.settings().downloads_temp_dir, text);
+    let key = "library.watch_folders";
+    let changes = state.roots_changes();
+    let first = *changes.borrow();
+
+    let by_default = state.settings().library_watch_folders;
+    set(&state, key, json!(!by_default)).unwrap();
+    assert_eq!(*changes.borrow(), first + 1);
+    set(&state, "library.auto_add", json!(false)).unwrap();
+    assert_eq!(*changes.borrow(), first + 1);
+    block_on(super::reset(&state, None)).unwrap();
+    assert_eq!(*changes.borrow(), first + 2);
     block_on(state.close());
 }

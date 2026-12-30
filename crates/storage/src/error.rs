@@ -26,8 +26,6 @@ pub enum StorageError {
     InvalidSetting { key: String, reason: &'static str },
     #[error("{field} of a list entry is not allowed")]
     InvalidEntry { field: &'static str },
-    #[error("the engine pack {id} has no row")]
-    UnknownPack { id: String },
     #[error("not a library export: {reason}")]
     ImportInvalid { reason: String },
     #[error("the export is of version {found}, which is newer than this one")]
@@ -37,11 +35,6 @@ pub enum StorageError {
     // The paths are left out of these texts: they are written to the log.
     #[error("the export could not be written: {source}")]
     ExportFailed {
-        path: PathBuf,
-        source: std::io::Error,
-    },
-    #[error("the history file of ani-cli cannot be read: {source}")]
-    HistoryUnreadable {
         path: PathBuf,
         source: std::io::Error,
     },
@@ -66,6 +59,12 @@ impl From<sqlx::Error> for StorageError {
 
 impl From<StorageError> for CommandError {
     fn from(error: StorageError) -> Self {
+        Self::from(&error)
+    }
+}
+
+impl From<&StorageError> for CommandError {
+    fn from(error: &StorageError) -> Self {
         let detail = error.to_string();
         let command_error = match error {
             StorageError::NewerSchema { .. } => Self::new("storage.newer_schema"),
@@ -85,16 +84,11 @@ impl From<StorageError> for CommandError {
             }
             // The page offers only what is allowed.
             StorageError::InvalidEntry { .. } => Self::new("app.internal"),
-            // Every pack that is tested has been installed before.
-            StorageError::UnknownPack { .. } => Self::new("app.internal"),
             StorageError::ImportInvalid { .. } => Self::new("library.import_invalid"),
             StorageError::ImportNewer { .. } => Self::new("library.import_newer"),
             StorageError::ImportUnreadable(_) => Self::new("library.import_unreadable"),
             StorageError::ExportFailed { path, .. } => {
                 Self::new("library.export_failed").with_param("path", path.to_string_lossy())
-            }
-            StorageError::HistoryUnreadable { path, .. } => {
-                Self::new("library.anicli_unreadable").with_param("path", path.to_string_lossy())
             }
         };
         command_error.with_detail(detail)

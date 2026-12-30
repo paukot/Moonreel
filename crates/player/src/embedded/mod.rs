@@ -13,18 +13,23 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use libmpv2::events::{Event, PropertyData};
 use libmpv2::render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType};
 use libmpv2::{Format, Mpv, mpv_end_file_reason};
 use moonreel_storage::settings::{Backend, HardwareDecoding};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
+use crate::args;
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use crate::types::{
     BackendInfo, Capabilities, ChapterInfo, MediaStats, TrackInfo, Unavailable, VideoRect,
 };
+
+/// How long the host may take to connect the video surface before another player is tried.
+const SURFACE_CONNECTS: Duration = Duration::from_secs(5);
 
 /// Function signature for resolving OpenGL / EGL / GLES symbols by name.
 pub type GlProcLookup = fn(&str) -> *mut c_void;
@@ -58,6 +63,9 @@ impl Default for EmbeddedSettings {
 /// Host-implemented video surface that displays frames rendered by libmpv.
 pub trait VideoSurface: Send + Sync {
     /// Attaches a `libmpv` render binder to the native OpenGL surface.
+    ///
+    /// This may finish after the call has returned. The host says how it went with
+    /// [`RenderBinder::report`], and no file is loaded before that.
     fn attach(&self, binder: RenderBinder) -> Result<(), String>;
     /// Shows or hides the video surface and switches the WebView transparency accordingly.
     fn set_visible(&self, visible: bool);
@@ -93,9 +101,16 @@ impl VideoSurface for NoopSurface {
 /// [`EmbeddedRenderer`] once the GL context is current.
 pub struct RenderBinder {
     mpv: Arc<Mpv>,
+    connected: watch::Sender<Option<Result<(), String>>>,
 }
 
 impl RenderBinder {
+    /// Says whether libmpv can draw on the surface. A binder that is dropped without a word
+    /// counts as one that failed.
+    pub fn report(&self, result: Result<(), String>) {
+        self.connected.send_replace(Some(result));
+    }
+
     /// Creates an OpenGL [`EmbeddedRenderer`] bound to the current GL context.
     ///
     /// Must be called on the thread where the OpenGL context is current (e.g. `GtkGLArea::realize`).
@@ -157,7 +172,6 @@ pub fn reset_lc_numeric() {
 
 /// Probes whether `libmpv` can initialize on this machine and returns its version string.
 pub fn probe_libmpv() -> Result<String, String> {
-    reset_lc_numeric();
     let mpv = Mpv::with_initializer(|init| {
         init.set_property("vo", "libmpv")?;
         init.set_property("config", "no")?;
@@ -172,11 +186,24 @@ pub fn probe_libmpv() -> Result<String, String> {
     Ok(version)
 }
 
+/// What the user changes for one session. The handle outlives it, and would go on with them.
+const OF_A_SESSION: [&str; 5] = [
+    "loop-file",
+    "video-zoom",
+    "video-rotate",
+    "video-aspect-override",
+    "deinterlace",
+];
+
 struct Running {
     mpv: Arc<Mpv>,
+    surface: watch::Receiver<Option<Result<(), String>>>,
     sender: Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>>,
+    pending_subtitles: Arc<Mutex<Vec<(String, &'static str)>>>,
     stop_events: Arc<AtomicBool>,
     event_thread: Option<JoinHandle<()>>,
+    /// What the properties of [`OF_A_SESSION`] were before any play.
+    began_with: Vec<(&'static str, String)>,
 }
 
 /// In-window `libmpv` player back end.
@@ -200,15 +227,23 @@ impl EmbeddedMpv {
         }
     }
 
-    fn probe_cached(&self) -> Result<String, String> {
+    async fn probe_cached(&self) -> Result<String, String> {
+        {
+            let guard = self
+                .probed
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(result) = guard.as_ref() {
+                return result.clone();
+            }
+        }
+        let result = tokio::task::spawn_blocking(probe_libmpv)
+            .await
+            .unwrap_or_else(|err| Err(format!("libmpv probe task failed: {err}")));
         let mut guard = self
             .probed
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(result) = guard.as_ref() {
-            return result.clone();
-        }
-        let result = probe_libmpv();
         *guard = Some(result.clone());
         result
     }
@@ -226,15 +261,9 @@ impl EmbeddedMpv {
             return Err(PortError(format!("embedded player disabled: {reason}")));
         }
 
-        reset_lc_numeric();
-        let hwdec = match settings.hardware_decoding {
-            HardwareDecoding::Auto => "auto-safe",
-            HardwareDecoding::Off => "no",
-        };
         let mpv = Arc::new(
             Mpv::with_initializer(|init| {
                 init.set_property("vo", "libmpv")?;
-                init.set_property("hwdec", hwdec)?;
                 init.set_property("video-sync", "audio")?;
                 init.set_property("icc-profile-auto", "no")?;
                 init.set_property("target-prim", "bt.709")?;
@@ -244,32 +273,44 @@ impl EmbeddedMpv {
                 init.set_property("input-default-bindings", "no")?;
                 init.set_property("input-vo-keyboard", "no")?;
                 init.set_property("cursor-autohide", "no")?;
+                // The last frame stays, and "the end" is told by `eof-reached`: no `end-file` comes.
                 init.set_property("keep-open", "yes")?;
+                init.set_property("keep-open-pause", "no")?;
                 init.set_property("idle", "yes")?;
                 init.set_property("ytdl", "no")?;
                 init.set_property("sub-auto", "no")?;
-                init.set_property("sub-color", settings.subtitle_color.as_str())?;
-                init.set_property("sub-border-size", settings.subtitle_outline)?;
-                if !settings.audio_language.trim().is_empty() {
-                    init.set_property("alang", settings.audio_language.as_str())?;
-                }
-                if !settings.subtitle_language.trim().is_empty() {
-                    init.set_property("slang", settings.subtitle_language.as_str())?;
-                }
                 init.set_property("audio-client-name", "Moonreel")?;
                 Ok(())
             })
             .map_err(|err| PortError(format!("libmpv initialization failed: {err}")))?,
         );
+        // libmpv hands out a frame 50 ms early and holds whoever draws it until its time. Here that
+        // is GTK's main thread, which every click and key goes through: at 24 frames a second it
+        // would do nothing but wait. Set after the start, so that an `mpv.conf` does not bring it back.
+        mpv.set_property("video-timing-offset", 0.0)
+            .map_err(|err| PortError(format!("libmpv refused the frame timing: {err}")))?;
 
-        let binder = RenderBinder { mpv: mpv.clone() };
+        let began_with = OF_A_SESSION
+            .into_iter()
+            .filter_map(|name| Some((name, mpv.get_property::<String>(name).ok()?)))
+            .collect();
+
+        let (connected, surface) = watch::channel(None);
+        let binder = RenderBinder {
+            mpv: mpv.clone(),
+            connected,
+        };
         if let Err(err) = self.surface.attach(binder) {
             return Err(PortError(format!("video surface attach failed: {err}")));
         }
 
-        let events_client = mpv
-            .create_client(Some("moonreel-events"))
-            .map_err(|err| PortError(format!("libmpv event client failed: {err}")))?;
+        let events_client = match mpv.create_client(Some("moonreel-events")) {
+            Ok(client) => client,
+            Err(err) => {
+                self.surface.detach();
+                return Err(PortError(format!("libmpv event client failed: {err}")));
+            }
+        };
         let observe = |name: &str, format: Format, id: u64| {
             let _ = events_client.observe_property(name, format, id);
         };
@@ -291,47 +332,92 @@ impl EmbeddedMpv {
         observe("video-zoom", Format::Double, 16);
         observe("video-rotate", Format::Int64, 17);
         observe("hwdec-current", Format::String, 18);
+        observe("eof-reached", Format::Flag, 19);
 
         let sender: Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>> =
             Arc::new(Mutex::new(None));
+        let pending_subtitles: Arc<Mutex<Vec<(String, &'static str)>>> =
+            Arc::new(Mutex::new(Vec::new()));
         let stop_events = Arc::new(AtomicBool::new(false));
         let thread_sender = sender.clone();
+        let thread_pending_subs = pending_subtitles.clone();
         let thread_stop = stop_events.clone();
 
-        let event_thread = std::thread::Builder::new()
+        let event_thread = match std::thread::Builder::new()
             .name("moonreel-libmpv-events".to_string())
             .spawn(move || {
-                drain_events(events_client, thread_sender, thread_stop);
-            })
-            .map_err(|err| PortError(format!("failed to spawn libmpv event thread: {err}")))?;
+                drain_events(
+                    events_client,
+                    thread_sender,
+                    thread_pending_subs,
+                    thread_stop,
+                );
+            }) {
+            Ok(handle) => handle,
+            Err(err) => {
+                self.surface.detach();
+                return Err(PortError(format!(
+                    "failed to spawn libmpv event thread: {err}"
+                )));
+            }
+        };
 
         *guard = Some(Running {
             mpv,
+            surface,
             sender,
+            pending_subtitles,
             stop_events,
             event_thread: Some(event_thread),
+            began_with,
         });
         Ok(())
     }
 
-    fn shutdown(&self) {
-        self.surface.set_visible(false);
-        self.surface.detach();
-        let running = self
+    /// Waits until libmpv can draw. A file that is loaded earlier plays without a picture, or, with
+    /// libmpv 0.37, not at all.
+    async fn surface_connected(&self) -> Result<(), PortError> {
+        let mut surface = self
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take();
-        if let Some(mut running) = running {
-            running.stop_events.store(true, Ordering::SeqCst);
-            if let Ok(mut tx) = running.sender.lock() {
-                *tx = None;
-            }
-            let _ = running.mpv.command("quit", &[]);
-            if let Some(handle) = running.event_thread.take() {
-                let _ = handle.join();
-            }
+            .as_ref()
+            .map(|running| running.surface.clone())
+            .ok_or_else(|| PortError("embedded player not running".to_string()))?;
+        let answer = tokio::time::timeout(SURFACE_CONNECTS, surface.wait_for(Option::is_some))
+            .await
+            .map_err(|_| PortError("the video surface did not connect in time".to_string()))?
+            .map_err(|_| PortError("the video surface was given up".to_string()))?;
+        match answer.as_ref() {
+            Some(Err(err)) => Err(PortError(format!("video surface failed: {err}"))),
+            _ => Ok(()),
         }
+    }
+
+    fn take_running(&self) -> Option<Running> {
+        self.surface.set_visible(false);
+        self.surface.detach();
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+    }
+
+    fn shutdown(&self) {
+        if let Some(running) = self.take_running() {
+            stop_running(running);
+        }
+    }
+}
+
+fn stop_running(mut running: Running) {
+    running.stop_events.store(true, Ordering::SeqCst);
+    if let Ok(mut tx) = running.sender.lock() {
+        *tx = None;
+    }
+    let _ = running.mpv.command("quit", &[]);
+    if let Some(handle) = running.event_thread.take() {
+        let _ = handle.join();
     }
 }
 
@@ -452,8 +538,12 @@ fn next_screenshot_path() -> std::path::PathBuf {
 fn drain_events(
     client: Mpv,
     sender: Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>>,
+    pending_subtitles: Arc<Mutex<Vec<(String, &'static str)>>>,
     stop: Arc<AtomicBool>,
 ) {
+    // Whether the file has shown a picture. What jumps before that is only the start position.
+    let mut shown = false;
+    let mut seeking = false;
     while !stop.load(Ordering::Relaxed) {
         let Some(next) = client.wait_event(0.25) else {
             continue;
@@ -463,20 +553,37 @@ fn drain_events(
                 emit(&sender, PortEvent::Closed);
                 break;
             }
+            Ok(Event::StartFile) => (shown, seeking) = (false, false),
             Ok(Event::FileLoaded) => {
+                // Load queued external/sidecar subtitles only after libmpv has finished
+                // initializing the new file so `sub-add` never races with `loadfile`.
+                let queued = pending_subtitles
+                    .lock()
+                    .map(|mut slot| std::mem::take(&mut *slot))
+                    .unwrap_or_default();
+                for (sub, mode) in queued {
+                    if let Err(err) = client.command("sub-add", &[sub.as_str(), mode]) {
+                        tracing::debug!(%err, path = %sub, "failed to attach queued subtitle");
+                    }
+                }
                 emit(&sender, PortEvent::Loaded);
                 emit(&sender, PortEvent::TracksChanged(read_tracks(&client)));
                 emit(&sender, PortEvent::ChaptersChanged(read_chapters(&client)));
                 emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
             }
-            Ok(Event::Seek) => emit(&sender, PortEvent::Seeking),
+            Ok(Event::Seek) if shown => {
+                seeking = true;
+                emit(&sender, PortEvent::Seeking);
+            }
             Ok(Event::PlaybackRestart) => {
-                if let Ok(pos) = client.get_property::<f64>("time-pos") {
+                shown = true;
+                if std::mem::take(&mut seeking)
+                    && let Ok(pos) = client.get_property::<f64>("time-pos")
+                {
                     emit(&sender, PortEvent::Seeked(pos));
                 }
                 emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
             }
-            Ok(Event::EndFile(mpv_end_file_reason::Eof)) => emit(&sender, PortEvent::EndOfFile),
             Ok(Event::EndFile(mpv_end_file_reason::Error)) => {
                 emit(
                     &sender,
@@ -488,6 +595,7 @@ fn drain_events(
                 ("duration", PropertyData::Double(dur)) if dur > 0.0 => {
                     emit(&sender, PortEvent::Duration(dur));
                 }
+                ("eof-reached", PropertyData::Flag(true)) => emit(&sender, PortEvent::EndOfFile),
                 ("pause", PropertyData::Flag(paused)) => emit(&sender, PortEvent::Paused(paused)),
                 ("paused-for-cache", PropertyData::Flag(buf)) => {
                     emit(&sender, PortEvent::Buffering(buf));
@@ -556,7 +664,6 @@ impl PlayerPort for EmbeddedMpv {
             volume: true,
             speed: true,
             subtitles: true,
-            quality_switch: false,
             overlay_ui: true,
             mini_player: true,
         }
@@ -575,7 +682,7 @@ impl PlayerPort for EmbeddedMpv {
                 used: false,
             };
         }
-        match self.probe_cached() {
+        match self.probe_cached().await {
             Ok(version) => BackendInfo {
                 backend: Backend::Embedded,
                 available: true,
@@ -601,10 +708,14 @@ impl PlayerPort for EmbeddedMpv {
     }
 
     async fn load(&self, media: Media) -> Result<PortEvents, PortError> {
-        // Show the native OpenGL surface before loading so GtkGLArea realizes and binds
-        // libmpv's RenderContext before the first video frame is decoded.
+        // The GtkGLArea is realized when it is shown, which libmpv's RenderContext needs.
         self.surface.set_visible(true);
         self.ensure_started()?;
+        if let Err(err) = self.surface_connected().await {
+            // The next try starts afresh, and another player does not play behind a hole in the page.
+            self.quit().await;
+            return Err(err);
+        }
         let (tx, rx) = mpsc::unbounded_channel();
         {
             let guard = self
@@ -624,35 +735,37 @@ impl PlayerPort for EmbeddedMpv {
             };
             let mpv = &running.mpv;
             let _ = mpv.set_property("hwdec", hwdec);
-            let _ = mpv.set_property("force-media-title", media.title.as_str());
-            let _ = mpv.set_property("volume", f64::from(media.volume));
-            let _ = mpv.set_property("mute", media.muted);
-            let _ = mpv.set_property("speed", media.speed);
-            let _ = mpv.set_property("pause", media.paused);
-            let _ = mpv.set_property("sub-visibility", media.subtitles_visible);
-            let _ = mpv.set_property("sub-scale", media.subtitle_scale);
+            for (name, value) in args::mpv_options(&media).properties {
+                // The subtitle files are added once the file has loaded.
+                if let Some(value) = value.filter(|_| name != "sub-files") {
+                    let _ = mpv.set_property(name, args::text(&value).as_str());
+                }
+            }
+            // The points of the last file mean nothing in this one.
+            let _ = mpv.set_property("ab-loop-a", "no");
+            let _ = mpv.set_property("ab-loop-b", "no");
             let _ = mpv.set_property("sub-color", settings.subtitle_color.as_str());
             let _ = mpv.set_property("sub-border-size", settings.subtitle_outline);
-            if !settings.audio_language.trim().is_empty() {
-                let _ = mpv.set_property("alang", settings.audio_language.as_str());
+            for (name, languages) in [
+                ("alang", &settings.audio_language),
+                ("slang", &settings.subtitle_language),
+            ] {
+                // Without one of Moonreel's, that of the user's own mpv.conf counts.
+                if !languages.trim().is_empty() || !settings.load_mpv_conf {
+                    let _ = mpv.set_property(name, languages.trim());
+                }
             }
-            if !settings.subtitle_language.trim().is_empty() {
-                let _ = mpv.set_property("slang", settings.subtitle_language.as_str());
+            if let Ok(mut pending) = running.pending_subtitles.lock() {
+                pending.clear();
+                if let Some(sub) = media.subtitle_url.as_deref() {
+                    pending.push((sub.to_string(), "select"));
+                }
+                for extra_sub in &media.extra_subtitles {
+                    pending.push((extra_sub.clone(), "auto"));
+                }
             }
-            let start_str = if media.start > 0.0 {
-                format!("{:.3}", media.start)
-            } else {
-                "none".to_string()
-            };
-            let _ = mpv.set_property("start", start_str.as_str());
             mpv.command("loadfile", &[media.url.as_str(), "replace"])
                 .map_err(|err| PortError(format!("libmpv loadfile failed: {err}")))?;
-            if let Some(sub) = media.subtitle_url.as_deref() {
-                let _ = mpv.command("sub-add", &[sub, "select"]);
-            }
-            for extra_sub in &media.extra_subtitles {
-                let _ = mpv.command("sub-add", &[extra_sub.as_str(), "auto"]);
-            }
         }
         Ok(rx)
     }
@@ -666,14 +779,17 @@ impl PlayerPort for EmbeddedMpv {
             self.surface.set_rect(rect);
             return Ok(());
         }
-        let guard = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let Some(running) = guard.as_ref() else {
-            return Ok(());
+        let (mpv, sender) = {
+            let guard = self
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let Some(running) = guard.as_ref() else {
+                return Ok(());
+            };
+            (running.mpv.clone(), running.sender.clone())
         };
-        let mpv = &running.mpv;
+        let mpv = &mpv;
         let map_err = |err: libmpv2::Error| PortError(format!("libmpv command failed: {err}"));
         match command {
             PortCommand::Pause(paused) => mpv.set_property("pause", paused).map_err(map_err),
@@ -722,7 +838,7 @@ impl PlayerPort for EmbeddedMpv {
             PortCommand::SetAspectRatio(ratio) => {
                 mpv.set_property("video-aspect-override", ratio.as_str())
                     .map_err(map_err)?;
-                emit(&running.sender, PortEvent::AspectRatio(ratio));
+                emit(&sender, PortEvent::AspectRatio(ratio));
                 Ok(())
             }
             PortCommand::SetVideoZoom(zoom) => mpv
@@ -740,29 +856,37 @@ impl PlayerPort for EmbeddedMpv {
                 .set_property("hwdec", if on { "auto-safe" } else { "no" })
                 .map_err(map_err),
             PortCommand::Screenshot => {
-                let path = next_screenshot_path();
-                if let Some(parent) = path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let path_str = path.to_string_lossy().into_owned();
-                mpv.command("screenshot-to-file", &[path_str.as_str(), "subtitles"])
-                    .map_err(map_err)?;
-                let name = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(&path_str)
-                    .to_string();
-                emit(&running.sender, PortEvent::ScreenshotSaved(name));
-                Ok(())
+                let mpv = mpv.clone();
+                let sender = sender.clone();
+                tokio::task::spawn_blocking(move || {
+                    let path = next_screenshot_path();
+                    if let Some(parent) = path.parent()
+                        && let Err(err) = std::fs::create_dir_all(parent)
+                    {
+                        tracing::warn!(%err, path = %parent.display(), "could not create screenshot directory");
+                    }
+                    let path_str = path.to_string_lossy().into_owned();
+                    mpv.command("screenshot-to-file", &[path_str.as_str(), "subtitles"])
+                        .map_err(|err| PortError(format!("libmpv command failed: {err}")))?;
+                    let name = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(&path_str)
+                        .to_string();
+                    emit(&sender, PortEvent::ScreenshotSaved(name));
+                    Ok(())
+                })
+                .await
+                .map_err(|err| PortError(format!("screenshot task failed: {err}")))?
             }
             PortCommand::RefreshStats => {
-                emit(&running.sender, PortEvent::StatsUpdated(read_stats(mpv)));
+                emit(&sender, PortEvent::StatsUpdated(read_stats(mpv)));
                 Ok(())
             }
             PortCommand::AddSubtitleFile(path) => {
                 mpv.command("sub-add", &[path.as_str(), "select"])
                     .map_err(map_err)?;
-                emit(&running.sender, PortEvent::TracksChanged(read_tracks(mpv)));
+                emit(&sender, PortEvent::TracksChanged(read_tracks(mpv)));
                 Ok(())
             }
             PortCommand::Unload => mpv.command("stop", &[]).map_err(map_err),
@@ -787,10 +911,18 @@ impl PlayerPort for EmbeddedMpv {
                 *tx = None;
             }
             let _ = running.mpv.command("stop", &[]);
+            for (name, value) in &running.began_with {
+                let _ = running.mpv.set_property(name, value.as_str());
+            }
         }
     }
 
     async fn quit(&self) {
-        self.shutdown();
+        if let Some(running) = self.take_running() {
+            let _ = tokio::task::spawn_blocking(move || stop_running(running)).await;
+        }
     }
 }
+
+#[cfg(test)]
+mod timing_test;

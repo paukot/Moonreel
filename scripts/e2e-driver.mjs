@@ -8,6 +8,10 @@ import path from 'node:path';
 
 const PORT = 4455;
 const LONGEST_WAIT_MS = 20_000;
+/** Longer than the 30 s that WebDriver gives a script. */
+const LONGEST_ANSWER_MS = 40_000;
+/** A start takes about half a second. */
+const LONGEST_START_MS = 10_000;
 const INSIDE = 'MOONREEL_E2E_OFF_SCREEN';
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
@@ -18,9 +22,13 @@ export const KEY = {
   enter: '\uE007',
   shift: '\uE008',
   control: '\uE009',
+  alt: '\uE00A',
   space: '\uE00D',
   end: '\uE010',
+  left: '\uE012',
   right: '\uE014',
+  escape: '\uE00C',
+  down: '\uE015',
 };
 
 /** In the page: what an element is called, about as the accessibility tree has it. */
@@ -30,6 +38,9 @@ export const NAME_OF = `const nameOf = (one) => (
   || one.innerText
   || [...(one.labels ?? [])].map((label) => label.innerText).join(' ')
 ).trim();`;
+
+/** Whether this is the second time of `runOffScreen`. */
+export const isOffScreen = () => Boolean(process.env[INSIDE]);
 
 /** Asks until there is an answer. */
 export async function until(what, ask) {
@@ -45,7 +56,7 @@ export async function until(what, ask) {
  * Null when this is that second time. `folder` becomes the home of all it starts, and is emptied first.
  */
 export function runOffScreen(folder, argv = process.argv) {
-  if (process.env[INSIDE]) return null;
+  if (isOffScreen()) return null;
   // Only one of its own is emptied.
   const mark = path.join(folder, '.moonreel-e2e');
   if (fs.existsSync(folder) && fs.readdirSync(folder).length > 0 && !fs.existsSync(mark)) {
@@ -111,30 +122,56 @@ export const running = (file) =>
       }
     });
 
-/** Starts the program under the driver. `folder` gets the pictures. */
-export async function openApp(program, env, folder) {
+async function ask(method, place, body, wait = LONGEST_ANSWER_MS) {
+  const response = await fetch(`http://127.0.0.1:${PORT}${place}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(wait),
+  });
+  const { value } = await response.json();
+  if (value?.error) throw new Error(`${value.error}: ${value.message}`);
+  return value;
+}
+
+/** The driver with the program under it. Null when the program was not listening. */
+async function startDriver(program, env) {
   const driver = spawn('WebKitWebDriver', [`--port=${PORT}`], {
     env: { ...process.env, ...env, TAURI_AUTOMATION: 'true', TAURI_WEBVIEW_AUTOMATION: 'true' },
     stdio: 'ignore',
   });
   const ended = new Promise((resolve) => driver.once('exit', resolve));
-  const ask = async (method, place, body) => {
-    const response = await fetch(`http://127.0.0.1:${PORT}${place}`, {
-      method,
-      headers: { 'content-type': 'application/json' },
-      body: body && JSON.stringify(body),
-    });
-    const { value } = await response.json();
-    if (value?.error) throw new Error(`${value.error}: ${value.message}`);
-    return value;
+  const stop = async () => {
+    driver.kill();
+    await ended;
   };
   await until('the driver', () => ask('GET', '/status').catch(() => false));
-  const { sessionId } = await ask('POST', '/session', {
-    capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: program, args: [] } } },
-  });
+  const capabilities = { alwaysMatch: { 'webkitgtk:browserOptions': { binary: program, args: [] } } };
+  try {
+    const { sessionId } = await ask('POST', '/session', { capabilities }, LONGEST_START_MS);
+    return { sessionId, stop };
+  } catch (error) {
+    await stop();
+    if (error.name !== 'TimeoutError') throw error;
+    for (const id of running(program)) process.kill(id);
+    await until('the end of the app', () => running(program).length === 0);
+    return null;
+  }
+}
+
+/** Starts the program under the driver. `folder` gets the pictures. */
+export async function openApp(program, env, folder) {
+  // wry 0.58 lets the driver in before it listens for it (`register_automation` comes last in the
+  // making of a web view). A driver that is quicker is never answered, about once in fifteen starts,
+  // and only a new start helps.
+  let started = null;
+  for (let left = 3; left > 0 && !started; left -= 1) started = await startDriver(program, env);
+  if (!started) throw new Error('the app never listened to the driver');
+  const { sessionId, stop } = started;
   const session = `/session/${sessionId}`;
 
   const js = (script, ...args) => ask('POST', `${session}/execute/sync`, { script, args });
+  const later = (script, ...args) => ask('POST', `${session}/execute/async`, { script, args });
   /**
    * Clicks what `script` returns, and waits for it to be there. A click only says that it was
    * sent: the flow has to see on the page what it did. With `ends` the app may be gone before the
@@ -155,6 +192,17 @@ export async function openApp(program, env, folder) {
       );
     });
 
+  /** Rests the pointer on what `script` returns. */
+  const hover = (what, script, ...args) =>
+    until(what, async () => {
+      const found = await js(script, ...args);
+      if (!found) return false;
+      // Twice: the first one only says where the pointer is.
+      const actions = [5, 0].map((x) => ({ type: 'pointerMove', duration: 0, x, y: 0, origin: found }));
+      await ask('POST', `${session}/actions`, { actions: [{ type: 'pointer', id: 'mouse', actions }] });
+      return true;
+    });
+
   const sendKeys = (actions) =>
     ask('POST', `${session}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions }] });
   const down = (value) => ({ type: 'keyDown', value });
@@ -171,13 +219,17 @@ export async function openApp(program, env, folder) {
   const app = {
     js,
     click,
+    hover,
+    /** Runs a script that takes its time: it is given `done`, which it calls with its answer. */
+    later,
     /** A command of the host, for what a flow only needs to have been done. */
     invoke: async (command, args = {}) => {
-      const [value, error] = await ask('POST', `${session}/execute/async`, {
-        script: `const [command, args, done] = arguments;
+      const [value, error] = await later(
+        `const [command, args, done] = arguments;
           window.__TAURI_INTERNALS__.invoke(command, args).then((value) => done([value, null]), (error) => done([null, error]));`,
-        args: [command, args],
-      });
+        command,
+        args,
+      );
       if (error) throw new Error(`${command}: ${JSON.stringify(error)}`);
       return value;
     },
@@ -214,8 +266,7 @@ export async function openApp(program, env, folder) {
     /** Ends the app, unless it has ended itself, and the driver. */
     close: async () => {
       await ask('DELETE', session).catch(() => undefined);
-      driver.kill();
-      await ended;
+      await stop();
     },
   };
   await until('the page', () => js("return document.querySelector('h1') !== null"));

@@ -1,18 +1,23 @@
 {
-  "empty": "Type a title in the search field to find a show.",
-  "results_for": "Results for “{{query}}”",
-  "results": "Results",
-  "exact": "Exact match",
+  "empty": "Type a title, a studio, a person or a page of Moonreel.",
+  "groups": {
+    "on_disk": "On disk",
+    "on_list": "In your list",
+    "anilist": "AniList",
+    "makers": "Studios and people",
+    "places": "Pages and actions"
+  },
+  "all": "All results for “{{query}}”",
+  "studio": "Studio",
+  "person": "Works on shows",
   "searching": "Searching…",
-  "count_one": "{{count}} result",
-  "count_other": "{{count}} results",
+  "count_one": "{{count, number}} result",
+  "count_other": "{{count, number}} results",
   "none": "No results for “{{query}}”.",
-  "hint": "Check the spelling or try the Japanese title.",
-  "hint_exact": "Check the spelling, try the Japanese title, or turn off Exact match.",
   "recent": "Recent searches",
   "forget": "Remove “{{query}}” from recent searches",
   "clear_all": "Clear all",
   "clear_title": "Clear recent searches?",
-  "clear_body": "What you searched for is forgotten. Your watchlist and what you watched are kept.",
+  "clear_body": "What you searched for is forgotten. Your list and what you watched are kept.",
   "clear": "Clear searches"
 }

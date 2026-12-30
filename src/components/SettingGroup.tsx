@@ -3,7 +3,7 @@ import { useId, type ComponentProps, type ReactNode } from 'react';
 import { GroupNote } from './groupNote';
 import { cn } from './ui/cn';
 
-/** Settings that belong together, in one card with a hairline between them. */
+/** Settings that belong together, in one card, apart by the padding of its rows. */
 export function SettingGroup({
   title,
   note,
@@ -16,7 +16,7 @@ export function SettingGroup({
   title?: string;
   /** What holds for every row, said once, such as from when a change counts. */
   note?: ReactNode;
-  /** Optional button or status pill aligned to the right of the group title. */
+  /** Optional button or status badge aligned to the right of the group title. */
   action?: ReactNode;
   tone?: 'default' | 'danger';
   children: ReactNode;
@@ -43,8 +43,8 @@ export function SettingGroup({
         <ul
           {...list}
           className={cn(
-            'flex flex-col divide-y divide-border/70 rounded-xl border bg-surface-2',
-            tone === 'danger' ? 'border-danger/35' : 'border-border/70',
+            'flex flex-col rounded-md bg-surface-2',
+            tone === 'danger' ? 'border border-danger/35' : 'light:border light:border-border',
             className,
           )}
         >

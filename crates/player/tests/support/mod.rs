@@ -5,12 +5,12 @@
 //! they were asked.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, QualityPref, WantedShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, WantedShow};
 use moonreel_player::media_controls::{MediaKey, MediaKeys, MediaPort, NowPlaying};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::{
@@ -19,7 +19,9 @@ use moonreel_player::{
     StartAt, Unavailable, backend_name,
 };
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
-use moonreel_storage::{EpisodeProgress, Position, SegmentKind, StoredSegment};
+use moonreel_storage::{
+    EpisodeProgress, Marked, Position, SegmentKind, ShowPlayback, StoredSegment,
+};
 use tokio::sync::{mpsc, watch};
 
 pub const SHOW: AnilistId = AnilistId(7);
@@ -35,7 +37,6 @@ pub fn request(number: &str) -> PlaybackRequest {
         title: "Big Show".into(),
         episode: episode(number),
         mode: Mode::Sub,
-        quality: QualityPref::Best,
         start: StartAt::Beginning,
         backend: None,
         queue: Vec::new(),
@@ -48,8 +49,6 @@ pub fn local_file(number: &str) -> LocalFile {
         path: format!("/videos/Big Show #{number}.mkv"),
         sidecar: None,
         extra_sidecars: Vec::new(),
-        has_subtitles: true,
-        quality: "1080p".into(),
         ..LocalFile::default()
     }
 }
@@ -155,12 +154,16 @@ pub struct FakeStore {
     pub settings: Mutex<Settings>,
     /// By episode, or by show and episode as in "7 ep 1".
     pub progress: Mutex<HashMap<String, EpisodeProgress>>,
-    /// The downloaded episodes, as "1 Sub". One without a file is found to be gone.
+    /// The episodes that are there, by number. One without a file is found to be gone.
     pub files: Mutex<HashMap<String, Option<LocalFile>>>,
+    /// Those that are asked for by their ID.
+    pub files_by_id: Mutex<HashMap<i64, LocalFile>>,
     /// The episodes that are known of a downloaded one.
     pub known: Mutex<Vec<EpisodeNumber>>,
     /// The next mark cannot be stored.
     pub refuses_a_mark: Mutex<bool>,
+    /// How the shows are played, by their ID.
+    pub playback: Mutex<HashMap<u32, ShowPlayback>>,
     /// What was written, in order.
     pub written: Mutex<Vec<String>>,
 }
@@ -187,18 +190,20 @@ impl SessionStore for FakeStore {
         &self,
         _: AnilistId,
         episode: &EpisodeNumber,
-        mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError> {
-        let key = format!("{} {mode:?}", episode.0);
         let mut files = self.files.lock().unwrap();
-        if files.get(&key) == Some(&None) {
-            files.remove(&key);
+        if files.get(&episode.0) == Some(&None) {
+            files.remove(&episode.0);
             return Err(PlayerError::FileMissing);
         }
-        Ok(files.get(&key).cloned().flatten())
+        Ok(files.get(&episode.0).cloned().flatten())
     }
 
-    async fn known_episodes(&self, _: AnilistId, _: &EpisodeNumber, _: Mode) -> Vec<EpisodeNumber> {
+    async fn local_file_by_id(&self, id: i64) -> Result<Option<LocalFile>, PlayerError> {
+        Ok(self.files_by_id.lock().unwrap().get(&id).cloned())
+    }
+
+    async fn known_episodes(&self, _: AnilistId) -> Vec<EpisodeNumber> {
         self.known.lock().unwrap().clone()
     }
 
@@ -213,13 +218,16 @@ impl SessionStore for FakeStore {
         episode: &EpisodeNumber,
         _: Mode,
         forgotten: bool,
-    ) -> Option<bool> {
+    ) -> Option<Marked> {
         if std::mem::take(&mut *self.refuses_a_mark.lock().unwrap()) {
             return None;
         }
         let again = if forgotten { " again" } else { "" };
         self.write(format!("{} ep {} watched{again}", id.0, episode.0));
-        Some(true)
+        Some(Marked {
+            changed: true,
+            finished: false,
+        })
     }
 
     async fn end_sitting(&self, sitting: Sitting) -> bool {
@@ -244,6 +252,16 @@ impl SessionStore for FakeStore {
 
     async fn remember_speed(&self, speed: f64) {
         self.write(format!("speed {speed}"));
+    }
+
+    async fn show_playback(&self, id: AnilistId) -> ShowPlayback {
+        let playback = self.playback.lock().unwrap();
+        playback.get(&id.0).cloned().unwrap_or_default()
+    }
+
+    async fn keep_show_playback(&self, id: AnilistId, playback: &ShowPlayback) {
+        let mut kept = self.playback.lock().unwrap();
+        kept.insert(id.0, playback.clone());
     }
 }
 
@@ -351,21 +369,20 @@ impl Stage {
                 })
             })
             .collect();
-        let defaults = SettingsDefaults {
-            downloads_folder: Path::new("videos").display().to_string(),
-            pre_release: true,
-        };
+        let defaults = SettingsDefaults { pre_release: true };
         let mut files = HashMap::new();
         for number in ["1", "2", "2.5", "3"] {
-            files.insert(format!("{number} Sub"), Some(local_file(number)));
+            files.insert((*number).to_owned(), Some(local_file(number)));
         }
         let known = ["1", "2", "2.5", "3"].map(episode).to_vec();
         let store = Arc::new(FakeStore {
             settings: Mutex::new(Settings::defaults(&defaults)),
             progress: Mutex::default(),
             files: Mutex::new(files),
+            files_by_id: Mutex::default(),
             known: Mutex::new(known),
             refuses_a_mark: Mutex::default(),
+            playback: Mutex::default(),
             written: Mutex::default(),
         });
         let extras = Arc::new(FakeExtras::default());
@@ -440,7 +457,15 @@ impl Stage {
     /// How often the page was told that the library changed, since the last call.
     pub fn library_changes(&mut self) -> usize {
         let told = self.told();
-        let is_change = |event: &&PlayerEvent| **event == PlayerEvent::LibraryChanged(SHOW);
+        let is_change = |event: &&PlayerEvent| {
+            matches!(
+                event,
+                PlayerEvent::LibraryChanged {
+                    anilist_id: SHOW,
+                    ..
+                }
+            )
+        };
         told.iter().filter(is_change).count()
     }
 

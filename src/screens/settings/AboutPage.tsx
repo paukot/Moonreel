@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What this copy is, whether there is a newer one, what changed, whose work is in it, and where to report a problem
-// (docs/02, Settings). Opening it asks nobody outside the computer anything.
-import { useId, type ReactNode } from 'react';
+// Redesigned About page: Moonreel identity card, changelog, source & licence, disclaimer,
+// and issue reporting. Updates live in their own Settings tab (/settings/updates).
+import { BookOpen, Bug, ScrollText, Tag } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import changelog from 'virtual:changelog';
 import type { InstallKind } from '../../api/bindings/InstallKind';
 import { useBootstrap } from '../../app/queries';
 import { PageButton } from '../../components/PageButton';
 import { WhatsNew } from '../../components/WhatsNew';
+import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
-import { AppUpdates } from './AppUpdates';
-import { OwnLicence, ThirdParty } from './Licences';
+import { Mark } from '../../components/ui/Mark';
+import { OwnLicence } from './Licences';
 
 const KINDS = {
   appimage: 'about.kind.appimage',
   system: 'about.kind.system',
 } as const satisfies Record<InstallKind, string>;
 
-/** The changelog, in a dialog: on the page it would push everything else out of sight. */
+/** The changelog, in a dialog so it never pushes the page out of sight. */
 function Changes() {
   const { t } = useTranslation(['settings', 'common']);
   return (
     <Dialog
       long
-      trigger={<Button>{t('about.whats_new')}</Button>}
+      trigger={<Button icon={<ScrollText />}>{t('about.whats_new')}</Button>}
       title={t('about.whats_new')}
       actions={<DialogClose render={<Button />}>{t('common:close')}</DialogClose>}
     >
@@ -33,59 +35,89 @@ function Changes() {
   );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex flex-col items-start gap-3">
-      <h2 id={id} className="text-title">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
 export function AboutPage() {
   const { t } = useTranslation(['settings', 'setup']);
-  // The shell has it before any page is drawn.
+  const appHeadingId = useId();
+  const reportHeadingId = useId();
+  const disclaimerHeadingId = useId();
   const { data } = useBootstrap();
   if (!data) return null;
-  const { version, repository, install_kind: kind, published, app_update: update } = data;
+  const { version, repository, install_kind: kind, published } = data;
+
   return (
-    <div className="flex flex-col gap-8">
-      <Part title={t('about.app.title')}>
-        <div className="flex flex-col">
-          <p>{t('about.app.version', { version })}</p>
-          <p className="text-text-secondary">{t(KINDS[kind])}</p>
-          <p className="text-text-secondary">{t('about.licence.name')}</p>
+    <div className="flex flex-col gap-5">
+      {/* Hero identity card */}
+      <section
+        aria-labelledby={appHeadingId}
+        className="flex flex-col gap-5 rounded-md bg-surface-2 p-6 light:border light:border-border"
+      >
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-md bg-accent-subtle text-accent">
+            <Mark className="size-9" />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 id={appHeadingId} className="text-title-lg text-text">
+                {t('about.app.title')}
+              </h2>
+              <Badge tone="accent" icon={<Tag />}>
+                {t('about.app.version', { version })}
+              </Badge>
+            </div>
+            <p className="text-body text-text-secondary">{t('about.app.tagline')}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-text-muted">
+              <span>{t(KINDS[kind])}</span>
+              <span>{t('about.licence.name')}</span>
+            </div>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <OwnLicence />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Changes />
           {/* Only a published version has a tag to lead to. */}
           <PageButton address={published ? `${repository}/tree/v${version}` : repository}>
             {t(published ? 'about.source' : 'about.source_code')}
           </PageButton>
-          <Changes />
+          <OwnLicence />
         </div>
-      </Part>
-      <Part title={t('about.updates.title')}>
-        <AppUpdates update={update} kind={kind} repository={repository} />
-      </Part>
-      <Part title={t('about.third_party.title')}>
-        <ThirdParty />
-      </Part>
-      <Part title={t('about.disclaimer')}>
-        <p className="max-w-prose text-text-secondary">{t('setup:notice.disclaimer')}</p>
-      </Part>
-      <Part title={t('about.report.title')}>
-        <p className="max-w-prose text-text-secondary">{t('about.report.body')}</p>
-        <div className="flex flex-wrap gap-2">
-          <PageButton address={`${repository}/issues/new/choose`}>{t('about.report.open')}</PageButton>
-          <PageButton address={`${repository}/blob/main/docs/13-legal-and-distribution.md#the-projects-public-face`}>
-            {t('about.report.rules')}
-          </PageButton>
-        </div>
-      </Part>
+      </section>
+
+      {/* Secondary info cards */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section
+          aria-labelledby={reportHeadingId}
+          className="flex flex-col justify-between gap-4 rounded-md bg-surface-2 p-5 light:border light:border-border"
+        >
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-text">
+              <Bug aria-hidden="true" className="size-4 text-accent" />
+              <h2 id={reportHeadingId} className="text-heading">
+                {t('about.report.title')}
+              </h2>
+            </div>
+            <p className="text-body text-text-secondary">{t('about.report.body')}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <PageButton address={`${repository}/issues/new/choose`}>{t('about.report.open')}</PageButton>
+            <PageButton address={`${repository}/blob/main/docs/13-legal-and-distribution.md#the-projects-public-face`}>
+              {t('about.report.rules')}
+            </PageButton>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby={disclaimerHeadingId}
+          className="flex flex-col gap-2 rounded-md bg-surface-2 p-5 light:border light:border-border"
+        >
+          <div className="flex items-center gap-2 text-text">
+            <BookOpen aria-hidden="true" className="size-4 text-accent" />
+            <h2 id={disclaimerHeadingId} className="text-heading">
+              {t('about.disclaimer')}
+            </h2>
+          </div>
+          <p className="text-body text-text-secondary">{t('setup:notice.disclaimer')}</p>
+        </section>
+      </div>
     </div>
   );
 }

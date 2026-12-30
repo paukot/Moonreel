@@ -4,7 +4,6 @@ use std::path::Path;
 
 use moonreel_common::error::CommandError;
 use moonreel_common::time::unix_now;
-use moonreel_tools::managed::ManagedTool;
 use moonreel_tools::setup::{SetupError, SetupStatus, SetupTool};
 use serde::Serialize;
 use serde_json::json;
@@ -23,8 +22,6 @@ pub struct SetupRecord {
     /// The first-run setup is over.
     pub completed: bool,
     pub notice_accepted: bool,
-    /// The history of ani-cli has been offered once.
-    pub anicli_import_offered: bool,
 }
 
 /// Data that cannot be read has nothing recorded, and `storage_error` says why.
@@ -36,7 +33,6 @@ pub(crate) fn record(state: &AppState) -> SetupRecord {
     SetupRecord {
         completed: kept.setup_completed,
         notice_accepted: kept.notice_accepted_at.is_some(),
-        anicli_import_offered: kept.anicli_import_offered,
     }
 }
 
@@ -51,15 +47,8 @@ pub(crate) async fn accept_notice(state: &AppState) -> Result<SetupRecord, Comma
     Ok(record(state))
 }
 
-pub(crate) async fn finish(
-    state: &AppState,
-    anicli_offered: bool,
-) -> Result<SetupRecord, CommandError> {
+pub(crate) async fn finish(state: &AppState) -> Result<SetupRecord, CommandError> {
     let store = state.settings_store()?;
-    if anicli_offered {
-        let key = "setup.anicli_import_offered";
-        store.set(key, &json!(true)).await?;
-    }
     store.set("setup.completed", &json!(true)).await?;
     state.apply_settings().await;
     Ok(record(state))
@@ -71,12 +60,8 @@ fn key_of(tool: SetupTool) -> Result<&'static str, SetupError> {
         SetupTool::Mpv => Ok("players.mpv_path"),
         SetupTool::Vlc => Ok("players.vlc_path"),
         SetupTool::Syncplay => Ok("players.syncplay_path"),
-        SetupTool::YtDlp => Ok("downloads.ytdlp_path"),
-        SetupTool::Ffmpeg => Ok("downloads.ffmpeg_path"),
-        SetupTool::CurlImpersonate => Ok("engine.curl_impersonate_path"),
-        SetupTool::Sh | SetupTool::Sed | SetupTool::Grep | SetupTool::Curl => {
-            Err(SetupError::PathInvalid(tool))
-        }
+        // Found on the system only.
+        SetupTool::Ffmpeg => Err(SetupError::PathInvalid(tool)),
     }
 }
 
@@ -97,23 +82,16 @@ pub(crate) async fn clear_path(state: &AppState, tool: SetupTool) -> Result<(), 
     Ok(())
 }
 
-pub(crate) async fn remove(state: &AppState, tool: ManagedTool) -> Result<(), CommandError> {
-    Ok(state.setup()?.remove(tool, false).await?)
-}
-
 /// The notice about where the streams come from was accepted.
 #[tauri::command]
 pub async fn setup_accept_notice(state: State<'_, AppState>) -> Result<SetupRecord, CommandError> {
     guarded(accept_notice(&state)).await
 }
 
-/// Ends the first-run setup. `anicli_offered`: the history of ani-cli was on a step of it.
+/// Ends the first-run setup.
 #[tauri::command]
-pub async fn setup_finish(
-    state: State<'_, AppState>,
-    anicli_offered: bool,
-) -> Result<SetupRecord, CommandError> {
-    guarded(finish(&state, anicli_offered)).await
+pub async fn setup_finish(state: State<'_, AppState>) -> Result<SetupRecord, CommandError> {
+    guarded(finish(&state)).await
 }
 
 /// Contacts nobody. `refresh`: looks for the programs again instead of telling what is known.
@@ -123,33 +101,6 @@ pub async fn setup_status(
     refresh: Option<bool>,
 ) -> Result<SetupStatus, CommandError> {
     guarded(async { Ok(state.setup()?.status(refresh.unwrap_or(false)).await) }).await
-}
-
-/// No-op: managed tool lists are no longer fetched from an engine manifest.
-#[tauri::command]
-pub async fn setup_load_list(_state: State<'_, AppState>) -> Result<(), CommandError> {
-    Ok(())
-}
-
-/// Only begins. How it goes on is told as `moonreel://setup/progress`, and by `setup_status`.
-#[tauri::command]
-pub async fn setup_install(
-    state: State<'_, AppState>,
-    tool: ManagedTool,
-) -> Result<(), CommandError> {
-    guarded(async { Ok(state.setup()?.install(tool)?) }).await
-}
-
-#[tauri::command]
-pub async fn setup_cancel(
-    state: State<'_, AppState>,
-    tool: ManagedTool,
-) -> Result<(), CommandError> {
-    guarded(async {
-        state.setup()?.cancel(tool);
-        Ok(())
-    })
-    .await
 }
 
 /// Lets the user choose the file of a tool, and stores it. None when the dialog is closed.
@@ -162,7 +113,7 @@ pub async fn setup_choose_path(
     guarded(async {
         // Before the dialog: nothing else is chosen for.
         key_of(tool)?;
-        let Some(path) = dialog::open_program(&window, tool.tool()).await? else {
+        let Some(path) = dialog::open_program(&window).await? else {
             return Ok(None);
         };
         use_path(&state, tool, &path).await.map(Some)
@@ -177,13 +128,4 @@ pub async fn setup_clear_path(
     tool: SetupTool,
 ) -> Result<(), CommandError> {
     guarded(clear_path(&state, tool)).await
-}
-
-/// Deletes Moonreel's own copy.
-#[tauri::command]
-pub async fn setup_remove(
-    state: State<'_, AppState>,
-    tool: ManagedTool,
-) -> Result<(), CommandError> {
-    guarded(remove(&state, tool)).await
 }

@@ -12,12 +12,7 @@ fn diagnostics_are_not_saved_where_a_deletion_would_take_them() {
     let root = TempDir::new().unwrap();
     let under = |name: &str| root.path().join(name);
     let folders = Folders {
-        paths: AppPaths::new(
-            under("data"),
-            under("cache"),
-            under("logs"),
-            under("videos"),
-        ),
+        paths: AppPaths::new(under("data"), under("cache"), under("logs")),
         home: None,
         identifier: "dev.moonreel.client".into(),
     };

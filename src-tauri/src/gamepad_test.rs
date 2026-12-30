@@ -6,9 +6,9 @@ use gilrs::{Axis, Button};
 
 use super::{
     REPEAT_INITIAL, REPEAT_INTERVAL, RepeatTracker, axis_direction, is_steam_gaming_mode_from,
-    map_button,
+    make_of, map_button,
 };
-use crate::events::GamepadAction;
+use crate::events::{GamepadAction, GamepadMake};
 
 #[test]
 fn detects_steam_gaming_mode_env_vars() {
@@ -95,4 +95,13 @@ fn repeats_held_directions_after_initial_delay() {
             .due(t0 + REPEAT_INITIAL + REPEAT_INTERVAL * 2)
             .is_empty()
     );
+}
+
+#[test]
+fn names_the_make_by_the_vendor() {
+    assert_eq!(make_of(Some(0x054c)), GamepadMake::Playstation);
+    assert_eq!(make_of(Some(0x057e)), GamepadMake::Nintendo);
+    assert_eq!(make_of(Some(0x28de)), GamepadMake::Steamdeck);
+    assert_eq!(make_of(Some(0x045e)), GamepadMake::Xbox);
+    assert_eq!(make_of(None), GamepadMake::Xbox);
 }

@@ -3,14 +3,24 @@
 // page tells pointer from keyboard; `controller` is set by gamepad events, `ui.controller_mode = on`,
 // or SteamOS Gaming Mode.
 import { create } from 'zustand';
+import type { GamepadMake } from '../api/bindings/GamepadMake';
 
 export type InputMode = 'pointer' | 'keyboard' | 'controller';
+
+/**
+ * What a controller does on the watch screen: steer the player, or move among the controls and what
+ * is beside the picture.
+ */
+export type PlayerInput = 'none' | 'steers' | 'browses';
 
 interface InputModeState {
   mode: InputMode;
   pinnedController: boolean;
   hintBarVisible: boolean;
   oskTarget: HTMLInputElement | HTMLTextAreaElement | null;
+  /** Of the controller used last. Nothing before one was. */
+  make: GamepadMake | null;
+  player: PlayerInput;
   setMode: (mode: InputMode, root?: HTMLElement) => void;
   setPinnedController: (pinned: boolean, root?: HTMLElement) => void;
   toggleHintBar: () => void;
@@ -23,6 +33,8 @@ export const useInputModeStore = create<InputModeState>((set, get) => ({
   pinnedController: false,
   hintBarVisible: true,
   oskTarget: null,
+  make: null,
+  player: 'none',
   setMode: (mode, root = document.documentElement) => {
     const next: InputMode = get().pinnedController ? 'controller' : mode;
     root.dataset.input = next;
@@ -40,6 +52,16 @@ export const useInputModeStore = create<InputModeState>((set, get) => ({
   openOsk: (oskTarget) => set({ oskTarget }),
   closeOsk: () => set({ oskTarget: null }),
 }));
+
+/**
+ * A key that a controller stands for. What has the focus hears it as any other, and it is no sign
+ * that the keyboard is in use.
+ */
+export class PadKey extends KeyboardEvent {
+  constructor(key: string) {
+    super('keydown', { key, bubbles: true, cancelable: true });
+  }
+}
 
 /** A pointer that moves less than this was bumped, not used. */
 const MOVE_THRESHOLD = 4;
@@ -63,7 +85,7 @@ export function trackInputMode(root: HTMLElement = document.documentElement): ()
   };
   const onDown = () => set('pointer');
   const onKey = (event: KeyboardEvent) => {
-    if (!MODIFIERS.has(event.key)) set('keyboard');
+    if (!MODIFIERS.has(event.key) && !(event instanceof PadKey)) set('keyboard');
   };
 
   const events = new AbortController();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
-import type { KeyboardEvent, ReactNode, SyntheticEvent } from 'react';
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { menuBox, menuBoxInstant } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
@@ -52,6 +52,7 @@ export function ContextMenu({
   return (
     <BaseContextMenu.Root {...useMenuOpen(subject)}>
       <BaseContextMenu.Trigger
+        data-nav-menu=""
         className={className}
         onKeyDown={openOnKeys}
         onContextMenu={leaveElsewhere}
@@ -62,6 +63,80 @@ export function ContextMenu({
       <BaseContextMenu.Portal>
         <BaseContextMenu.Positioner>
           <BaseContextMenu.Popup {...popupProps}>{menu}</BaseContextMenu.Popup>
+        </BaseContextMenu.Positioner>
+      </BaseContextMenu.Portal>
+    </BaseContextMenu.Root>
+  );
+}
+
+/**
+ * One menu for a whole list, which opens for the item it is asked on. The items stand in `children`
+ * with their place in `aria-posinset`.
+ */
+export function ListContextMenu<T>({
+  items,
+  keyOf,
+  menu,
+  children,
+}: {
+  items: readonly T[];
+  keyOf: (item: T) => string;
+  menu: (item: T) => ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  // Kept while the menu closes, and until it opens for another.
+  const [shown, setShown] = useState<T>();
+  const asked = useRef<T>(undefined);
+  const list = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element>(null);
+  /** Where the item stood, counted from one. */
+  const place = useRef(0);
+  const key = shown === undefined ? undefined : keyOf(shown);
+  const current = items.find((item) => keyOf(item) === key);
+  // With its item gone, a press would do something to what is no longer there.
+  if (open && current === undefined) setOpen(false);
+
+  const ask = (event: SyntheticEvent & { preventBaseUIHandler: () => void }) => {
+    const at = Number((event.target as Element).closest('[aria-posinset]')?.getAttribute('aria-posinset'));
+    const item = fromElsewhere(event) ? undefined : items[at - 1];
+    if (item === undefined) return event.preventBaseUIHandler();
+    asked.current = item;
+    opener.current = (event.target as Element).closest('a, button');
+    place.current = at;
+  };
+
+  /** What opened it, else what stands there now, unless a dialog has the focus by then. */
+  const focusAfter = () => {
+    const focused = document.activeElement;
+    if (focused !== document.body && !focused?.closest('[role="menu"]')) return false;
+    if (current !== undefined && opener.current?.isConnected) return opener.current as HTMLElement;
+    const at = Math.min(place.current, items.length);
+    return list.current?.querySelector<HTMLElement>(`[aria-posinset="${at}"] :is(a, button)`) ?? true;
+  };
+
+  return (
+    <BaseContextMenu.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setShown(() => asked.current);
+        setOpen(next);
+      }}
+    >
+      <BaseContextMenu.Trigger
+        ref={list}
+        data-nav-menu="items"
+        onKeyDown={openOnKeys}
+        onContextMenu={ask}
+        onTouchStart={ask}
+      >
+        {children}
+      </BaseContextMenu.Trigger>
+      <BaseContextMenu.Portal>
+        <BaseContextMenu.Positioner>
+          <BaseContextMenu.Popup {...menuBox} finalFocus={focusAfter}>
+            {shown !== undefined && <Fragment key={key}>{menu(current ?? shown)}</Fragment>}
+          </BaseContextMenu.Popup>
         </BaseContextMenu.Positioner>
       </BaseContextMenu.Portal>
     </BaseContextMenu.Root>

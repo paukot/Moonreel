@@ -13,21 +13,23 @@ use moonreel_common::install_kind::InstallKind;
 use moonreel_common::paths::{AppPaths, player_sockets_in};
 use moonreel_player::Player;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
-use moonreel_storage::{AnicliHistory, Database, StorageError};
+use moonreel_storage::{Database, StorageError};
 use moonreel_tools::discovery::{Discovery, Tool};
-use moonreel_tools::managed::Store;
 use moonreel_tools::process::Processes;
-use moonreel_tools::setup::{Setup, SetupParts, SetupProgresses};
-use moonreel_updates::Message;
+use moonreel_tools::setup::{Setup, SetupParts};
+use moonreel_trackers::TrackerError;
+use moonreel_trackers::service::TrackerService;
 use tokio::sync::watch;
 use tokio::time::timeout;
 
 use crate::background::Background;
 use crate::catalog::Listings;
 use crate::identity::{Changes, Identity};
+use crate::local_runtime::{LocalRuntime, ScanGuard};
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
+use crate::trackers::{self, Trackers};
 use crate::updater::Updater;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
@@ -54,21 +56,17 @@ pub struct AppState {
     services: Result<Services, CommandError>,
     /// None without a database, and before `start_catalog`.
     listings: Option<Listings>,
+    /// None without a database, and before `start_trackers`.
+    trackers: Option<Trackers>,
     /// None without a database, and before `start_updater`.
     updater: Option<Updater>,
-    /// None without a database, and before `start_history`.
-    history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
-    /// Whether the page listens to events. One sent before is lost.
-    page_listens: watch::Sender<bool>,
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
     replacing: AtomicBool,
     end: End,
     video_surface: Arc<crate::video_surface::GtkVideoSurface>,
-    thumb_limit: Arc<tokio::sync::Semaphore>,
-    scan_in_progress: AtomicBool,
-    roots_generation: watch::Sender<u64>,
+    local: LocalRuntime,
 }
 
 /// What needs the database.
@@ -83,7 +81,6 @@ struct Services {
 pub struct Told {
     pub player: player::Events,
     pub changes: Changes,
-    pub setup: SetupProgresses,
 }
 
 enum Storage {
@@ -129,17 +126,14 @@ impl AppState {
             processes: Processes::default(),
             services: Err(CommandError::internal("services have not started")),
             listings: None,
+            trackers: None,
             updater: None,
-            history: None,
             background: Mutex::default(),
-            page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
             end: End::default(),
             video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
-            thumb_limit: Arc::new(tokio::sync::Semaphore::new(3)),
-            scan_in_progress: AtomicBool::new(false),
-            roots_generation: watch::Sender::new(0),
+            local: LocalRuntime::new(),
         };
         state.apply_settings().await;
         state
@@ -147,30 +141,23 @@ impl AppState {
 
     /// Bounds concurrent local episode thumbnail extractions.
     pub fn thumb_limit(&self) -> Arc<tokio::sync::Semaphore> {
-        self.thumb_limit.clone()
+        self.local.thumb_limit()
     }
 
-    /// Attempts to claim the single active library scan slot.
-    pub fn try_begin_scan(&self) -> bool {
-        self.scan_in_progress
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-    }
-
-    /// Releases the active library scan slot.
-    pub fn end_scan(&self) {
-        self.scan_in_progress.store(false, Ordering::SeqCst);
+    /// Attempts to claim the single active library scan slot, returning an RAII guard that
+    /// releases it automatically on drop (including panic or future cancellation).
+    pub fn try_begin_scan(&self) -> Option<ScanGuard<'_>> {
+        self.local.try_begin_scan()
     }
 
     /// Signals the background folder watcher to reload enabled roots.
     pub fn notify_roots_changed(&self) {
-        let next = self.roots_generation.borrow().wrapping_add(1);
-        let _ = self.roots_generation.send(next);
+        self.local.notify_roots_changed();
     }
 
     /// Subscribes to library root configuration changes.
     pub fn roots_changes(&self) -> watch::Receiver<u64> {
-        self.roots_generation.subscribe()
+        self.local.roots_changes()
     }
 
     /// The catalog needs the database and the settings.
@@ -186,17 +173,29 @@ impl AppState {
         }
     }
 
+    /// The trackers need the catalog. `tokens` is the file for the tokens on a system without a
+    /// keychain.
+    pub fn start_trackers(&mut self, tokens: PathBuf) -> Option<trackers::Events> {
+        let (Storage::Open { database, settings }, Some(listings)) =
+            (&self.storage, &self.listings)
+        else {
+            return None;
+        };
+        let (trackers, events) = Trackers::start(
+            database.clone(),
+            settings.clone(),
+            listings,
+            &self.version,
+            tokens,
+        );
+        self.trackers = Some(trackers);
+        Some(events)
+    }
+
     /// The updates of the app itself need the database and the settings.
     pub fn start_updater(&mut self, overrides: &Overrides) {
         if let Storage::Open { settings, .. } = &self.storage {
             self.updater = Some(Updater::new(settings.clone(), &self.version, overrides));
-        }
-    }
-
-    pub fn start_history(&mut self, file: PathBuf) {
-        if let Storage::Open { database, settings } = &self.storage {
-            let history = AnicliHistory::new(file, database.clone(), settings.clone());
-            self.history = Some(Arc::new(history));
         }
     }
 
@@ -226,13 +225,8 @@ impl AppState {
             Some(listings) => listings.catalog.clone(),
             None => return Err(CommandError::internal("the catalog has not started")),
         };
-        let history = match &self.history {
-            Some(history) => history.clone(),
-            None => return Err(CommandError::internal("the history has not started")),
-        };
         let (identity, changes) = Identity::new(catalog);
         let processes = self.processes.clone();
-        let tools = Store::new(places.paths.tools());
         let search_path = {
             #[cfg(test)]
             {
@@ -253,21 +247,16 @@ impl AppState {
             user_paths(&settings.current()),
         ));
         let for_setup = settings.clone();
-        let (setup, setup_told) = Setup::open(SetupParts {
-            updates: None,
+        let setup = Setup::open(SetupParts {
             discovery: discovery.clone(),
-            store: tools,
             kind: InstallKind::of_this_program(),
             wants_flatpak: Box::new(move || for_setup.current().mpv_flatpak),
-            free_space: |_| Ok(u64::MAX),
-        })
-        .await;
+        });
         let modules = player::Modules {
             discovery: discovery.clone(),
             processes,
             database,
             settings,
-            history,
             extras: identity.clone(),
             video_surface: self.video_surface.clone(),
         };
@@ -283,7 +272,6 @@ impl AppState {
         let told = Told {
             player: events,
             changes,
-            setup: setup_told,
         };
         Ok((services, told))
     }
@@ -308,17 +296,40 @@ impl AppState {
         }
     }
 
+    /// Whether the first-run notice has already been accepted.
+    pub fn is_notice_accepted(&self) -> bool {
+        *self.accepted.borrow()
+    }
+
     /// The acceptance has been stored.
     pub fn set_notice_accepted(&self) {
         self.accepted.send_replace(true);
     }
 
-    pub fn set_page_listens(&self, listens: bool) {
-        self.page_listens.send_replace(listens);
-    }
-
     fn running(&self) -> Result<&Services, CommandError> {
         self.services.as_ref().map_err(Clone::clone)
+    }
+
+    pub fn trackers(&self) -> Result<&Trackers, CommandError> {
+        match &self.trackers {
+            Some(trackers) => Ok(trackers),
+            None => Err(self
+                .storage_error()
+                .unwrap_or_else(|| CommandError::internal("the trackers have not started"))),
+        }
+    }
+
+    /// Has a change of the library go to the trackers too. The change stands without it: the
+    /// next sync finds what was not queued.
+    pub async fn tell_trackers(
+        &self,
+        tell: impl AsyncFnOnce(&TrackerService) -> Result<(), TrackerError>,
+    ) {
+        if let Some(trackers) = &self.trackers
+            && let Err(error) = tell(&trackers.service).await
+        {
+            tracing::warn!(%error, "a change was not queued for the trackers");
+        }
     }
 
     /// The updates of the app itself.
@@ -329,11 +340,6 @@ impl AppState {
                 .storage_error()
                 .unwrap_or_else(|| CommandError::internal("the updater has not started"))),
         }
-    }
-
-    /// The messages of the project.
-    pub fn messages(&self) -> Vec<Message> {
-        Vec::new()
     }
 
     pub fn discovery(&self) -> Result<&Discovery, CommandError> {
@@ -373,15 +379,6 @@ impl AppState {
             None => Err(self
                 .storage_error()
                 .unwrap_or_else(|| CommandError::internal("the catalog has not started"))),
-        }
-    }
-
-    pub fn anicli_history(&self) -> Result<&AnicliHistory, CommandError> {
-        match &self.history {
-            Some(history) => Ok(history),
-            None => Err(self
-                .storage_error()
-                .unwrap_or_else(|| CommandError::internal("the history has not started"))),
         }
     }
 
@@ -446,12 +443,26 @@ impl AppState {
         }
     }
 
+    /// What the page has named under `key`, in the user's language. Empty until it has.
+    pub fn host_string(&self, key: &str) -> String {
+        let store = self.settings_store().ok();
+        store
+            .and_then(|store| store.internal().host_strings.get(key).cloned())
+            .unwrap_or_default()
+    }
+
     /// Hands changed settings to the parts of the host that keep a copy.
     pub async fn apply_settings(&self) {
         let settings = self.settings();
         self.logging.set_level(settings.log_level);
+        self.local.set_watches(settings.library_watch_folders);
+        self.video_surface
+            .set_light_theme(settings.theme == moonreel_storage::settings::Theme::Light);
         if let Some(listings) = &self.listings {
             listings.set_proxy(&self.version, &settings.proxy);
+            if let Some(trackers) = &self.trackers {
+                trackers.set_proxy(listings, &self.version, &settings.proxy);
+            }
         }
         if let Some(updater) = &self.updater {
             updater.set_proxy(&self.version, &settings.proxy);
@@ -470,10 +481,7 @@ impl AppState {
             in_time("the new version", updater.service.close()).await;
         }
         if let Ok(services) = self.running() {
-            tokio::join!(
-                in_time("the player", services.player.close()),
-                in_time("the installations", services.setup.close()),
-            );
+            in_time("the player", services.player.close()).await;
         }
         if let Storage::Open { database, .. } = &self.storage {
             in_time("the database", database.close()).await;
@@ -529,6 +537,10 @@ impl End {
 
     pub fn starts_again(&self) -> bool {
         *self.lock() == Ending::ToStartAgain
+    }
+
+    pub fn is_ending(&self) -> bool {
+        *self.lock() != Ending::No
     }
 
     fn go_from_no_to(&self, ending: Ending) -> bool {

@@ -7,8 +7,9 @@ use moonreel_player::{Player, PlayerSnapshot};
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 use tokio::sync::watch;
 
-use crate::background::{Background, CloseChoice, Input, Step};
+use crate::background::{Background, Input, Step};
 use crate::restart::ThisProgram;
+use crate::start::StartClock;
 use crate::state::AppState;
 
 /// Tells [`Background`](crate::background::Background) what has happened, and does what follows.
@@ -81,9 +82,6 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     });
 }
 
-/// Kept for IPC compatibility.
-pub async fn answer(_app: &AppHandle, _choice: CloseChoice) {}
-
 /// A session that is over may leave nothing to keep the app.
 pub fn follow_the_player(app: &AppHandle, player: &Player) {
     let (app, mut session) = (app.clone(), player.snapshots());
@@ -154,14 +152,15 @@ pub fn restart(app: &AppHandle) -> bool {
 /// For a page that has drawn itself. One that is loaded again behind a closed window does not
 /// bring it back.
 pub fn page_is_drawn(app: &AppHandle) {
+    app.state::<StartClock>().page_is_drawn();
     let state = app.state::<AppState>();
-    state.set_page_listens(true);
     let hidden = state.background().is_hidden();
     if let Some(window) = app.get_webview_window("main")
         && !hidden
     {
         // Fails only if the window is already gone.
         let _ = window.show();
+        app.state::<StartClock>().window_is_shown();
     }
 }
 

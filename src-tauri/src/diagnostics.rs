@@ -15,7 +15,7 @@ use moonreel_common::install_kind::InstallKind;
 use moonreel_common::redact::Redactor;
 use moonreel_common::scrub::Scrub;
 use moonreel_player::{BackendInfo, Unavailable};
-use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
+use moonreel_storage::settings::{Backend, Settings};
 use moonreel_tools::setup::{SetupTool, ToolOrigin, ToolPlace, ToolStatus};
 use serde::Serialize;
 use serde_json::json;
@@ -43,7 +43,6 @@ struct Tool {
     minimum: Option<String>,
     path: Option<String>,
     origin: Option<ToolOrigin>,
-    own_copy: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -65,15 +64,6 @@ pub async fn bundle(
 ) -> Result<Vec<u8>, CommandError> {
     let settings = state.settings();
     let (scrub, names_known) = scrub(state, folders, &settings, remove_titles, variable).await;
-    let defaults = Settings::defaults(&SettingsDefaults {
-        downloads_folder: folders
-            .paths
-            .default_downloads()
-            .to_string_lossy()
-            .into_owned(),
-        pre_release: false,
-    });
-
     let mut files = vec![
         (
             "summary.txt".to_owned(),
@@ -88,12 +78,9 @@ pub async fn bundle(
         ),
         (
             "settings.json".into(),
-            json_file(Ok(
-                settings.for_diagnostics(&defaults, folders.home.as_deref())
-            ))?,
+            json_file(Ok(settings.for_diagnostics()))?,
         ),
-        // No tracker can be connected yet.
-        ("trackers.json".into(), json_file(Ok(json!([])))?),
+        ("trackers.json".into(), json_file(trackers(state).await)?),
     ];
     let logs = folders.paths.logs().to_owned();
     let logs = tauri::async_runtime::spawn_blocking(move || {
@@ -241,7 +228,6 @@ async fn tools(state: &AppState, scrub: &Scrub) -> Result<Vec<Tool>, CommandErro
         minimum: tool.minimum,
         path: tool.path.map(|path| scrub.text(&path)),
         origin: tool.origin,
-        own_copy: tool.managed.map(|copy| copy.version),
     };
     Ok(status.tools.into_iter().map(tool).collect())
 }
@@ -257,6 +243,21 @@ async fn players(state: &AppState, scrub: &Scrub) -> Result<Vec<Player>, Command
     };
     let backends = state.player()?.backends().await;
     Ok(backends.into_iter().map(player).collect())
+}
+
+/// Redacted summary of connected tracker accounts (never includes tokens, usernames, or client IDs).
+async fn trackers(state: &AppState) -> Result<Vec<serde_json::Value>, CommandError> {
+    let accounts = state.database()?.tracker_accounts_list().await?;
+    Ok(accounts
+        .into_iter()
+        .map(|a| {
+            json!({
+                "tracker": a.tracker,
+                "status": a.status,
+                "has_synced": a.last_synced_at.is_some(),
+            })
+        })
+        .collect())
 }
 
 /// What could not be read is named by its code, so that a damaged installation still gives a

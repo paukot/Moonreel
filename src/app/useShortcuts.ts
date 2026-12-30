@@ -9,15 +9,15 @@ import { useLocation, useNavigate } from 'react-router';
 import { commands } from '../api/commands';
 import { toggleFullscreen } from '../api/window';
 import { settingsWritten } from './queries';
-import { onPage } from './pages';
-import { focusSearch } from './search';
+import { focusCurrentItem, inSettings, onPage, PAGES } from './pages';
+import { openSearch } from './search';
 import { SETUP_PAGE } from './setupState';
 
-const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit']);
+const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit', 'file']);
 
-function isTextField(target: EventTarget | null): target is HTMLElement {
+export function isTextField(target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement {
   if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type);
-  return target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
+  return target instanceof HTMLTextAreaElement;
 }
 
 /** The mouse's back and forward buttons. */
@@ -38,16 +38,6 @@ const HISTORY_KEYS = new Map([
  */
 const digit = ({ code, key }: KeyboardEvent) =>
   /^Digit[1-9]$/.test(code) || code === `Numpad${key}` ? code.slice(-1) : undefined;
-
-/** The screens of Ctrl and a number: the pages of the top bar. */
-const NUMBERED = new Map([
-  ['1', '/'],
-  ['2', '/browse'],
-  ['3', '/watchlist'],
-  // The queue itself: its own address takes its own place when it is open already.
-  ['4', '/downloads/queue'],
-  ['5', '/history'],
-]);
 
 /**
  * Whether a key is spoken for already: handled by what has the focus, or part of the text an
@@ -110,7 +100,8 @@ export function useShortcuts(): void {
         !event.altKey &&
         ((command && !event.shiftKey && event.key.toLowerCase() === 'k') || (!command && !typing && event.key === '/'));
 
-      const screen = command && !event.altKey && !event.shiftKey ? NUMBERED.get(digit(event) ?? '') : undefined;
+      const screen =
+        command && !event.altKey && !event.shiftKey ? PAGES[Number(digit(event) ?? 0) - 1]?.path : undefined;
 
       if (step !== undefined) {
         // A browser would move through its history a second time.
@@ -121,9 +112,9 @@ export function useShortcuts(): void {
         return;
       } else if (command && !event.altKey && !event.shiftKey && event.key === ',') {
         event.preventDefault();
-        if (!pathname.startsWith('/settings/')) void navigate('/settings');
+        if (!inSettings(pathname)) void navigate('/settings');
       } else if (searchKey) {
-        if (focusSearch()) event.preventDefault();
+        if (openSearch()) event.preventDefault();
       } else if (screen !== undefined) {
         event.preventDefault();
         // The screen that is open already takes its own place, or Back would seem dead.
@@ -131,9 +122,8 @@ export function useShortcuts(): void {
       } else if (event.key === 'Escape') {
         event.preventDefault();
         if (typing) event.target.blur();
-        else if (onPage(pathname)) {
-          document.querySelector<HTMLElement>('nav a[aria-current="page"]')?.focus();
-        } else void navigate(-1);
+        else if (onPage(pathname)) focusCurrentItem();
+        else void navigate(-1);
       }
     };
     // Read on the way down too: the press itself may close a menu.

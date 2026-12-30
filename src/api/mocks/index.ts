@@ -6,20 +6,20 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { BackendInfo } from '../bindings/BackendInfo';
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { Page } from '../bindings/Page';
-import type { ProjectMessage } from '../bindings/ProjectMessage';
-import type { ResultGuess } from '../bindings/ResultGuess';
-import type { SourceShow } from '../bindings/SourceShow';
-import type { WantedShow } from '../bindings/WantedShow';
+import type { TrackerAccount } from '../bindings/TrackerAccount';
 import type { CommandName } from '../commands.generated';
-import { matchFixture, metadataFixture } from './catalog';
+import { metadataFixture } from './catalog';
 import { libraryMock } from './library';
 import { localLibraryMock } from './localLibrary';
+import { notificationsMock } from './notifications';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import banner from './banner.svg';
 import poster from './poster.svg';
+import { rowsMock } from './rows';
 import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
 import { setupMock, type SetupScene } from './setup';
+import { statsMock } from './stats';
 import { trackersMock } from './trackers';
 import { updatesMock, type AppUpdateScene } from './updates';
 
@@ -27,10 +27,6 @@ import { updatesMock, type AppUpdateScene } from './updates';
 type WindowCommand = `plugin:window|${'is_fullscreen' | 'set_fullscreen'}`;
 
 export type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
-
-export interface AppScene {
-  messages?: ProjectMessage[];
-}
 
 /**
  * Puts a host in place that keeps its settings until the page is reloaded. A test replaces
@@ -41,7 +37,6 @@ export function installMocks(
   player: PlayerScene = {},
   /** False for pictures that do not load. */
   pictures = true,
-  appScene: AppScene = {},
   setupScene: SetupScene = {},
   storageScene: StorageScene = {},
   updateScene: AppUpdateScene = {},
@@ -49,6 +44,7 @@ export function installMocks(
   let settings = settingsFixture;
   let fullscreen = false;
   const updates = updatesMock(updateScene);
+  const notifications = notificationsMock();
   const setup = setupMock(
     setupScene,
     () => settings,
@@ -56,6 +52,11 @@ export function installMocks(
       settings = { ...settings, [key]: value };
     },
   );
+  const accounts = (): TrackerAccount[] => {
+    const listed = all.trackers_status!({});
+    // Not from an answer that a scenario holds back or refuses.
+    return Array.isArray(listed) ? listed : [];
+  };
   const host = {
     app_bootstrap: (): Bootstrap => ({
       version: '0.0.0-mock',
@@ -64,16 +65,16 @@ export function installMocks(
       published: false,
       steam_gaming_mode: false,
       settings,
-      messages: appScene.messages ?? [],
       app_update: updates.update(),
       setup: setup.record(),
+      unread_notifications: notifications.unread(),
+      accounts: storageScene.accounts ?? accounts(),
       ...storageScene,
     }),
     app_log: ({ level, message }) => {
       console.info(`app_log ${String(level)}: ${String(message)}`);
       return null;
     },
-    app_close_answer: () => null,
     // There is no dialog here: as if a place had been chosen.
     app_export_diagnostics: () => true,
     app_licences: () => licencesFixture,
@@ -94,13 +95,13 @@ export function installMocks(
       void emit('moonreel://app/connection', { service: 'anilist', online: true });
       return null;
     },
-    catalog_identify: () => 5,
-    catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
-    catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
     catalog_search_metadata: () => metadataFixture,
     catalog_episode_metadata: () => [],
     ...libraryMock(() => settings),
     ...localLibraryMock(),
+    ...rowsMock(() => accounts().map(({ tracker }) => tracker)),
+    ...notifications.commands,
+    ...statsMock(),
     ...playerMock(player),
     ...setup.commands,
     ...trackersMock(),
@@ -126,9 +127,7 @@ export function installMocks(
     },
     settings_get_all: () => settings,
     settings_choose_path: ({ key }) => {
-      const chosen = String(key).startsWith('downloads.')
-        ? '/mnt/videos'
-        : `/opt/players/${String(key).replace(/^players\.|_path$/g, '')}`;
+      const chosen = `/opt/players/${String(key).replace(/^players\.|_path$/g, '')}`;
       settings = { ...settings, [String(key)]: chosen };
       return chosen;
     },
@@ -155,5 +154,5 @@ export function installMocks(
   const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: (path: string) => string } })
     .__TAURI_INTERNALS__;
   internals.convertFileSrc = (path) =>
-    pictures ? (path.startsWith('banner/') ? banner : poster) : `data:,${encodeURIComponent(path)}`;
+    pictures ? (/^(banner|episode-thumb)\//.test(path) ? banner : poster) : `data:,${encodeURIComponent(path)}`;
 }

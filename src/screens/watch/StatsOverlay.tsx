@@ -31,18 +31,14 @@ export function StatsOverlay({ snapshot, fileName }: { snapshot: PlayerSnapshot;
     rows.push({ label: t('stats.dropped_frames'), value: String(stats.dropped_frames) });
   }
   rows.push({ label: t('stats.speed'), value: t('more.times', { speed: snapshot.speed }) });
-  rows.push({
-    label: t('stats.av_delay'),
-    value: t('stats.delay_value', {
-      audio: Math.round(snapshot.audio_delay * 1000),
-      sub: Math.round(snapshot.subtitle_delay * 1000),
-    }),
-  });
+  const delay = (seconds: number) => t('stats.delay_value', { ms: Math.round(seconds * 1000) });
+  rows.push({ label: t('stats.audio_delay'), value: delay(snapshot.audio_delay) });
+  rows.push({ label: t('stats.subtitle_delay'), value: delay(snapshot.subtitle_delay) });
 
   return (
     <aside
       aria-label={t('stats.title')}
-      className="pointer-events-none absolute start-4 top-4 z-20 flex max-w-sm flex-col gap-1.5 rounded-lg bg-scrim p-3 text-caption text-on-video shadow-raised"
+      className="pointer-events-none absolute start-4 top-4 z-20 flex max-w-96 flex-col gap-1.5 rounded-md bg-scrim p-3 text-caption text-on-video shadow-raised"
     >
       <p className="truncate text-label font-semibold text-on-video">{fileName ?? snapshot.title}</p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 tabular-nums">

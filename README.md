@@ -5,8 +5,9 @@ anime folders, let it recognize seasons, movies, OVAs and extras read-only, fetc
 from AniList, and watch in the built-in `libmpv` player or with external `mpv`, VLC, Syncplay
 or a custom player.
 
-> **Alpha (`v0.1.0`).** Built for Linux x86-64 (desktop and Steam Deck). Packages (`AppImage`,
-> portable `.tar.gz`, `.deb`, `.rpm`, and AUR) are attached to GitHub Releases.
+> Built for Linux x86-64 (desktop and Steam Deck). An `AppImage`, a
+> portable `.tar.gz`, a `.deb` and an `.rpm` are attached to GitHub Releases. These and
+> `install.sh` are the only official channels.
 
 ## Install & Update
 
@@ -33,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | b
 curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --format appimage
 
 # Pin a specific release tag
-curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --version v0.1.0
+curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --version v1.0.0
 ```
 
 Manual downloads (`.AppImage`, `.tar.gz`, `.deb`, `.rpm`, and `SHA256SUMS`) are also available on
@@ -61,21 +62,30 @@ Uninstalling never deletes your anime folders or your local library database in
   moving or modifying your files. Unmatched folders can be reviewed and matched manually.
 - **Built-in `libmpv` player.** Watch directly inside Moonreel with a theater layout, corner
   mini-player, per-episode video frame previews (via `ffmpeg`), AniSkip intro/outro skipping,
-  auto-next countdown, and a right-click context menu with audio/subtitle tracks, chapters,
+  the next episode offered at the end, a queue, a sleep timer, tracks remembered for each show, and
+  a right-click context menu with audio/subtitle tracks, chapters,
   speed, sync delays, aspect ratio, zoom, rotation, deinterlace, hardware decoding,
   screenshots (`~/Pictures/Moonreel`) and a `Shift+I` media info HUD.
 - **External player integrations.** Prefer an external player? Launch local episodes in `mpv`
   (with full IPC progress tracking, exact resume, range play and OS media keys), VLC, Syncplay
   or a custom command.
-- **AniList overview & Discover.** Browse the AniList Discover catalog with instant **"On disk"**
-  badges for shows in your local library. Each show opens in an AniList-style overview with a
-  banner, metadata sidebar, visual Relations cards, and local episode previews.
-- **Optional tracker sync.** Keep watch progress and watchlists in sync with AniList or
-  MyAnimeList via OAuth, or stay 100% offline with local SQLite storage—no account required,
-  no analytics, no crash reports.
+- **Home and My List.** Home starts with what you are watching, followed by rows you can choose
+  and arrange: what is next on your disk, what airs today, shows like those you watched. My List
+  keeps status, score, dates, rewatches, notes and collections of your own. Statistics are
+  counted on your computer from your own history.
+- **Browse & search.** Browse the AniList catalog by genre, tag, season, score and more, with
+  **"On disk"** badges for shows in your local library, a week's schedule, and search from
+  anywhere with `Ctrl+K`. Each show has a page with its episodes, similar and related shows,
+  details, cast and staff, and reviews; studios and people have pages too.
+- **Optional AniList and MyAnimeList accounts.** Keep your list in sync with one or both, in both
+  directions and with every field, or stay 100% offline with local SQLite storage—no account
+  required, no analytics, no crash reports. An AniList account adds your profile, favourites,
+  recommendations, notifications and what the people you follow are watching. Signing in happens in your browser, and nothing is synced before
+  you have seen what would change. It needs a client ID that you register with the service
+  yourself: none is built in yet.
 - **Controller & Steam Deck ready.** Built-in gamepad support (`gilrs`), spatial navigation,
   on-screen keyboard, button hint bar, and Steam Deck Gaming Mode detection, plus responsive
-  scaling for 2K and larger displays.
+  scaling for 2K and larger displays. Not yet tried on a Steam Deck itself.
 
 ## What you need
 
@@ -111,6 +121,9 @@ Moonreel is a local media library and player wrapper. It does not include any st
 scrapers, downloaders or third-party video sources; you bring your own files. Moonreel is not
 affiliated with AniList, MyAnimeList, Kitsu or any studio. Free software under the
 GPL-3.0-or-later, provided without warranty.
+
+The legal position, what Moonreel contacts and the terms of the services it uses are in
+[docs/13-legal-and-distribution.md](docs/13-legal-and-distribution.md).
 
 ## Licence
 

@@ -16,10 +16,7 @@ use crate::overrides::Overrides;
 use crate::state::AppState;
 
 fn open(folder: &Path) -> AppState {
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos/Moonreel".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let database = folder.join("moonreel.db");
     let logging = Logging::start(folder, None);
     let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));

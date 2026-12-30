@@ -13,7 +13,7 @@ afterEach(clearMocks);
 /** A host that says what the named scenario says about its data. */
 function start(name: string, answers: Answers = {}) {
   const { storage } = scenario([name]);
-  installMocks(answers, {}, true, {}, {}, storage);
+  installMocks(answers, {}, true, {}, storage);
   return openApp('/');
 }
 

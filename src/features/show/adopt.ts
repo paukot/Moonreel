@@ -16,7 +16,6 @@ import { useShowStore } from './store';
 export function moveShow(client: QueryClient, from: WantedShow, to: WantedShow): void {
   // Reset and not removed: the player may have led to the new page before the answer came,
   // and a query that is removed under a page leaves it waiting for ever.
-  void client.resetQueries({ queryKey: ['engine_episodes', showKey(to)] });
   void client.resetQueries({ queryKey: ['catalog_show', showKey(to)] });
   useShowStore.getState().rename(showKey(from), showKey(to));
   usePlayerStore.setState(({ asked }) => ({

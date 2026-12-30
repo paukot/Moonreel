@@ -3,7 +3,6 @@
 //! What a player has to offer a session. Each back end implements it, and a test its own.
 
 use async_trait::async_trait;
-use moonreel_common::ids::StreamLink;
 use moonreel_storage::SegmentKind;
 use moonreel_storage::settings::Backend;
 use tokio::sync::mpsc;
@@ -64,17 +63,12 @@ pub struct Media {
     /// The show's title and the episode's number on their own, for the user's own command.
     pub show: String,
     pub episode: String,
-    /// An address, or the path of a downloaded file.
+    /// The path of the file. A player must not look for subtitle files beside it: it would take
+    /// those of other episodes, whose names begin alike.
     pub url: String,
-    /// It is a downloaded file, and so is what `subtitle_url` names. A player must not look for
-    /// more of them: it would take those of other episodes, whose names begin alike.
-    pub is_file: bool,
-    pub referer: Option<String>,
-    pub origin: Option<String>,
-    pub hls: bool,
-    pub audio_url: Option<String>,
+    /// The path of the primary subtitle file beside it.
     pub subtitle_url: Option<String>,
-    /// Additional sidecar subtitle files beside a local video.
+    /// Additional sidecar subtitle files beside the video.
     pub extra_subtitles: Vec<String>,
     /// In seconds. Zero is the beginning.
     pub start: f64,
@@ -84,23 +78,20 @@ pub struct Media {
     pub speed: f64,
     pub subtitles_visible: bool,
     pub subtitle_scale: f64,
+    pub subtitle_delay: f64,
+    pub audio_delay: f64,
 }
 
 impl Media {
-    /// `link` at the beginning, with nothing changed about how it plays.
-    pub fn of(title: String, link: &StreamLink) -> Self {
+    /// `file` at the beginning, with nothing changed about how it plays.
+    pub fn of(title: String, file: &LocalFile) -> Self {
         Self {
             show: title.clone(),
             episode: String::new(),
             title,
-            url: link.url.clone(),
-            is_file: false,
-            referer: link.referer.clone(),
-            origin: link.origin.clone(),
-            hls: link.hls,
-            audio_url: link.audio_url.clone(),
-            subtitle_url: link.subtitle_url.clone(),
-            extra_subtitles: Vec::new(),
+            url: file.path.clone(),
+            subtitle_url: file.sidecar.clone(),
+            extra_subtitles: file.extra_sidecars.clone(),
             start: 0.0,
             paused: false,
             volume: 100,
@@ -108,25 +99,8 @@ impl Media {
             speed: 1.0,
             subtitles_visible: true,
             subtitle_scale: 1.0,
-        }
-    }
-
-    /// The same for a downloaded file.
-    pub fn of_file(title: String, file: &LocalFile) -> Self {
-        let link = StreamLink {
-            quality: file.quality.clone(),
-            server: String::new(),
-            url: file.path.clone(),
-            referer: None,
-            origin: None,
-            hls: false,
-            audio_url: None,
-            subtitle_url: file.sidecar.clone(),
-        };
-        Self {
-            is_file: true,
-            extra_subtitles: file.extra_sidecars.clone(),
-            ..Self::of(title, &link)
+            subtitle_delay: 0.0,
+            audio_delay: 0.0,
         }
     }
 }
@@ -182,7 +156,6 @@ pub enum PortEvent {
     /// How far playing has got. While a jump is under way, where it is going.
     Position(f64),
     Duration(f64),
-    BufferedUntil(f64),
     Paused(bool),
     Buffering(bool),
     Volume(u8),

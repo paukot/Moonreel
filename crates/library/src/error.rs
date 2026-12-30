@@ -12,6 +12,9 @@ pub enum LibraryError {
     #[error("library root folder is already added: {0}")]
     RootDuplicate(String),
 
+    #[error("library root folder shares files with one that is added: {0}")]
+    RootNested(String),
+
     #[error("failed to scan folder: {0}")]
     ScanIo(#[from] std::io::Error),
 
@@ -30,6 +33,9 @@ impl From<LibraryError> for CommandError {
             }
             LibraryError::RootDuplicate(path) => {
                 CommandError::new("library.root_duplicate").with_detail(path)
+            }
+            LibraryError::RootNested(path) => {
+                CommandError::new("library.root_nested").with_detail(path)
             }
             LibraryError::ScanIo(err) => {
                 CommandError::new("library.scan_failed").with_detail(err.to_string())

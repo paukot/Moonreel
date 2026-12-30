@@ -23,10 +23,7 @@ fn the_window_has_the_canvas_colour_of_the_design() {
 
 #[test]
 fn the_script_is_given_the_stored_look() {
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos/Moonreel".into(),
-        pre_release: false,
-    };
+    let defaults = SettingsDefaults { pre_release: false };
     let mut settings = Settings::defaults(&defaults);
     settings.theme = Theme::Light;
     settings.reduce_motion = SystemOnOff::On;

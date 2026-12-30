@@ -3,4 +3,4 @@
 /**
  * What the page lists, in this order.
  */
-export type SetupTool = "sh" | "sed" | "grep" | "curl" | "mpv" | "vlc" | "syncplay" | "yt_dlp" | "ffmpeg" | "curl_impersonate";
+export type SetupTool = "mpv" | "vlc" | "syncplay" | "ffmpeg";

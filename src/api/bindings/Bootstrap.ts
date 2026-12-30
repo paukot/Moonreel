@@ -2,9 +2,9 @@
 import type { AppUpdate } from "./AppUpdate";
 import type { CommandError } from "./CommandError";
 import type { InstallKind } from "./InstallKind";
-import type { ProjectMessage } from "./ProjectMessage";
 import type { Settings } from "./Settings";
 import type { SetupRecord } from "./SetupRecord";
+import type { TrackerAccount } from "./TrackerAccount";
 
 /**
  * What the shell needs before it can draw anything.
@@ -23,13 +23,17 @@ published: boolean,
  */
 steam_gaming_mode: boolean, settings: Settings, 
 /**
- * What the project has to say to this version of the app.
- */
-messages: Array<ProjectMessage>, 
-/**
  * Null without a database.
  */
 app_update: AppUpdate | null, setup: SetupRecord, 
+/**
+ * For the bell, whose list is asked for when it opens.
+ */
+unread_notifications: number, 
+/**
+ * The accounts of the trackers, for the bar.
+ */
+accounts: Array<TrackerAccount>, 
 /**
  * Set when the data cannot be read, or can be read but not changed.
  */

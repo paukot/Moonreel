@@ -16,13 +16,8 @@ pub enum CatalogError {
     BadResponse(String),
     #[error("the picture could not be loaded: {0}")]
     Image(String),
-    #[error("the source did not name the show")]
-    NotIdentified,
     #[error("the search result is not known any more")]
     ResultGone,
-    /// What the engine answered.
-    #[error("the engine failed: {}", .0.code)]
-    Engine(CommandError),
     #[error(transparent)]
     Storage(#[from] StorageError),
 }
@@ -43,9 +38,7 @@ impl From<CatalogError> for CommandError {
             CatalogError::NotFound => Self::new("catalog.not_found"),
             CatalogError::BadResponse(_) => Self::new("catalog.bad_response").retryable(),
             CatalogError::Image(_) => Self::new("catalog.image_failed").retryable(),
-            CatalogError::NotIdentified => Self::new("catalog.not_identified"),
             CatalogError::ResultGone => Self::new("engine.result_shifted"),
-            CatalogError::Engine(error) => return error,
             CatalogError::Storage(error) => return error.into(),
         };
         command_error.with_detail(detail)

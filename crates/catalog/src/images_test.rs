@@ -10,44 +10,65 @@ use tempfile::TempDir;
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use super::{ImageCache, ImageRoute, sniff};
+use super::{FrameRoute, ImageCache, ImageRoute, key, sniff};
 
 #[test]
-fn a_route_holds_an_id_and_a_size_only() {
-    let route = |id, picture| {
+fn a_route_holds_an_id_and_a_known_width_only() {
+    let route = |id, picture, width| {
         Some(ImageRoute {
             id: AnilistId(id),
             picture,
+            width,
         })
     };
-    assert_eq!(ImageRoute::parse("cover/7/large"), route(7, Picture::Cover));
-    assert_eq!(
-        ImageRoute::parse("cover/7/extra_large"),
-        route(7, Picture::CoverExtraLarge)
-    );
-    assert_eq!(ImageRoute::parse("banner/7"), route(7, Picture::Banner));
+    for width in [160, 240, 320, 480] {
+        let asked = format!("cover/7/{width}");
+        assert_eq!(ImageRoute::parse(&asked), route(7, Picture::Cover, width));
+    }
+    for width in [960, 1920] {
+        let asked = format!("banner/7/{width}");
+        assert_eq!(ImageRoute::parse(&asked), route(7, Picture::Banner, width));
+    }
+    for width in [320, 640] {
+        let asked = format!("episode-thumb/7/{width}");
+        assert_eq!(
+            FrameRoute::parse(&asked),
+            Some(FrameRoute { file: 7, width })
+        );
+        assert_eq!(ImageRoute::parse(&asked), None);
+    }
 
     for refused in [
         "",
         "cover",
         "cover/7",
-        "cover//large",
-        "cover/-1/large",
-        "cover/+1/large",
-        "cover/7.0/large",
-        "cover/4294967296/large",
-        "cover/7/huge",
-        "cover/7/large/",
-        "cover/7/large/x",
-        "banner/7/large",
+        "cover//160",
+        "cover/-1/160",
+        "cover/+1/160",
+        "cover/7.0/160",
+        "cover/4294967296/160",
+        "cover/7/large",
+        "cover/7/161",
+        "cover/7/0160",
+        "cover/7/+160",
+        "cover/7/960",
+        "cover/7/160/",
+        "cover/7/160/x",
+        "banner/7",
+        "banner/7/160",
         "banner/..",
         "cover/../../secret",
-        "cover/7/large?size=1",
+        "cover/7/160?size=1",
         "https://example.invalid/a.jpg",
-        "cover%2F7%2Flarge",
-        "/cover/7/large",
+        "cover%2F7%2F160",
+        "/cover/7/160",
+        "episode-thumb/7",
+        "episode-thumb/-7/320",
+        "episode-thumb/7/160",
+        "episode-thumb/99999999999999999999/320",
     ] {
         assert_eq!(ImageRoute::parse(refused), None, "{refused:?}");
+        assert_eq!(FrameRoute::parse(refused), None, "{refused:?}");
     }
 }
 
@@ -81,10 +102,7 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
     let database = Database::open(&folder.path().join("moonreel.db"))
         .await
         .unwrap();
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let settings = SettingsStore::load(database.clone(), defaults)
         .await
         .unwrap();
@@ -126,9 +144,11 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
     let route = ImageRoute {
         id,
         picture: Picture::Cover,
+        width: 160,
     };
+    let key = key(route.picture, id);
 
-    let download = images.download_of(&route.key());
+    let download = images.download_of(&key);
     let held = download.lock().await;
     let removal = async {
         // The request has read the address and waits for its turn.
@@ -141,7 +161,7 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
     let (picture, ()) = tokio::join!(images.get(route), removal);
 
     assert!(picture.is_err());
-    assert_eq!(database.image(&route.key()).await.unwrap(), None);
+    assert_eq!(database.image(&key).await.unwrap(), None);
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 
@@ -152,10 +172,7 @@ async fn only_what_has_the_shape_of_a_picture_of_moonreels_is_swept() {
     let database = Database::open(&folder.path().join("moonreel.db"))
         .await
         .unwrap();
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let settings = SettingsStore::load(database.clone(), defaults)
         .await
         .unwrap();
@@ -176,6 +193,8 @@ async fn only_what_has_the_shape_of_a_picture_of_moonreels_is_swept() {
         "images/2024/photo.jpg".to_owned(),
         "images/ab/holiday.jpg".to_owned(),
         "images/ab/moonreel-notes.txt".to_owned(),
+        "images/assets/holiday.jpg".to_owned(),
+        "images/ep-thumbs/holiday.jpg".to_owned(),
         // Named as a picture of another folder.
         format!("images/cd/ab{zeros}"),
         // Behind a link, which leads out of the cache.
@@ -184,6 +203,10 @@ async fn only_what_has_the_shape_of_a_picture_of_moonreels_is_swept() {
     let moonreels = [
         format!("images/ab/ab{zeros}"),
         "images/ab/moonreel-Ab12Cd".to_owned(),
+        // Of version 0.1.
+        format!("images/assets/ab{zeros}"),
+        "images/ep-thumbs/12.jpg".to_owned(),
+        "images/ep-thumbs/12.jpg.3.part".to_owned(),
     ];
     for path in mine.iter().chain(&moonreels) {
         file(path);

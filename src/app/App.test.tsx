@@ -15,23 +15,25 @@ import {
   catalogFixture,
   continueFixture,
   episodesFixture,
+  FOLDERS,
   homeShowFixture,
   listingsFixture,
-  searchFixture,
 } from '../api/mocks/catalog';
+import { castFixture, characterFixture, filtersFixture, foundFixture, staffFixture } from '../api/mocks/rows';
 import { settingsFixture } from '../api/mocks/settings';
+import { statsFixture } from '../api/mocks/stats';
 import { systemCopiesFixture } from '../api/mocks/setup';
 import { opening } from '../features/home/opening';
 import { TOOL_NAMES } from '../features/setup/tools';
-import { anicliFixture } from '../api/mocks/library';
 import { backendsFixture } from '../api/mocks/player';
 import languages from '../locales/languages.json';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
 
 afterEach(async () => {
-  clearMocks();
+  // What is still drawn is drawn anew in English, for which its pictures need the host.
   await i18next.changeLanguage('en');
+  clearMocks();
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.motion;
 });
@@ -41,29 +43,42 @@ const bootstrap = (more: object = {}) => ({
   install_kind: 'appimage',
   repository: 'https://github.com/paukot/Moonreel',
   settings: settingsFixture,
-  setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
+  setup: { completed: true, notice_accepted: true },
   ...more,
 });
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
-const search = () => screen.getByRole('combobox', { name: 'Search' });
+const search = () => screen.findByRole('searchbox', { name: 'Search' });
 
 const SCREENS = [
   ['/', 'Home'],
   ['/library', 'My Library'],
-  ['/discover', 'Discover'],
+  ['/browse', 'Browse'],
   ['/schedule', 'Schedule'],
-  ['/search', 'Search'],
-  ['/search?q=lantern', 'Results for “lantern”'],
+  // The names of before, which lead to Browse.
+  ['/discover', 'Browse'],
+  ['/search?q=lantern', 'Browse'],
   ['/show/1', 'The Lantern Keeper'],
-  ['/watchlist', 'Watchlist'],
+  ['/show/1?tab=more', 'The Lantern Keeper'],
+  ['/show/1?tab=details', 'The Lantern Keeper'],
+  ['/show/1?tab=cast', 'The Lantern Keeper'],
+  ['/show/1?tab=related', 'The Lantern Keeper'],
+  ['/show/1?tab=reviews', 'The Lantern Keeper'],
+  ['/studio/44', 'Studio Breakwater'],
+  ['/staff/12', 'Hana Mori'],
+  ['/staff/12?part=work', 'Hana Mori'],
+  ['/character/11', 'The Keeper'],
+  ['/watchlist', 'My List'],
   ['/history', 'History'],
+  ['/notifications', 'Notifications'],
+  ['/stats', 'Statistics'],
+  ['/profile', 'Profile'],
   ['/settings/general', 'Settings'],
   ['/settings/playback', 'Settings'],
   ['/settings/players', 'Settings'],
   ['/settings/library', 'Settings'],
   ['/settings/advanced', 'Settings'],
-  ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
+  ['/settings/updates', 'Settings'],
   ['/settings/about', 'Settings'],
   ['/watch', 'Player'],
 ] as const;
@@ -85,18 +100,18 @@ it('leads from an unknown address to home', async () => {
   expect(router.state.location.pathname).toBe('/');
 });
 
-it.each(['/setup', '/watch'])('has no navigation or search field at %s', async (path) => {
+it.each(['/setup', '/watch'])('has no navigation or search at %s', async (path) => {
   const completed = path !== '/setup';
   installMocks({
-    app_bootstrap: () =>
-      bootstrap({ setup: { completed, notice_accepted: completed, anicli_import_offered: completed } }),
+    app_bootstrap: () => bootstrap({ setup: { completed, notice_accepted: completed } }),
   });
   openApp(path);
 
   await screen.findByRole('heading', { level: 1 });
   expect(screen.queryByRole('navigation')).toBeNull();
-  // The setup has a list of languages, which is no search field.
-  expect(screen.queryByRole('combobox', { name: 'Search' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Search anime…' })).toBeNull();
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull();
 });
 
 const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', '!../locales/en/_notes.json'], {
@@ -105,9 +120,25 @@ const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', 
 
 // What the source says is shown as it is. The "x" is Base UI's, in a progress bar.
 const DATA = new Set([
-  ...searchFixture.map((show) => show.title),
+  ...Object.values(FOLDERS),
   ...episodesFixture,
   ...recentSearchesFixture,
+  // The collections of the user.
+  'Rainy days',
+  'With the family',
+  ...((info) => [
+    ...info.episode_titles.map(({ title }) => title),
+    ...[...info.studios, ...info.producers, ...info.tags, ...info.staff, ...info.characters].map(({ name }) => name),
+    ...info.characters.map((one) => one.va_name ?? ''),
+    // Their initials stand where there is no portrait.
+    ...info.staff.map(({ name }) => name.slice(0, 1)),
+    ...info.characters.flatMap(({ name, va_name }) => [name.slice(0, 1), va_name?.slice(0, 1) ?? '']),
+    ...info.staff.map(({ role }) => role!),
+    ...info.recommendations.map((show) => show.title_english!),
+    ...info.external_links.flatMap(({ site, language }) => [site, language ?? '']),
+    ...info.reviews.map(({ summary }) => summary),
+    info.hashtag!,
+  ])(catalogFixture({ anilist: 1 }).info!),
   ...(({ title_native, synopsis, genres, relations }) => [
     title_native!,
     synopsis!,
@@ -115,7 +146,6 @@ const DATA = new Set([
     ...genres,
     ...relations.map((related) => related.title_english!),
   ])(catalogFixture({ anilist: 1 }).info!),
-  ...playingFixture.qualities,
   'x',
   // Paths and addresses, and a player's name as the user wrote it.
   ...backendsFixture.flatMap((one) => (one.path ? [one.path] : [])),
@@ -124,8 +154,6 @@ const DATA = new Set([
   'TAB',
   'Shift+n',
   'ESC',
-  // Titles as the history file has them.
-  ...anicliFixture.skipped.map((one) => one.title),
   'graphql.anilist.co',
   // The notice of the first run lists the hosts of a purpose in one line.
   'myanimelist.net, api.myanimelist.net',
@@ -136,12 +164,15 @@ const DATA = new Set([
   'api.myanimelist.net',
   'kitsu.app',
   'anilist.co',
+  'www.dailymotion.com',
+  'www.youtube.com',
   'github.com',
   'raw.githubusercontent.com',
   'codeload.github.com',
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
   ...continueFixture().map((card) => card.show.title),
+  ...statsFixture().watched.studios.map(({ name }) => name),
   // The changelog is English, and its days are written by `Intl`.
   ...changelog.flatMap((entry) => [
     ...entry.intro,
@@ -150,20 +181,31 @@ const DATA = new Set([
       new Date(`${entry.date}T00:00:00Z`),
     ),
   ]),
+  // AniList's own names of its genres, tags and people.
+  ...filtersFixture.genres,
+  ...filtersFixture.tags.flatMap(({ name, category }) => [name, category!.replace('-', ': ')]),
+  ...foundFixture('').people.map(({ name }) => name),
+  ...[staffFixture(12).staff.person, characterFixture(11).character.character].flatMap((one) => [
+    one.name,
+    one.native_name!,
+    one.description!,
+  ]),
+  ...staffFixture(12).staff.occupations,
+  ...staffFixture(12).staff.worked.map(({ role }) => role!),
+  ...castFixture.flatMap(({ character, voices }) => [
+    character.name,
+    ...voices.flatMap(({ person, language }) => [person.name, language!]),
+  ]),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
   // The programs: their own names, where they are and the command that installs them.
   ...Object.values(TOOL_NAMES),
   ...Object.values(systemCopiesFixture).map((copy) => copy.path),
-  'sudo pacman -S --needed mpv yt-dlp ffmpeg',
-  // Where the downloads of the mock are.
-  settingsFixture['downloads.folder'],
+  'sudo pacman -S --needed mpv ffmpeg',
   // Local library root fixture path and label.
   'Downloads',
   '/run/media/user/data/Downloads',
-  ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
-    list.shows.map((show) => show.title_english!),
-  ),
+  ...Object.values(listingsFixture()).flatMap((list) => list.map((show) => show.title_english!)),
   // Days of the week are written by `Intl`.
   ...Array.from({ length: 7 }, (_, day) =>
     new Intl.DateTimeFormat('en-XA', { weekday: 'short' }).format(new Date(2024, 0, day + 1)),
@@ -172,7 +214,7 @@ const DATA = new Set([
 
 /** Numbers, sizes, times of a video or of a day, and the day itself, are written by `Intl`. */
 const BY_INTL =
-  /^(\d+|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+  /^(\d+|\d+ hr(, \d+ min)?|[A-Z][a-z]{2}|\d{1,3}(,\d{3})+|[A-Z][a-z]{2} \d{1,2}, \d{4}|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|in \d+ (day|hour|minute)s?|\d+ (day|hour|minute)s? ago|[A-Z][a-z]+ \d{1,2}(, \d{4})?\s–\s([A-Z][a-z]+ )?\d{1,2}, \d{4}|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
@@ -209,6 +251,24 @@ it('draws every text of the player from the locale files', async () => {
   expect(untranslated()).toEqual([]);
 });
 
+it('draws every text of the search and of the filters from the locale files', async () => {
+  installPseudo({ history_recent_searches: () => [] });
+  const user = userEvent.setup();
+  openApp('/browse?genre=Drama&source=ORIGINAL&score=60-90&minutes=-30&list=no');
+  await user.click(await screen.findByRole('button', { name: /Móré fíltérš/ }));
+  await screen.findByRole('dialog');
+  expect(untranslated()).toEqual([]);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  const palette = await screen.findByRole('dialog');
+  expect(untranslated()).toEqual([]);
+  await user.type(within(palette).getByRole('searchbox'), 'mori');
+  await within(palette).findByText('Hana Mori');
+  expect(untranslated()).toEqual([]);
+});
+
 it('draws every text of the storage screen from the locale files', async () => {
   installPseudo({
     app_bootstrap: () =>
@@ -226,7 +286,7 @@ it('draws every text of the storage screen from the locale files', async () => {
 });
 
 it('draws every text of the setup from the locale files', async () => {
-  let record = { completed: false, notice_accepted: false, anicli_import_offered: false };
+  let record = { completed: false, notice_accepted: false };
   installPseudo({
     app_bootstrap: () => bootstrap({ setup: record }),
     setup_accept_notice: () => (record = { ...record, notice_accepted: true }),
@@ -249,6 +309,10 @@ it('draws every text of the setup from the locale files', async () => {
 
   await step('Your anime folders');
   expect(untranslated()).toEqual([]);
+  await press('Continue');
+
+  await step('Connect an account');
+  expect(untranslated()).toEqual([]);
 });
 
 it.each(SCREENS)('draws every text at %s from the locale files', async (path) => {
@@ -263,9 +327,6 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
     expect(title.startsWith('[') || DATA.has(title)).toBe(true);
   });
   if (path !== '/watch') await screen.findByRole('alert');
-  if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
-  // The list and the button of the licence arrive after the page.
-  if (path === '/settings/about') await screen.findByRole('button', { name: /^\[.*\b3\b/ });
   expect(untranslated()).toEqual([]);
 });
 
@@ -291,7 +352,7 @@ it('shows in the banner that the host did not answer', async () => {
 it('shows a toast that the host raises', async () => {
   installMocks();
   openApp();
-  await heading('Search');
+  await heading('Schedule');
 
   await act(() => emit('moonreel://notify/toast', { code: 'app.internal', level: 'warning' }));
 
@@ -301,7 +362,7 @@ it('shows a toast that the host raises', async () => {
 it('has words for a toast that is not an error', async () => {
   installMocks();
   openApp();
-  await heading('Search');
+  await heading('Schedule');
 
   await act(() => emit('moonreel://notify/toast', { code: 'player.progress_not_saved', level: 'warning' }));
 
@@ -319,11 +380,9 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.export': 'Export library',
     'host.dialog.import': 'Import library',
     'host.dialog.library_file': 'Moonreel library',
+    'host.dialog.subtitles_file': 'Subtitles',
     'host.dialog.all_files': 'All files',
     'host.dialog.program': 'Choose the player program',
-    'host.dialog.yt_dlp': 'Choose the yt-dlp program',
-    'host.dialog.ffmpeg': 'Choose the ffmpeg program',
-    'host.dialog.curl_impersonate': 'Choose the curl-impersonate program',
     'host.dialog.folder': 'Choose a folder',
     'host.dialog.diagnostics': 'Save diagnostics',
     'host.dialog.zip_file': 'Zip archive',
@@ -334,20 +393,11 @@ it('gives the host its texts once the language is known', async () => {
     'host.mpv.chapter_intro': 'Intro',
     'host.mpv.chapter_outro': 'Outro',
     'host.mpv.chapter_recap': 'Recap',
-    'host.tray.open': 'Open Moonreel',
-    'host.tray.progress': expect.stringContaining('{{percent}}') as string,
-    'host.tray.paused': 'Downloads paused',
-    'host.tray.pause_all': 'Pause all',
-    'host.tray.resume_all': 'Resume all',
-    'host.tray.quit': 'Quit',
-    'host.sleep.reason': 'Downloading episodes',
-    'host.notify.done_title': 'Downloads finished',
-    'host.notify.done_body': expect.stringContaining('{{done}}') as string,
-    'host.notify.failed_body': expect.stringContaining('{{failed}}') as string,
-    'host.notify.stopped_title': 'Downloads stopped',
-    'host.notify.stopped_disk_full': 'The disk is full.',
-    'host.notify.stopped_errors': 'Several downloads failed one after another.',
-    'host.notify.stopped_other': 'Moonreel could not go on with the downloads.',
+    'host.sign_in.title': 'You can close this page',
+    'host.sign_in.body': 'Moonreel has the answer and goes on by itself.',
+    'host.notify.airing_body': expect.stringContaining('{{episode}}') as string,
+    'host.notify.new_local_one': '1 new anime episode detected in your library',
+    'host.notify.new_local_other': expect.stringContaining('{{count}}') as string,
   };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });
@@ -415,39 +465,44 @@ it('follows the system for the theme and for motion, also when the system change
   vi.restoreAllMocks();
 });
 
-it('reaches the pages, the search field, and Settings with Tab, in that order', async () => {
+it('reaches the pages, the search, and the menu with Settings with Tab, in that order', async () => {
   installMocks();
   const user = userEvent.setup();
   openApp('/history');
   await heading('History');
 
-  for (const name of ['Home', 'My Library', 'Discover', 'Schedule', 'Watchlist', 'History']) {
+  for (const name of ['Home', 'My Library', 'Browse', 'Schedule', 'My List', 'History']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }
+  // jsdom has no container queries, so what stands for the pages in a narrow window is drawn too.
   await user.tab();
-  expect(document.activeElement).toBe(search());
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Menu' }));
   await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Settings' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search anime…' }));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Notifications/ }));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Accounts and settings' }));
 });
 
-it('searches from the field, and Back returns with the field as it was', async () => {
+it('searches from the bar, and Back returns to where that was', async () => {
   installMocks();
   const user = userEvent.setup();
   const router = openApp();
-  await heading('Search');
+  await heading('Schedule');
 
-  await user.type(search(), 'sea & sky{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Search anime…' }));
+  await user.type(await search(), 'sea & sky{Enter}');
   await waitFor(() => expect(router.state.location.search).toBe('?q=sea+%26+sky'));
+  const field = await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search the catalog' });
+  expect(field.value).toBe('sea & sky');
 
-  // The keys belong to the field until it is left.
-  await user.keyboard('{Escape}');
   await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
-  await waitFor(() => expect(router.state.location.search).toBe(''));
-  expect((search() as HTMLInputElement).value).toBe('');
-
+  await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
   await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
-  await waitFor(() => expect((search() as HTMLInputElement).value).toBe('sea & sky'));
+  const again = await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search the catalog' });
+  expect(again.value).toBe('sea & sky');
 });
 
 it('leaves focus alone on the first screen', async () => {
@@ -465,39 +520,34 @@ it('focuses the heading of a new screen, and goes back with Escape and the mouse
   installMocks();
   const user = userEvent.setup();
   const router = openApp();
-  await heading('Search');
+  await heading('Schedule');
   await act(() => router.navigate('/show/1'));
   const title = await heading('The Lantern Keeper');
   expect(document.activeElement).toBe(title);
 
   await user.keyboard('{Escape}');
-  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
 
   await act(() => router.navigate('/history'));
   await act(() => fireEvent.mouseUp(window, { button: 3 }));
-  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
 });
 
 it('focuses the current page in the bar on Escape, and leaves a text field first', async () => {
   installMocks();
   const user = userEvent.setup();
-  openApp();
-  await heading('Search');
+  openApp('/browse');
+  await heading('Browse');
 
-  await user.click(search());
-  // What was searched before lies over the field, and closes first.
-  await screen.findByRole('listbox', { name: 'Recent searches' });
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('listbox')).toBeNull();
+  await user.click(screen.getByRole('searchbox', { name: 'Search the catalog' }));
   await user.keyboard('{Escape}');
   expect(document.activeElement).toBe(document.body);
 
   await user.keyboard('{Escape}');
-  // What is searched for is a part of discovering.
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Discover' }));
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Browse' }));
 });
 
-it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search field on %s', async (keys) => {
+it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('opens the search on %s', async (keys) => {
   installMocks();
   const user = userEvent.setup();
   openApp('/history');
@@ -505,11 +555,12 @@ it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search f
 
   await user.keyboard(keys);
 
-  expect(document.activeElement).toBe(search());
-  expect((search() as HTMLInputElement).value).toBe('');
+  const field = await search();
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect((field as HTMLInputElement).value).toBe('');
 });
 
-it('goes to Browse on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
+it('goes to My Library on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
   const quit = vi.fn(() => null);
   installMocks({ app_quit: quit });
   const user = userEvent.setup();
@@ -517,8 +568,8 @@ it('goes to Browse on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
   await heading('History');
 
   await user.keyboard('{Control>}2{/Control}');
-  await heading('Browse');
-  expect(router.state.location.pathname).toBe('/browse');
+  await heading('My Library');
+  expect(router.state.location.pathname).toBe('/library');
 
   await user.keyboard('{Control>}q{/Control}');
   await waitFor(() => expect(quit).toHaveBeenCalledOnce());
@@ -527,12 +578,13 @@ it('goes to Browse on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
 it('types a slash into the field that has focus', async () => {
   installMocks();
   const user = userEvent.setup();
-  openApp();
-  await heading('Search');
+  openApp('/browse');
+  await heading('Browse');
+  const field = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search the catalog' });
 
-  await user.type(search(), 'fate/zero');
+  await user.type(field, 'fate/zero');
 
-  expect((search() as HTMLInputElement).value).toBe('fate/zero');
+  expect(field.value).toBe('fate/zero');
 });
 
 it('closes a dialog and a menu with Escape and stays on the screen', async () => {
@@ -570,7 +622,7 @@ it('holds the chosen theme and size in the gallery, and gives them back on leavi
   expect([root.theme, root.input]).toEqual(['light', 'controller']);
   await expectAccessible();
 
-  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/schedule'));
   await waitFor(() => expect([root.theme, root.input]).toEqual(['dark', undefined]));
 });
 
@@ -579,11 +631,14 @@ it('adds nothing to the history for a click in the bar at a page of that screen'
   const user = userEvent.setup();
   const router = openApp('/');
   await heading('Home');
-  const bar = screen.getByRole('navigation', { name: 'Main' });
-  await user.click(within(bar).getByRole('link', { name: 'Settings' }));
+  const settings = async () => {
+    await user.click(screen.getByRole('button', { name: 'Accounts and settings' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+  };
+  await settings();
   const page = await screen.findByRole('heading', { level: 2, name: 'Library' });
 
-  await user.click(within(bar).getByRole('link', { name: 'Settings' }));
+  await settings();
 
   // The page is not built anew, and one step back leaves Settings.
   expect(screen.getByRole('heading', { level: 2, name: 'Library' })).toBe(page);

@@ -12,6 +12,9 @@ use crate::paths::entries;
 /// What the name of a picture that is being written begins with.
 pub const PARTIAL_PREFIX: &str = "moonreel-";
 
+/// Folders of version 0.1.
+const LEFT_FOLDERS: [&str; 2] = ["assets", "ep-thumbs"];
+
 /// A picture, or what is left of one that was being written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CachedFile {
@@ -25,11 +28,15 @@ pub struct CachedFile {
 /// folder of it nor a file.
 pub fn cached_files(images: &Path) -> impl Iterator<Item = CachedFile> {
     entries(images)
-        .filter(|(_, name, kind)| kind.is_dir() && name.len() == 2 && is_hex(name))
+        .filter(|(_, name, kind)| {
+            let is_folder = name.len() == 2 && is_hex(name) || LEFT_FOLDERS.contains(&&**name);
+            kind.is_dir() && is_folder
+        })
         .flat_map(|(folder, first, _)| {
             entries(&folder)
                 .filter_map(move |(path, name, kind)| {
-                    let is_ours = kind.is_file() && is_cache_file(&first, &name);
+                    let is_ours = kind.is_file()
+                        && (is_cache_file(&first, &name) || is_left_file(&first, &name));
                     is_ours.then(|| CachedFile {
                         folder: folder.clone(),
                         path,
@@ -49,7 +56,23 @@ fn is_cache_file(folder: &str, name: &str) -> bool {
             !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
         })
     };
-    is_picture || is_partial()
+    is_picture || (folder.len() == 2 && is_partial())
+}
+
+/// What version 0.1 kept beside the pictures the database names: portraits in `assets`, by the
+/// hash of their address, and frames in `ep-thumbs`, by the ID of the file. No row names one, so
+/// the first start of a later version takes them.
+fn is_left_file(folder: &str, name: &str) -> bool {
+    let is_frame = || {
+        let (id, rest) = name.split_once('.').unwrap_or((name, ""));
+        let is_id = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit());
+        is_id && (rest == "jpg" || rest.starts_with("jpg.") && rest.ends_with(".part"))
+    };
+    match folder {
+        "assets" => name.len() == 64 && is_hex(name),
+        "ep-thumbs" => is_frame(),
+        _ => false,
+    }
 }
 
 /// As the hashes are written.

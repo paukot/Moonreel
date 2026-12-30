@@ -532,7 +532,6 @@ impl PlayerPort for Mpv {
             volume: true,
             speed: true,
             subtitles: true,
-            quality_switch: true,
             overlay_ui: false,
             mini_player: false,
         }

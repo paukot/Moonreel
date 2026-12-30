@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Metadata that is not ani-cli's: AniList, the cache of its shows and of their pictures
+//! Metadata: AniList, the cache of its shows and of their pictures
 //! (docs/08-metadata-and-trackers.md).
 
 pub mod anilist;
 pub mod aniskip;
+mod answers;
+mod cards;
 mod error;
 mod home;
 mod identity;
 mod images;
-mod kitsu;
+pub mod kitsu;
 mod lists;
-mod matcher;
-mod normalize;
 mod results;
+mod rows;
+mod search;
 mod shows;
+mod shrink;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_common::http::{Connection, HttpClient};
-use moonreel_common::ids::{AnilistId, LocalId};
+use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_storage::{Database, EpisodeMetadata};
@@ -30,16 +33,24 @@ use tokio::sync::{Mutex, Notify, watch};
 use crate::anilist::{AnilistClient, Limiter};
 use crate::aniskip::AniSkip;
 use crate::images::ImageCache;
-use crate::results::{Missing, Offers};
+use crate::results::Missing;
 
-pub use anilist::{DiscoverQuery, DiscoverShows};
+pub use anilist::{
+    CharacterInfo, CharacterRole, DiscoverQuery, Filters, Person, PersonRef, StaffInfo, StaffWork,
+    StudioInfo, StudioRef, TagFilter, Voice, VoiceRole, VoicedCharacter, WorksSort,
+};
+pub use answers::{CatalogSchedule, CharacterPage, DiscoverPage, StaffPage, StudioPage};
+pub use cards::{NextEpisode, ShowCard};
 pub use error::CatalogError;
-pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
-pub use identity::{Moves, Rematch, Source};
-pub use images::{Image, ImageRoute};
-pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState};
-pub use matcher::{Candidate, Match, find_match};
-pub use results::{MatchOutcome, MatchedResult, MatchedResults, ResultGuess};
+pub use home::HomeShow;
+pub use identity::Moves;
+pub use images::{FrameRoute, Image, ImageRoute};
+pub use lists::{
+    HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState, LocalShow, NotificationItem,
+    StatsOverview, WatchedShow,
+};
+pub use rows::{CatalogRow, CatalogTaste, RowId};
+pub use search::{OwnResults, SearchResults};
 pub use shows::{CachedShow, ShowInfo, display_title};
 
 /// What the catalog is made of.
@@ -48,10 +59,14 @@ pub struct CatalogParts {
     pub settings: Arc<SettingsStore>,
     /// None: nothing may be asked.
     pub http: Option<HttpClient>,
+    /// Shared with whoever else asks AniList.
+    pub limiter: Limiter,
     /// Where AniList answers, [`anilist::ENDPOINT`] but for a test.
     pub endpoint: String,
     /// Where AniSkip answers, [`aniskip::ENDPOINT`] but for a test.
     pub aniskip: String,
+    /// Where Kitsu answers, [`kitsu::ENDPOINT`] but for a test.
+    pub kitsu: String,
     /// The folder of the image cache.
     pub images: PathBuf,
 }
@@ -62,19 +77,17 @@ pub struct Catalog {
     settings: Arc<SettingsStore>,
     anilist: AnilistClient,
     aniskip: AniSkip,
+    kitsu: String,
     /// Shared with the removal of a picture that is still being downloaded.
     images: Arc<ImageCache>,
     connection: Connection,
-    /// The number of the last call that matches results.
-    matching: watch::Sender<u64>,
-    offers: Offers,
     missing: Missing,
+    /// Told of every search of everything, so that the one before is given up.
+    searches: watch::Sender<()>,
     /// Told that the library names more shows.
     added: Notify,
     /// Held while a show gets another ID or address.
     moving: Mutex<()>,
-    /// The shows without an ID that were named in this run.
-    identified: Mutex<HashMap<LocalId, AnilistId>>,
 }
 
 impl Catalog {
@@ -92,8 +105,9 @@ impl Catalog {
     pub fn new(parts: CatalogParts) -> Self {
         let connection = Connection::new(parts.http);
         Self {
-            anilist: AnilistClient::new(connection.clone(), parts.endpoint, Limiter::default()),
+            anilist: AnilistClient::new(connection.clone(), parts.endpoint, parts.limiter),
             aniskip: AniSkip::new(connection.clone(), parts.aniskip),
+            kitsu: parts.kitsu,
             images: Arc::new(ImageCache::new(
                 parts.database.clone(),
                 parts.settings.clone(),
@@ -103,12 +117,10 @@ impl Catalog {
             database: parts.database,
             settings: parts.settings,
             connection,
-            matching: watch::Sender::new(0),
-            offers: Offers::default(),
             missing: Missing::default(),
+            searches: watch::Sender::new(()),
             added: Notify::new(),
             moving: Mutex::default(),
-            identified: Mutex::default(),
         }
     }
 
@@ -122,6 +134,17 @@ impl Catalog {
         self.images.get(route).await
     }
 
+    /// A frame of a local video, from the cache or taken with `make`. `version` tells one content
+    /// of the file from another.
+    pub async fn frame(
+        &self,
+        route: FrameRoute,
+        version: &str,
+        make: impl Future<Output = Option<Vec<u8>>>,
+    ) -> Result<Image, CatalogError> {
+        self.images.frame(route, version, make).await
+    }
+
     /// The poster of a show as a file, for what cannot be handed its bytes. None when there is
     /// none to be had.
     pub async fn poster_file(&self, id: AnilistId) -> Option<PathBuf> {
@@ -132,17 +155,6 @@ impl Catalog {
                 None
             }
         }
-    }
-
-    /// Filtered AniList discovery query; caches returned list entries in SQLite.
-    pub async fn discover(&self, filter: &DiscoverQuery) -> Result<DiscoverShows, CatalogError> {
-        let result = self
-            .anilist
-            .discover(filter, anilist::Priority::Visible)
-            .await?;
-        let now = unix_now();
-        let _ = self.database.put_listed_shows(&result.shows, now).await;
-        Ok(result)
     }
 
     /// Batch title lookup for local library matching (up to 10 titles per GraphQL request).
@@ -159,6 +171,30 @@ impl Catalog {
             let _ = self.database.put_listed_shows(batch, now).await;
         }
         Ok(batches)
+    }
+
+    /// The AniList IDs of shows known by their MyAnimeList IDs, for a tracker's list. The
+    /// shows are kept, so that the next list finds them in the database. An ID AniList has
+    /// no show for is missing from the answer.
+    pub async fn lookup_mal_ids(
+        &self,
+        mal_ids: &[MalId],
+    ) -> Result<HashMap<MalId, AnilistId>, CatalogError> {
+        let shows = self
+            .anilist
+            .by_mal_ids(mal_ids, anilist::Priority::Background)
+            .await?;
+        let _ = self.database.put_listed_shows(&shows, unix_now()).await;
+        let mut found = HashMap::new();
+        for show in &shows {
+            if let Some(mal_id) = show.mal_id {
+                // AniList may give one MyAnimeList ID to several shows: the lowest ID
+                // stands, as in the database.
+                let id = found.entry(mal_id).or_insert(show.anilist_id);
+                *id = (*id).min(show.anilist_id);
+            }
+        }
+        Ok(found)
     }
 
     /// Fetches full details (including `relations`) for a show by AniList ID.
@@ -199,7 +235,7 @@ impl Catalog {
         {
             return Ok(cached);
         }
-        if let Some(fresh) = kitsu::fetch_episodes(&self.connection, id).await {
+        if let Some(fresh) = kitsu::fetch_episodes(&self.connection, &self.kitsu, id).await {
             let _ = self.database.put_episode_metadata(id, &fresh, now).await;
             return Ok(fresh);
         }

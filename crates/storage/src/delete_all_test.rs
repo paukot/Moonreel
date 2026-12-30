@@ -126,13 +126,7 @@ impl Computer {
     fn paths(&self) -> AppPaths {
         let data = self.data();
         let logs = data.join("logs");
-        AppPaths::new(
-            data,
-            self.home.join(".cache").join(ID),
-            logs,
-            self.home.join("Videos"),
-        )
-        .with_system_folders(
+        AppPaths::new(data, self.home.join(".cache").join(ID), logs).with_system_folders(
             Some(self.home.join(".config").join(ID)),
             Some(&self.at("run")),
         )
@@ -331,12 +325,7 @@ fn a_folder_that_is_not_moonreels_own_is_left() {
         PathBuf::from("relative/dev.moonreel.client"),
     ];
     for root in roots {
-        let paths = AppPaths::new(
-            root.clone(),
-            elsewhere.clone(),
-            elsewhere.clone(),
-            elsewhere.clone(),
-        );
+        let paths = AppPaths::new(root.clone(), elsewhere.clone(), elsewhere.clone());
         let deletion = deletion(&computer, &paths);
         assert!(deletion.mark(Vec::new()).is_err(), "{}", root.display());
         // Also with a marker that someone else has put there.
@@ -561,8 +550,7 @@ fn a_run_for_testing_deletes_its_own_folder_and_no_other() {
     computer.file("run-data/moonreel.db");
     computer.file("run-data/cache/images/ab");
     let under = |name: &str| root.join(name);
-    let paths =
-        AppPaths::new(root.clone(), under("cache"), under("logs"), under("videos")).for_testing();
+    let paths = AppPaths::new(root.clone(), under("cache"), under("logs")).for_testing();
 
     delete(&computer, &paths, &[]);
 

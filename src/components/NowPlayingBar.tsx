@@ -2,13 +2,13 @@
 // The whole interface of an external player (docs/02, External playback). It draws a session
 // and says what was asked for; whoever owns the session does it.
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
-import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { sleepCommand, useSleepChoices } from '../features/player/sleep';
 import { SPEEDS } from '../features/player/speeds';
 import { Link } from 'react-router';
 import type { Backend } from '../api/bindings/Backend';
 import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
-import type { Mode } from '../api/bindings/Mode';
 import type { PlayerCommand } from '../api/bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../api/bindings/PlayerSnapshot';
 import type { SegmentKind } from '../api/bindings/SegmentKind';
@@ -23,8 +23,10 @@ import { IconButton } from './ui/IconButton';
 import { Menu, MenuItem } from './ui/Menu';
 import { Popover, PopoverClose } from './ui/Popover';
 import { RadioGroup } from './ui/RadioGroup';
+import { Select } from './ui/Select';
 import { Slider } from './ui/Slider';
 import { Spinner } from './ui/Spinner';
+import { useHeightVariable } from './useHeightVariable';
 import { useFocusAfter } from './useHeldFocus';
 
 // Each key in full: `i18n:check` finds only what is written out.
@@ -59,7 +61,12 @@ const ownPress = (act: () => void) => ({
 export interface NowPlayingBarProps {
   snapshot: PlayerSnapshot;
   /** The next episode that is counted down to. */
-  offer?: { episode: EpisodeNumber; seconds: number };
+  offer?: {
+    episode: EpisodeNumber;
+    /** Of one from the queue, which can be of another show. */
+    show?: string;
+    seconds: number;
+  };
   /** The show page. Without it the title is no link. */
   showPath?: string;
   /** How the player is called, such as "mpv". */
@@ -70,13 +77,6 @@ export interface NowPlayingBarProps {
   onEpisodes: () => void;
   /** Left out where trying again cannot help. */
   onRetry?: () => void;
-  /** The other version, where this one cannot be had. */
-  onOtherMode?: { mode: Mode; downloaded: boolean; play: () => void };
-  /** Where the downloaded file is gone. */
-  onStream?: () => void;
-  /** Where the downloaded file does not play. */
-  onShowDownloads?: () => void;
-  onSearchAgain?: () => void;
   /** The way to where a tool that the error is about can be mended. */
   toolsAction?: ReactNode;
 }
@@ -89,19 +89,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
   const holding = useFocusAfter(() => section.current?.querySelector<HTMLElement>('[data-takes-focus]'));
   const said = useRef<HTMLParagraphElement>(null);
   // Toasts keep clear of the bar, which takes as many rows as it needs.
-  useLayoutEffect(() => {
-    const bar = section.current;
-    if (!bar) return;
-    const { style } = document.documentElement;
-    const tell = () => style.setProperty('--now-playing-height', `${bar.offsetHeight}px`);
-    const observer = new ResizeObserver(tell);
-    observer.observe(bar, { box: 'border-box' });
-    tell();
-    return () => {
-      observer.disconnect();
-      style.removeProperty('--now-playing-height');
-    };
-  }, []);
+  useHeightVariable(section, '--now-playing-height');
   // A player that cannot be controlled, while it plays and while it is asked about.
   const mayAsk = snapshot.asks_if_watched || (snapshot.state === 'playing' && !snapshot.capabilities.control);
   const question = snapshot.asks_if_watched ? t('bar.mark_watched', { episode: snapshot.episode }) : '';
@@ -116,6 +104,8 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
   return (
     <section
       ref={section}
+      data-nav-group="row"
+      data-nav-player=""
       {...holding}
       aria-label={t('bar.label')}
       className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 bg-surface-4 px-4 py-2 text-text shadow-raised light:border-t light:border-border"
@@ -140,7 +130,9 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
       ) : snapshot.state === 'ended' && offer ? (
         <>
           <Title {...props} />
-          <p className="min-w-0 grow basis-48 text-end">{t('bar.next_in', { ...offer })}</p>
+          <p className="min-w-0 grow basis-48 text-end">
+            {offer.show === undefined ? t('bar.next_in', { ...offer }) : t('bar.next_show_in', { ...offer })}
+          </p>
           {/* Not the gold one: the screen above has its own. */}
           <Button data-takes-focus="" {...ownPress(() => props.onCommand('next'))}>
             {t('bar.play_now')}
@@ -244,7 +236,6 @@ function Controls(props: NowPlayingBarProps) {
           className="min-w-24 flex-1"
           value={Math.min(position, duration)}
           max={duration}
-          buffered={snapshot.buffered_until ?? undefined}
           valueText={(value) => t('bar.position', { position: spokenTime(value), duration: spokenTime(duration) })}
           onCommit={(value) => onCommand({ seek_to: value })}
         />
@@ -323,13 +314,11 @@ function SkipSlot({ snapshot, onCommand }: NowPlayingBarProps) {
   );
 }
 
-/** A quality as the source writes it, such as "1080p", for those that name a height. */
-const height = (quality: string) => /^\d+/.exec(quality)?.[0];
-
 function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
   const { t } = useTranslation('player');
   const { capabilities } = snapshot;
-  const qualities = snapshot.qualities.filter(height);
+  const sleep = useSleepChoices(snapshot.sleep);
+  const sleepLabel = useId();
   const box = useRef<HTMLDivElement>(null);
   // The offer can end while the menu is open, and the menu stays open.
   const holding = useFocusAfter(() => box.current?.querySelector<HTMLElement>('button, input'));
@@ -368,14 +357,6 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
           {!snapshot.subtitles_available && <p className="text-caption text-text-muted">{t('more.no_subtitles')}</p>}
         </>
       )}
-      {capabilities.quality_switch && qualities.length > 0 && (
-        <RadioGroup
-          label={t('more.quality')}
-          options={qualities.map((quality) => ({ value: quality, label: quality }))}
-          value={snapshot.quality}
-          onChange={(quality) => onCommand({ set_quality: height(quality) ?? 'best' })}
-        />
-      )}
       {capabilities.speed && (
         <RadioGroup
           label={t('more.speed')}
@@ -384,6 +365,20 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
           onChange={(speed) => onCommand({ set_speed: Number(speed) })}
         />
       )}
+      <div className="flex flex-col gap-1">
+        <span id={sleepLabel} className="text-label">
+          {t('sleep.label')}
+        </span>
+        <Select
+          aria-labelledby={sleepLabel}
+          value={sleep.value}
+          options={sleep.options}
+          onChange={(value) => {
+            const command = sleepCommand(value);
+            if (command) onCommand(command);
+          }}
+        />
+      </div>
       <PopoverClose>
         <Button onClick={onEpisodes}>{t('more.episodes')}</Button>
       </PopoverClose>
@@ -391,15 +386,9 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
   );
 }
 
-const OTHER_VERSION = {
-  streamed: { sub: 'bar.play_sub', dub: 'bar.play_dub' },
-  downloaded: { sub: 'bar.play_downloaded_sub', dub: 'bar.play_downloaded_dub' },
-} as const;
-
 function Failed(props: NowPlayingBarProps) {
   const { t } = useTranslation(['player', 'common', 'errors', 'a11y']);
-  const { snapshot, playWith, onRetry, onOtherMode, onStream, onShowDownloads, onSearchAgain, toolsAction, onCommand } =
-    props;
+  const { snapshot, playWith, onRetry, toolsAction, onCommand } = props;
   if (!snapshot.error) return null;
   const { body, code } = errorText(snapshot.error);
   const { command, family, reason } = snapshot.error.params ?? {};
@@ -430,14 +419,6 @@ function Failed(props: NowPlayingBarProps) {
           ))}
       </div>
       <div className="ms-auto flex flex-wrap items-center gap-3">
-        {onOtherMode && (
-          <Button onClick={onOtherMode.play}>
-            {t(OTHER_VERSION[onOtherMode.downloaded ? 'downloaded' : 'streamed'][onOtherMode.mode])}
-          </Button>
-        )}
-        {onStream && <Button onClick={onStream}>{t('bar.stream')}</Button>}
-        {onShowDownloads && <Button onClick={onShowDownloads}>{t('bar.show_downloads')}</Button>}
-        {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
         {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
         {toolsAction}
         <ReportError code={snapshot.error.code} />

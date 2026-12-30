@@ -12,15 +12,15 @@ import { openApp } from '../../test/app';
 afterEach(clearMocks);
 
 function open(path: string, names: ScenarioName[] = [], more: Answers = {}) {
-  const { answers, player, pictures, app, setup } = scenario(names);
-  installMocks({ ...answers, ...more }, player, pictures, app, setup);
+  const { answers, player, pictures, setup } = scenario(names);
+  installMocks({ ...answers, ...more }, player, pictures, setup);
   openApp(path);
   return userEvent.setup();
 }
 
 it('leads from a missing player error in the player bar to the Players settings page', async () => {
-  const user = open('/search');
-  await screen.findByRole('heading', { level: 1, name: 'Search' });
+  const user = open('/schedule');
+  await screen.findByRole('heading', { level: 1, name: 'Schedule' });
 
   await act(() =>
     emit('moonreel://player/state', {

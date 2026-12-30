@@ -11,7 +11,6 @@ const request: PlaybackRequest = {
   title: 'The Lantern Keeper',
   episode: '2.5',
   mode: 'sub',
-  quality: 'best',
   start: 'resume',
   backend: null,
   queue: [],
@@ -62,7 +61,7 @@ describe('the made-up session', () => {
       ...['2.5 resolving', '2.5 loading', '2.5 playing', '2.5 ended'],
       ...['3 resolving', '3 loading', '3 playing', '3 idle'],
     ]);
-    expect(offered).toHaveBeenCalledExactlyOnceWith({ episode: '3', seconds: 8 });
+    expect(offered).toHaveBeenCalledExactlyOnceWith({ episode: '3', seconds: 8, queued: null });
     expect(changed).toHaveBeenCalledTimes(2);
   });
 

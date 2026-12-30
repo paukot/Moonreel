@@ -3,4 +3,8 @@ import type { AnilistId } from "./AnilistId";
 import type { EpisodeNumber } from "./EpisodeNumber";
 import type { MediaFileKind } from "./MediaFileKind";
 
-export type LocalMediaFile = { id: number, group_id: number, anilist_id: AnilistId | null, path: string, size_bytes: number, mtime_unix: number, episode: EpisodeNumber | null, episode_sort: number, kind: MediaFileKind, variant: string | null, sidecar_path: string | null, resolution: string | null, audio_tags: string | null, video_codec: string | null, release_group: string | null, missing: boolean, added_at: number, };
+export type LocalMediaFile = { id: number, group_id: number, anilist_id: AnilistId | null, path: string, size_bytes: number, mtime_unix: number, 
+/**
+ * The number within the show the file is linked to.
+ */
+episode: EpisodeNumber | null, episode_sort: number, kind: MediaFileKind, variant: string | null, sidecar_path: string | null, resolution: string | null, audio_tags: string | null, video_codec: string | null, release_group: string | null, missing: boolean, added_at: number, };

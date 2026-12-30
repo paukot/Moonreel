@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use souvlaki::{MediaControlEvent, MediaMetadata, MediaPlayback, MediaPosition, SeekDirection};
 
 use super::{MediaKey, NowPlaying, Panel, Shown, address_of, key_of, length, now_playing};
@@ -26,17 +26,12 @@ fn snapshot() -> PlayerSnapshot {
         is_local_file: false,
         position: 42.0,
         duration: Some(100.0),
-        buffered_until: None,
         paused: false,
         volume: 80,
         muted: false,
         speed: 1.0,
         subtitles_available: false,
         subtitles_visible: true,
-        quality: "1080p".into(),
-        qualities: Vec::new(),
-        quality_fallback: false,
-        quality_wanted: QualityPref::Best,
         start: StartAt::Seconds(42.0),
         next_offer: None,
         asks_if_watched: false,
@@ -46,6 +41,9 @@ fn snapshot() -> PlayerSnapshot {
         has_next: false,
         has_previous: false,
         range: None,
+        queue: Vec::new(),
+        sleep: None,
+        ending: None,
         error: None,
         tracks: Vec::new(),
         chapters: Vec::new(),

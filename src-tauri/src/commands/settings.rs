@@ -13,8 +13,6 @@ use crate::dialog;
 use crate::error::guarded;
 use crate::state::AppState;
 
-const FOLDERS: [&str; 2] = ["downloads.folder", "downloads.temp_dir"];
-
 #[tauri::command]
 pub async fn settings_get_all(state: State<'_, AppState>) -> Result<Settings, CommandError> {
     guarded(async { Ok((*state.settings()).clone()) }).await
@@ -33,9 +31,6 @@ pub(crate) async fn set(state: &AppState, key: &str, value: &Value) -> Result<()
     check_here(state, key, value).await?;
     state.settings_store()?.set_from_page(key, value).await?;
     state.apply_settings().await;
-    if key == "library.watch_folders" {
-        state.notify_roots_changed();
-    }
     Ok(())
 }
 
@@ -63,8 +58,7 @@ fn invalid(key: &str) -> CommandError {
     CommandError::new("app.setting_invalid").with_param("key", key)
 }
 
-/// Lets the user choose the program of a player or a folder of the downloads, and stores it. None
-/// when the dialog is closed.
+/// Lets the user choose the program of a player, and stores it. None when the dialog is closed.
 #[tauri::command]
 pub async fn settings_choose_path(
     window: WebviewWindow,
@@ -72,32 +66,14 @@ pub async fn settings_choose_path(
     key: String,
 ) -> Result<Option<String>, CommandError> {
     guarded(async {
-        if FOLDERS.contains(&key.as_str()) {
-            let Some(path) = dialog::open_folder(&window).await? else {
-                return Ok(None);
-            };
-            return use_folder(&state, &key, &path).await.map(Some);
-        }
         // Before the dialog: nothing else is chosen for.
         let tool = program_of(&key).ok_or_else(|| invalid(&key))?;
-        let Some(path) = dialog::open_program(&window, tool).await? else {
+        let Some(path) = dialog::open_program(&window).await? else {
             return Ok(None);
         };
         use_program(&state, &key, tool, &path).await.map(Some)
     })
     .await
-}
-
-/// Whether it can be written to shows when a job uses it: a drive may not be there just now.
-pub(crate) async fn use_folder(
-    state: &AppState,
-    key: &str,
-    path: &Path,
-) -> Result<String, CommandError> {
-    let text = path.to_str().ok_or_else(|| invalid(key))?;
-    state.settings_store()?.set(key, &json!(text)).await?;
-    state.apply_settings().await;
-    Ok(text.into())
 }
 
 fn program_of(key: &str) -> Option<Tool> {

@@ -1,36 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Subscribes to host `moonreel://input/gamepad` events and maps them to spatial navigation,
 // player controls, and the on-screen keyboard (docs/14-i18n-and-accessibility.md).
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { AutoOnOff } from '../api/bindings/AutoOnOff';
 import type { GamepadEvent } from '../api/bindings/GamepadEvent';
-import { commands } from '../api/commands';
 import { onHostEvent } from '../api/events';
-import { toggleFullscreen } from '../api/window';
-import { focusSearch } from '../app/search';
+import { isFullscreen, setFullscreen, toggleFullscreen } from '../api/window';
+import { PAGES } from '../app/pages';
+import { openSearch } from '../app/search';
 import { layerIsOpen } from '../app/useShortcuts';
+import { sendPlayer } from '../features/player/play';
 import { usePlayerStore } from '../features/player/store';
+import { editEntry } from '../features/library/listStore';
+import { actionsOf, canType } from './actions';
 import { useInputModeStore } from './inputMode';
-import { moveSpatialFocus } from './spatial';
+import { press, sendKey } from './keys';
+import { activeNavScope, scrollerOf, scrollView, switchToPlayer } from './spatial';
 
-const TOP_BAR_ROUTES = ['/', '/library', '/discover', '/schedule', '/watchlist', '/history'] as const;
-const NON_TEXT_TYPES = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit', 'file', 'hidden']);
-
-function isEditableField(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
-  if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
-  if (el instanceof HTMLInputElement) return !el.readOnly && !el.disabled && !NON_TEXT_TYPES.has(el.type);
-  return false;
-}
-
-function scrollPage(deltaY: number): void {
-  const main = document.querySelector('main');
-  if (main && main.scrollHeight > main.clientHeight) {
-    main.scrollBy({ top: deltaY, behavior: 'smooth' });
-  } else {
-    window.scrollBy({ top: deltaY, behavior: 'smooth' });
-  }
-}
+const scrollPage = (by: number) => scrollView(scrollerOf(document.activeElement, activeNavScope()), by);
 
 export function useGamepad(
   controllerMode: AutoOnOff | undefined,
@@ -54,6 +42,11 @@ export function useGamepad(
     }
   }, [controllerMode, steamGamingMode]);
 
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
   useEffect(() => {
     if (controllerMode === 'off') return;
 
@@ -61,55 +54,77 @@ export function useGamepad(
       if (!event.pressed) return;
       const store = useInputModeStore.getState();
       store.setMode('controller');
+      if (store.make !== event.make) useInputModeStore.setState({ make: event.make });
 
-      const onWatch = pathname.startsWith('/watch');
-      if (onWatch && !layerIsOpen() && !store.oskTarget) {
+      const layered = layerIsOpen();
+      if (store.player === 'browses' && event.action === 'b' && !layered && !store.oskTarget) {
+        useInputModeStore.setState({ player: 'steers' });
+        return;
+      }
+      if (store.player === 'steers' && !layered && !store.oskTarget) {
         const snapshot = usePlayerStore.getState().snapshot;
         switch (event.action) {
           case 'a':
-            void commands.player_command('toggle_pause').catch(() => undefined);
+            void sendPlayer('toggle_pause');
             return;
           case 'b':
-            void navigate(-1);
+            void isFullscreen()
+              .then((fs) => {
+                if (fs) {
+                  return setFullscreen(false);
+                }
+                void navigate(-1);
+                return undefined;
+              })
+              .catch(() => {
+                void navigate(-1);
+              });
             return;
           case 'left':
-            void commands.player_command({ seek_by: -seekSmall }).catch(() => undefined);
+            void sendPlayer({ seek_by: -seekSmall });
             return;
           case 'right':
-            void commands.player_command({ seek_by: seekSmall }).catch(() => undefined);
+            void sendPlayer({ seek_by: seekSmall });
             return;
           case 'lt':
-            void commands.player_command({ seek_by: -seekLarge }).catch(() => undefined);
+            void sendPlayer({ seek_by: -seekLarge });
             return;
           case 'rt':
-            void commands.player_command({ seek_by: seekLarge }).catch(() => undefined);
+            void sendPlayer({ seek_by: seekLarge });
             return;
           case 'up':
             if (snapshot) {
-              void commands.player_command({ set_volume: Math.min(100, snapshot.volume + 5) }).catch(() => undefined);
+              if (snapshot.muted) {
+                void sendPlayer({ set_muted: false });
+              }
+              void sendPlayer({ set_volume: Math.min(100, snapshot.volume + 5) });
             }
             return;
           case 'down':
             if (snapshot) {
-              void commands.player_command({ set_volume: Math.max(0, snapshot.volume - 5) }).catch(() => undefined);
+              if (snapshot.muted) {
+                void sendPlayer({ set_muted: false });
+              }
+              void sendPlayer({ set_volume: Math.max(0, snapshot.volume - 5) });
             }
             return;
           case 'x':
             if (snapshot?.skip_offer) {
-              void commands.player_command('skip_segment').catch(() => undefined);
+              void sendPlayer('skip_segment');
             } else if (snapshot) {
-              void commands
-                .player_command({ set_subtitles_visible: !snapshot.subtitles_visible })
-                .catch(() => undefined);
+              void sendPlayer({ set_subtitles_visible: !snapshot.subtitles_visible });
             }
+            return;
+          case 'y':
+            useInputModeStore.setState({ player: 'browses' });
             return;
           case 'left_stick_click':
             if (snapshot) {
-              void commands.player_command({ set_muted: !snapshot.muted }).catch(() => undefined);
+              void sendPlayer({ set_muted: !snapshot.muted });
             }
             return;
           case 'start':
-            void commands.player_command('pause').catch(() => undefined);
+            void sendPlayer('pause');
             return;
           case 'select':
             void toggleFullscreen().catch(() => undefined);
@@ -124,11 +139,11 @@ export function useGamepad(
         case 'down':
         case 'left':
         case 'right':
-          moveSpatialFocus(event.action);
+          press(event.action, event.repeat);
           break;
         case 'a': {
           const el = document.activeElement;
-          if (!store.oskTarget && isEditableField(el)) {
+          if (!store.oskTarget && canType(el)) {
             store.openOsk(el);
           } else if (el instanceof HTMLElement) {
             el.click();
@@ -136,38 +151,47 @@ export function useGamepad(
           break;
         }
         case 'b': {
-          if (store.oskTarget) {
-            store.closeOsk();
-          } else if (layerIsOpen()) {
-            (document.activeElement ?? document.body).dispatchEvent(
-              new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-            );
-          } else {
-            void navigate(-1);
-          }
+          // Back means the same everywhere: src/app/useShortcuts.ts has the rules of Escape.
+          if (store.oskTarget) store.closeOsk();
+          else sendKey('Escape');
+          break;
+        }
+        case 'x': {
+          const focused = document.activeElement;
+          const { show } = actionsOf(focused);
+          if (show === undefined || layered || !(focused instanceof HTMLElement)) break;
+          // What had the focus may be gone by the time the editor closes.
+          editEntry(show, () => (focused.isConnected ? focused : null));
           break;
         }
         case 'y':
-          if (!store.oskTarget) focusSearch();
+          if (!store.oskTarget && !layered) openSearch();
           break;
         case 'start':
           if (store.oskTarget) {
             store.closeOsk();
+          } else if (layered) {
+            break;
+          } else if (actionsOf(document.activeElement).menu) {
+            sendKey('ContextMenu');
           } else {
             void navigate('/settings');
           }
+          break;
+        case 'left_stick_click':
+          if (!layered && !store.oskTarget) switchToPlayer();
           break;
         case 'select':
           store.toggleHintBar();
           break;
         case 'lb':
         case 'rb': {
-          if (layerIsOpen() || store.oskTarget) break;
-          const idx = TOP_BAR_ROUTES.indexOf(pathname as (typeof TOP_BAR_ROUTES)[number]);
+          if (layered || store.oskTarget) break;
+          const idx = PAGES.findIndex(({ path }) => path === pathnameRef.current);
           if (idx >= 0) {
             const delta = event.action === 'rb' ? 1 : -1;
-            const next = TOP_BAR_ROUTES[(idx + delta + TOP_BAR_ROUTES.length) % TOP_BAR_ROUTES.length];
-            if (next) void navigate(next);
+            const next = PAGES[(idx + delta + PAGES.length) % PAGES.length];
+            if (next) void navigate(next.path);
           }
           break;
         }
@@ -194,5 +218,5 @@ export function useGamepad(
     return () => {
       void listening.then((stop) => stop()).catch(() => undefined);
     };
-  }, [controllerMode, navigate, pathname, seekLarge, seekSmall]);
+  }, [controllerMode, navigate, seekLarge, seekSmall]);
 }

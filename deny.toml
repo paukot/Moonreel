@@ -11,7 +11,9 @@ yanked = "deny"
 # An exception that nothing needs any more fails the check, so that it goes.
 unused-ignored-advisory = "deny"
 ignore = [
-    { id = "RUSTSEC-2026-0724", reason = "Local denial of service: one D-Bus message can cut the tray, the media keys and notifications off. Fixed in zbus 6.9 only, while ksni, souvlaki and two Tauri plugins need zbus 5." },
+    { id = "RUSTSEC-2026-0724", reason = "Local denial of service by a D-Bus message, in the zbus 4 that keyring 3 needs and that only talks to the keychain. There is no fix for zbus 4; zbus 5 and 6 have it." },
+    { id = "RUSTSEC-2026-0740", reason = "As above." },
+    { id = "RUSTSEC-2026-0741", reason = "As above, in the zvariant 4 of that zbus." },
 ]
 
 [licenses]

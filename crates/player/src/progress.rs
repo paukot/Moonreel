@@ -10,16 +10,15 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::{Backend, Settings, SettingsStore};
 use moonreel_storage::{
-    AnicliHistory, Database, EpisodeProgress, FileSubtitles, HistoryEvent, LibraryRules,
-    MediaFileKind, Position, StorageError,
+    Database, EpisodeProgress, HistoryEvent, LibraryRules, Marked, MediaFileKind, Position,
+    ShowPlayback, StorageError,
 };
 use serde_json::{Value, json};
 
 use crate::error::PlayerError;
-use crate::rules;
 use crate::types::backend_name;
 
-/// An episode that is downloaded.
+/// A file of the user's library that an episode is played from.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LocalFile {
     pub path: String,
@@ -27,13 +26,8 @@ pub struct LocalFile {
     pub sidecar: Option<String>,
     /// Additional sibling sidecar subtitle files beside the video (e.g. `.en.ass`, `.es.srt`).
     pub extra_sidecars: Vec<String>,
-    pub has_subtitles: bool,
-    /// As the source wrote it, or empty.
-    pub quality: String,
-    /// In seconds. Only known of a file that was kept although it is too short.
-    pub length: Option<f64>,
-    /// It counted as gone until now.
-    pub is_back: bool,
+    /// An opening, a trailer: no episode of the show, whatever number it is played under.
+    pub is_extra: bool,
 }
 
 /// The time in front of one episode, from its first picture to its end.
@@ -56,25 +50,18 @@ pub struct Sitting {
 pub trait SessionStore: Send + Sync {
     fn settings(&self) -> Arc<Settings>;
     async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress>;
-    /// The downloaded file of the episode in this version. When it turns out to be gone, that is
-    /// an error once; from then on the episode counts as not downloaded.
+    /// The file of the episode in the library of the user.
     async fn local_file(
         &self,
         id: AnilistId,
         episode: &EpisodeNumber,
-        mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError>;
     /// Exact local library file by database ID (for episode variants, extras, and unmatched files).
     async fn local_file_by_id(&self, _file_id: i64) -> Result<Option<LocalFile>, PlayerError> {
         Ok(None)
     }
-    /// What is known without a connection of the episodes around this one, which is downloaded.
-    async fn known_episodes(
-        &self,
-        id: AnilistId,
-        episode: &EpisodeNumber,
-        mode: Mode,
-    ) -> Vec<EpisodeNumber>;
+    /// The episodes of the show that the library of the user has files of.
+    async fn known_episodes(&self, id: AnilistId) -> Vec<EpisodeNumber>;
     /// Whether it was stored.
     async fn save_position(
         &self,
@@ -82,8 +69,7 @@ pub trait SessionStore: Send + Sync {
         episode: &EpisodeNumber,
         position: Position,
     ) -> bool;
-    /// Marks the episode and brings the watchlist in step. False when neither changed, None when
-    /// it could not be stored. A mark that the user has had forgotten since it was first made is
+    /// Marks the episode and brings the watchlist in step. None when it could not be stored. A mark that the user has had forgotten since it was first made is
     /// written again, but does not put the show on the watchlist: what was removed stays removed.
     async fn mark_watched(
         &self,
@@ -91,19 +77,20 @@ pub trait SessionStore: Send + Sync {
         episode: &EpisodeNumber,
         mode: Mode,
         forgotten: bool,
-    ) -> Option<bool>;
+    ) -> Option<Marked>;
     /// Whether it was stored.
     async fn end_sitting(&self, sitting: Sitting) -> bool;
     async fn remember_volume(&self, volume: u8);
     async fn remember_speed(&self, speed: f64);
+    /// How the user plays this show.
+    async fn show_playback(&self, id: AnilistId) -> ShowPlayback;
+    async fn keep_show_playback(&self, id: AnilistId, playback: &ShowPlayback);
 }
 
 /// The real one.
 pub struct Progress {
     pub database: Database,
     pub settings: Arc<SettingsStore>,
-    /// ani-cli's own history, which may follow what is watched here.
-    pub history: Arc<AnicliHistory>,
 }
 
 fn stored<T>(result: Result<T, StorageError>) -> Option<T> {
@@ -144,90 +131,32 @@ impl SessionStore for Progress {
         &self,
         id: AnilistId,
         episode: &EpisodeNumber,
-        mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError> {
         // Check local-first scanned library files first (docs/04-local-library.md).
         if let Some(files) = stored(self.database.local_files_for_show(id).await)
             && let Some(matched) = files.into_iter().find(|f| {
-                f.episode.as_ref() == Some(episode)
-                    || (f.kind == MediaFileKind::Movie && episode.0 == "1")
+                f.kind != MediaFileKind::Extra
+                    && (f.episode.as_ref() == Some(episode)
+                        || (f.kind == MediaFileKind::Movie && episode.0 == "1"))
             })
         {
             return resolve_local_media(&self.database, matched).await;
         }
-
-        let known = self.database.downloaded_file(id, episode, mode).await;
-        let Some(known) = stored(known).flatten() else {
-            return Ok(None);
-        };
-        let path = Path::new(&known.file.path);
-        let size = size_of(path).await;
-        if known.missing == size.is_some() {
-            let marked = stored(self.database.set_file_found(known.id, size).await);
-            // Without the mark the error would come back every time, and the episode never play.
-            if size.is_none() && marked.is_some() {
-                return Err(PlayerError::FileMissing);
-            }
-        }
-        if size.is_none() {
-            return Ok(None);
-        }
-        let sidecar = match &known.file.sidecar {
-            Some(name) => {
-                let beside = path.with_file_name(name);
-                let is_there = size_of(&beside).await.is_some();
-                is_there.then(|| beside.to_string_lossy().into_owned())
-            }
-            None => None,
-        };
-        let has_subtitles = match known.file.subtitles {
-            FileSubtitles::Embedded => true,
-            FileSubtitles::Sidecar => sidecar.is_some(),
-            FileSubtitles::None => false,
-        };
-        Ok(Some(LocalFile {
-            path: known.file.path,
-            sidecar,
-            extra_sidecars: Vec::new(),
-            has_subtitles,
-            quality: known.file.quality.unwrap_or_default(),
-            length: known.file.incomplete.map(|incomplete| incomplete.found_s),
-            is_back: known.missing,
-        }))
+        Ok(None)
     }
 
-    async fn known_episodes(
-        &self,
-        id: AnilistId,
-        episode: &EpisodeNumber,
-        mode: Mode,
-    ) -> Vec<EpisodeNumber> {
-        if let Some(local) = stored(self.database.local_files_for_show(id).await) {
-            let mut eps: Vec<EpisodeNumber> = local
-                .into_iter()
-                .filter(|f| f.kind != MediaFileKind::Extra)
-                .filter_map(|f| {
-                    f.episode.or_else(|| {
-                        (f.kind == MediaFileKind::Movie).then(|| EpisodeNumber("1".into()))
-                    })
-                })
-                .collect();
-            eps.dedup();
-            if !eps.is_empty() {
-                return eps;
-            }
-        }
-        let list = stored(self.database.last_known_episodes(id, mode).await).unwrap_or_default();
-        if list.contains(episode) {
-            return list;
-        }
-        let files = stored(self.database.download_files(Some(id)).await).unwrap_or_default();
-        let there: Vec<_> = files
+    async fn known_episodes(&self, id: AnilistId) -> Vec<EpisodeNumber> {
+        let local = stored(self.database.local_files_for_show(id).await).unwrap_or_default();
+        let mut eps: Vec<EpisodeNumber> = local
             .into_iter()
-            .filter(|known| known.file.mode == mode && !known.missing)
-            .map(|known| known.file.episode)
+            .filter(|f| f.kind != MediaFileKind::Extra)
+            .filter_map(|f| {
+                f.episode
+                    .or_else(|| (f.kind == MediaFileKind::Movie).then(|| EpisodeNumber("1".into())))
+            })
             .collect();
-        rules::run_around(&there, episode)
+        eps.dedup();
+        eps
     }
 
     async fn save_position(
@@ -249,21 +178,14 @@ impl SessionStore for Progress {
         episode: &EpisodeNumber,
         mode: Mode,
         forgotten: bool,
-    ) -> Option<bool> {
+    ) -> Option<Marked> {
         let mut rules = LibraryRules::from(&*self.settings.current());
         rules.auto_add &= !forgotten;
         let marked = self
             .database
             .mark_watched(id, episode, mode, rules, unix_now())
             .await;
-        let marked = stored(marked);
-        // Also for a mark that was there: ani-cli's history says what was played last.
-        if marked.is_some() {
-            self.history
-                .watched(id, std::slice::from_ref(episode))
-                .await;
-        }
-        marked
+        stored(marked)
     }
 
     async fn end_sitting(&self, sitting: Sitting) -> bool {
@@ -286,6 +208,16 @@ impl SessionStore for Progress {
 
     async fn remember_speed(&self, speed: f64) {
         self.set("playback.speed", json!(speed)).await;
+    }
+
+    async fn show_playback(&self, id: AnilistId) -> ShowPlayback {
+        let kept = stored(self.database.show_playback(id).await).flatten();
+        kept.unwrap_or_default()
+    }
+
+    async fn keep_show_playback(&self, id: AnilistId, playback: &ShowPlayback) {
+        let kept = self.database.put_show_playback(id, playback, unix_now());
+        stored(kept.await);
     }
 }
 
@@ -312,12 +244,9 @@ async fn resolve_local_media(
     };
     Ok(Some(LocalFile {
         path: matched.path,
-        has_subtitles: true,
+        is_extra: matched.kind == MediaFileKind::Extra,
         sidecar,
         extra_sidecars,
-        quality: matched.resolution.unwrap_or_default(),
-        length: None,
-        is_back: false,
     }))
 }
 

@@ -3,21 +3,51 @@
 //! Strictly read-only recursive filesystem watcher for configured local library roots
 //! (docs/04-local-library.md, G70).
 //!
-//! Only watches for create/modify/remove/rename events on video and subtitle files, debounces
-//! bursts, and notifies the host so an incremental scan can run. Never touches files on disk.
+//! Only watches for create/modify/remove/rename events on video and subtitle files, gathers
+//! them, and notifies the host so an incremental scan can run. Never touches files on disk.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::error::LibraryError;
 use crate::parser::{is_subtitle_extension, is_video_extension};
 
-/// Default debounce window before triggering an incremental rescan after filesystem activity.
-pub const DEFAULT_DEBOUNCE: Duration = Duration::from_secs(3);
+/// When a scan follows what happens in the folders.
+#[derive(Debug, Clone, Copy)]
+pub struct Pace {
+    /// Files that came, went or got another name: once nothing has happened for so long.
+    pub quiet: Duration,
+    /// The same where it is never quiet, counted from the first of them.
+    pub quiet_at_most: Duration,
+    /// Files that are written to, which a download does without a pause, for hours: counted from
+    /// the first of them. Only their size is new.
+    pub written: Duration,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            quiet: Duration::from_secs(3),
+            quiet_at_most: Duration::from_secs(30),
+            written: Duration::from_secs(5 * 60),
+        }
+    }
+}
+
+/// What happened to a file of the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Change {
+    /// It came, went or got another name.
+    Files,
+    /// Something was written to it.
+    Contents,
+}
 
 /// Active read-only watcher handle. Dropping it stops all filesystem watches.
 pub struct LibraryWatcher {
@@ -30,44 +60,22 @@ impl LibraryWatcher {
     /// Starts watching `roots` recursively and returns the watcher plus a debounced trigger channel.
     pub fn start(
         roots: &[PathBuf],
-        debounce: Duration,
+        pace: Pace,
     ) -> Result<(Self, mpsc::UnboundedReceiver<()>), LibraryError> {
-        let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<()>();
+        let (raw_tx, raw_rx) = mpsc::unbounded_channel::<Change>();
         let (out_tx, out_rx) = mpsc::unbounded_channel::<()>();
 
         let watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             let Ok(event) = res else {
                 return;
             };
-            if is_relevant_event(&event) {
-                let _ = raw_tx.send(());
+            if let Some(change) = change_of(&event) {
+                let _ = raw_tx.send(change);
             }
         })
         .map_err(|err| LibraryError::ScanIo(std::io::Error::other(err.to_string())))?;
 
-        let debouncer = tokio::spawn(async move {
-            while raw_rx.recv().await.is_some() {
-                let sleep = tokio::time::sleep(debounce);
-                tokio::pin!(sleep);
-                loop {
-                    tokio::select! {
-                        biased;
-                        more = raw_rx.recv() => {
-                            if more.is_none() {
-                                return;
-                            }
-                            sleep.as_mut().reset(tokio::time::Instant::now() + debounce);
-                        }
-                        () = &mut sleep => {
-                            if out_tx.send(()).is_err() {
-                                return;
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
-        });
+        let debouncer = tokio::spawn(gather(raw_rx, out_tx, pace));
 
         let mut handle = Self {
             watcher,
@@ -111,11 +119,61 @@ impl LibraryWatcher {
     }
 }
 
-fn is_relevant_event(event: &Event) -> bool {
-    if matches!(event.kind, EventKind::Access(_)) {
-        return false;
+/// Asks for one scan for all the changes that belong together.
+async fn gather(
+    mut changes: mpsc::UnboundedReceiver<Change>,
+    scans: mpsc::UnboundedSender<()>,
+    pace: Pace,
+) {
+    while let Some(first) = changes.recv().await {
+        let now = Instant::now();
+        let mut due = match first {
+            Change::Files => now + pace.quiet,
+            Change::Contents => now + pace.written,
+        };
+        // From when on files came or went, and so when a scan has to follow at the latest.
+        let mut latest = (first == Change::Files).then(|| now + pace.quiet_at_most);
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep_until(due) => break,
+                change = changes.recv() => {
+                    let now = Instant::now();
+                    match change {
+                        None => return,
+                        Some(Change::Files) if latest.is_none() => {
+                            latest = Some(now + pace.quiet_at_most);
+                        }
+                        Some(_) => {}
+                    }
+                    if let Some(latest) = latest {
+                        due = latest.min(now + pace.quiet);
+                    }
+                }
+            }
+        }
+        if scans.send(()).is_err() {
+            return;
+        }
     }
-    event.paths.iter().any(|path| is_relevant_path(path))
+}
+
+/// None for what a scan would not find: files that are read, and those that are no video or subtitle.
+fn change_of(event: &Event) -> Option<Change> {
+    match event.kind {
+        EventKind::Access(_) => None,
+        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => {
+            event
+                .paths
+                .iter()
+                .any(|path| is_relevant_path(path))
+                .then_some(Change::Files)
+        }
+        _ => event
+            .paths
+            .iter()
+            .any(|path| is_media(path))
+            .then_some(Change::Contents),
+    }
 }
 
 fn is_relevant_path(path: &Path) -> bool {
@@ -128,11 +186,16 @@ fn is_relevant_path(path: &Path) -> bool {
     {
         return false;
     }
-    if path.is_dir() {
-        return true;
-    }
+    path.is_dir() || is_media(path)
+}
+
+fn is_media(path: &Path) -> bool {
     let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
         return false;
     };
     is_video_extension(ext) || is_subtitle_extension(ext)
 }
+
+#[cfg(test)]
+#[path = "watcher_test.rs"]
+mod watcher_test;

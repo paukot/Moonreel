@@ -4,39 +4,10 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use moonreel_updates::SignedBy;
-use moonreel_updates::testing::ThrowawayKeys;
+use moonreel_updates::testing::{SignedBy, ThrowawayKeys};
 use serde_json::json;
 
-use crate::updater::Busy;
 use crate::updater_key;
-
-#[test]
-fn a_restart_stops_only_what_the_user_agreed_to() {
-    let busy = |downloads, plays| Busy { downloads, plays };
-    let nothing = busy(0, false);
-    assert!(nothing.ask().is_ok());
-    for (now, code) in [(busy(2, false), [2.0, 0.0]), (busy(0, true), [0.0, 1.0])] {
-        let error = serde_json::to_value(now.ask().unwrap_err()).unwrap();
-        assert_eq!(error["code"], "updates.app_busy");
-        let asked = json!({ "downloads": code[0], "playing": code[1] });
-        assert_eq!(error["params"], asked);
-    }
-
-    // What runs now, what the user agreed to, and whether that covers it.
-    for (now, agreed, is_known) in [
-        (nothing, nothing, true),
-        (nothing, busy(1, true), true),
-        (busy(1, false), nothing, false),
-        (busy(0, true), nothing, false),
-        (busy(3, false), busy(1, false), true),
-        (busy(1, false), busy(0, true), false),
-        (busy(1, true), busy(1, false), false),
-        (busy(1, true), busy(1, true), true),
-    ] {
-        assert_eq!(now.is_known_from(agreed), is_known, "{now:?} {agreed:?}");
-    }
-}
 
 /// As `tauri signer generate` writes it.
 fn key_file(line: &str) -> String {
@@ -90,8 +61,8 @@ mod e2e {
         use base64::Engine;
         use base64::engine::general_purpose::STANDARD;
         use moonreel_common::error::CommandError;
-        use moonreel_updates::testing::ThrowawayKeys;
-        use moonreel_updates::{AppInstallError, AppUpdateState, SignedBy};
+        use moonreel_updates::testing::{SignedBy, ThrowawayKeys};
+        use moonreel_updates::{AppInstallError, AppUpdateState};
         use serde_json::json;
         use tauri::async_runtime::block_on;
         use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -314,7 +285,7 @@ mod e2e {
         });
 
         block_on(state.updater().unwrap().service.check(1)).unwrap();
-        let page = serde_json::to_value(bootstrap(&state)).unwrap();
+        let page = serde_json::to_value(block_on(bootstrap(&state))).unwrap();
         assert_eq!(page["app_update"]["offer"]["version"], "99.0.0");
         block_on(state.close());
     }

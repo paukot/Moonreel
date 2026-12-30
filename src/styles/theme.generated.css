@@ -6,6 +6,7 @@
   --text-*: initial;
   --shadow-*: initial;
   --ease-*: initial;
+  --container-*: initial;
 
   --color-canvas: #0C1018;
   --color-surface-1: #121722;
@@ -68,17 +69,32 @@
   --text-numeric: 0.875rem;
   --text-numeric--line-height: 1.25rem;
   --text-numeric--font-weight: 600;
+  --text-display-lg: clamp(1.75rem, 1.0321rem + 1.7949cqw, 3.5rem);
+  --text-display-lg--line-height: 1.12;
+  --text-display-lg--font-weight: 700;
+  --text-display-lg--letter-spacing: -0.02em;
+  --text-rank: 7.5rem;
+  --text-rank--line-height: 0.8;
+  --text-rank--font-weight: 700;
+  --text-rank--letter-spacing: -0.05em;
 
   --radius-none: 0px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   --radius-full: 9999px;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.45);
   --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55);
+
+  /* The layout classes, as container queries: `@md:` is for content at least so wide. */
+  --container-xs: 40rem;
+  --container-sm: 56rem;
+  --container-md: 75rem;
+  --container-lg: 100rem;
+  --container-xl: 137.5rem;
 }
 
 :root {
@@ -86,7 +102,33 @@
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 260ms;
+  --duration-preview: 220ms;
+  --delay-preview: 400ms;
+  --scale-preview: 1.35;
+  --scale-press: 0.97;
+  --scale-pop: 0.96;
+  --scale-beat: 1.2;
   --duration-shimmer: 1600ms;
+
+  --bar-height: 3.5rem;
+  --billboard-height: clamp(17.5rem, 56cqh, 45rem);
+  --poster-min: 8.25rem;
+  --poster-max: 14.5rem;
+  --landscape-min: 15rem;
+  --landscape-max: 25rem;
+  --peek: 0.35;
+  --rank-poster: 0.6;
+  --preview-min: 18rem;
+  --card-gap: 1rem;
+  --rail-gap: 2rem;
+  --rail-title-gap: 0.75rem;
+
+  --z-rail: 10;
+  --z-preview: 20;
+  --z-bar: 30;
+  --z-banner: 40;
+  --z-video: 50;
+  --z-toast: 60;
 }
 
 [data-theme='light'] {
@@ -140,12 +182,46 @@
   --text-numeric--line-height: 1.5rem;
   --text-caption: 0.875rem;
   --text-caption--line-height: 1.25rem;
+  --text-display-lg: clamp(2.25rem, 1.5321rem + 1.7949cqw, 4rem);
+  --text-display-lg--line-height: 1.12;
+  --text-rank: 9rem;
+  --text-rank--line-height: 0.8;
+  --billboard-height: clamp(17.5rem, 44cqh, 45rem);
 }
 
 [data-motion='reduced'] {
   --duration-fast: 0ms;
   --duration-base: 0ms;
   --duration-slow: 100ms;
+  --duration-preview: 100ms;
+  --scale-press: 1;
+  --scale-pop: 1;
+}
+
+@utility layout-classes {
+  --page-padding: 1rem;
+  --cards: 3;
+  --cards-wide: 2;
+  @container (width >= 56rem) {
+    --page-padding: 1.5rem;
+    --cards: 5;
+    --cards-wide: 3;
+  }
+  @container (width >= 75rem) {
+    --page-padding: 2rem;
+    --cards: 6;
+    --cards-wide: 4;
+  }
+  @container (width >= 100rem) {
+    --page-padding: 3rem;
+    --cards: 8;
+    --cards-wide: 5;
+  }
+  @container (width >= 137.5rem) {
+    --page-padding: 4rem;
+    --cards: 10;
+    --cards-wide: 6;
+  }
 }
 
 @utility text-numeric {

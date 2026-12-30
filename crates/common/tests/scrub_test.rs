@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use moonreel_common::ids::AnilistId;
-use moonreel_common::redact::{Redactor, mark_query, mark_show, mark_title};
+use moonreel_common::redact::{Redactor, mark_show};
 use moonreel_common::scrub::Scrub;
 
 fn scrub(titles_stay: bool) -> Scrub {
@@ -18,13 +18,9 @@ fn table(scrub: &Scrub, rows: &[(&str, &str)]) {
 
 #[test]
 fn a_marked_search_goes_and_a_marked_title_goes_or_stays() {
-    let line = format!(
-        "args=[\"{}\", \"{}\"]",
-        mark_query("one piece"),
-        mark_title("Frieren")
-    );
-    assert_eq!(scrub(false).text(&line), "args=[\"<query>\", \"<title>\"]");
-    assert_eq!(scrub(true).text(&line), "args=[\"<query>\", \"Frieren\"]");
+    let line = "args=[\"⟨query:one piece⟩\", \"⟨title:Frieren⟩\"]";
+    assert_eq!(scrub(false).text(line), "args=[\"<query>\", \"<title>\"]");
+    assert_eq!(scrub(true).text(line), "args=[\"<query>\", \"Frieren\"]");
     // A line that was cut off inside a mark.
     assert_eq!(
         scrub(false).text("x ⟨query:one pie\nnext ⟨other⟩"),
@@ -62,12 +58,12 @@ fn servers_that_are_not_moonreels_are_not_named() {
                 "proxy at 127.0.0.1:8080, app dev.moonreel.client",
             ),
             (
-                "moonreel_tools::process ran ani-cli.sh, wrote moonreel.db and a.mkv",
-                "moonreel_tools::process ran ani-cli.sh, wrote moonreel.db and a.mkv",
+                "moonreel_tools::process ran player.sh, wrote moonreel.db and a.mkv",
+                "moonreel_tools::process ran player.sh, wrote moonreel.db and a.mkv",
             ),
             (
-                "ani-cli 5.2.4, yt-dlp 2026.10.09",
-                "ani-cli 5.2.4, yt-dlp 2026.10.09",
+                "mpv 0.39.0, ffmpeg 2026.10.09",
+                "mpv 0.39.0, ffmpeg 2026.10.09",
             ),
             (
                 "name org.freedesktop.portal.Desktop",
@@ -91,8 +87,8 @@ fn paths_stay_only_below_the_system_and_moonreel() {
         &[
             ("program=/usr/bin/mpv", "program=/usr/bin/mpv"),
             (
-                "program=/home/al/.local/bin/yt-dlp",
-                "program=~/.local/bin/yt-dlp",
+                "program=/home/al/.local/bin/mpv",
+                "program=~/.local/bin/mpv",
             ),
             (
                 "open /home/al/.local/share/dev.moonreel.client/engine",
@@ -227,13 +223,7 @@ fn known_searches_and_titles_go() {
 
 #[test]
 fn a_show_is_a_number_of_the_export_and_never_its_id() {
-    let line = |id, title| {
-        format!(
-            "show={} title={}",
-            mark_show(AnilistId(id)),
-            mark_title(title)
-        )
-    };
+    let line = |id, title| format!("show={} title=⟨title:{title}⟩", mark_show(AnilistId(id)));
     let mut removed = scrub(false);
     removed.title("Frieren", Some(AnilistId(154_587)));
     removed.title("Mob Psycho 100", Some(AnilistId(21507)));
@@ -276,7 +266,7 @@ fn no_error_code_is_taken_for_a_server() {
             codes += 1;
         }
     }
-    assert!(codes > 50, "{codes}");
+    assert!(codes > 30, "{codes}");
 }
 
 #[test]

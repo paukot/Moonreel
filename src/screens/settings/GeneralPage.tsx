@@ -4,6 +4,7 @@
 import { useTranslation } from 'react-i18next';
 import { SettingGroup } from '../../components/SettingGroup';
 import languages from '../../locales/languages.json';
+import { HomeRows } from './HomeRows';
 import { percent } from './percent';
 import { SelectRow, SwitchRow } from './rows';
 
@@ -67,12 +68,14 @@ export function GeneralPage() {
           options={[
             { value: 'home', label: t('nav:home') },
             { value: 'library', label: t('nav:library') },
-            { value: 'discover', label: t('nav:discover') },
+            { value: 'discover', label: t('nav:browse') },
             { value: 'watchlist', label: t('nav:watchlist') },
           ]}
         />
         <SwitchRow setting="search.remember" label={t('general.remember.label')} help={t('general.remember.help')} />
       </SettingGroup>
+
+      <HomeRows />
 
       <SettingGroup title={t('general.controller.title')}>
         <SelectRow

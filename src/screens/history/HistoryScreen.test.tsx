@@ -48,6 +48,10 @@ const sitting = (id: number, at: Date, anilist = 31): HistoryItem => ({
   seconds_watched: 1440,
   backend: 'embedded',
   mode: 'dub',
+  file_id: 500 + id,
+  position: 0,
+  duration: 1440,
+  watched: true,
 });
 
 const only = (...rows: HistoryItem[]): Answers => ({
@@ -66,7 +70,7 @@ it('lists the sittings under their days, the newest first', async () => {
 
   await list();
   expect(headings()).toEqual(['Today', 'Yesterday', 'Wednesday, December 31, 2025']);
-  expect((await row(0)).textContent).toBe('9:40 AMLamp and LedgerEpisode 324 min');
+  expect((await row(0)).textContent).toBe('Lamp and LedgerEpisode 3 Watched9:40 AM 24 minWatch again');
   await expectAccessible();
 });
 
@@ -188,6 +192,32 @@ it('plays a sitting again from where it was left, in its version', async () => {
   expect(play.mock.calls[0]).toEqual([
     { request: expect.objectContaining({ show: { anilist: 31 }, episode: '7', mode: 'dub', start: 'resume' }) },
   ]);
+});
+
+it('goes on with what was left midway, and says how much is left', async () => {
+  open(undefined, only({ ...sitting(7, new Date(2026, 8, 30, 9, 0)), position: 480, watched: false }));
+
+  const one = await row(0);
+
+  expect(one.textContent).toContain('16 min left');
+  expect(one.textContent).toContain('Resume');
+  expect(within(one).getByRole('progressbar', { name: 'Watch progress' })).toBeTruthy();
+  await expectAccessible();
+});
+
+it('opens the show where the file is gone, and says so', async () => {
+  const play = vi.fn(() => 1);
+  const router = open(undefined, {
+    ...only({ ...sitting(7, new Date(2026, 8, 30, 9, 0)), file_id: null }),
+    player_play: play,
+  });
+  const user = userEvent.setup();
+  expect((await row(0)).textContent).toContain('Not on this computer');
+
+  await user.click(await row(0));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe('/show/31'));
+  expect(play).not.toHaveBeenCalled();
 });
 
 it('opens the show of a row, and takes a row out with the focus on its neighbour', async () => {

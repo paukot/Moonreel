@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
@@ -38,7 +38,7 @@ it('names the settings, the page that is open, local folders, and export/import 
   const pages = screen.getByRole('navigation', { name: 'Settings pages' });
   expect(within(pages).getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
   for (const [group, first] of [
-    ['Library & Watching', 'Library'],
+    ['Library and watching', 'Library'],
     ['Interface', 'General'],
     ['System', 'Privacy'],
   ]) {
@@ -46,7 +46,7 @@ it('names the settings, the page that is open, local folders, and export/import 
     expect(within(list).getAllByRole('link')[0].textContent).toBe(first);
   }
   const bar = screen.getByRole('navigation', { name: 'Main' });
-  expect(within(bar).getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+  expect(within(bar).getByRole('button', { name: 'Accounts and settings' }).getAttribute('aria-current')).toBe('true');
   await screen.findByRole('button', { name: 'Scan folders' });
   for (const name of ['Add folder', 'Scan folders', 'Export…', 'Import…']) screen.getByRole('button', { name });
   await expectAccessible();
@@ -57,15 +57,6 @@ it.each(['/settings', '/settings/nonsense'])('shows the Library page at %s', asy
 
   await screen.findByRole('heading', { level: 2, name: 'Library' });
   expect(router.state.location.pathname).toBe('/settings/library');
-});
-
-it.each([
-  ['/settings/tools', '/settings/players'],
-  ['/settings/notifications', '/settings/library'],
-])('redirects retired route %s to %s', async (from, to) => {
-  const router = open(undefined, {}, from);
-
-  await waitFor(() => expect(router.state.location.pathname).toBe(to));
 });
 
 it('filters settings pages by keyword', async () => {
@@ -91,7 +82,22 @@ it('opens with Ctrl and comma, and Escape there goes to the bar', async () => {
   await user.keyboard('{Escape}');
 
   const bar = screen.getByRole('navigation', { name: 'Main' });
-  expect(document.activeElement).toBe(within(bar).getByRole('link', { name: 'Settings' }));
+  expect(document.activeElement).toBe(within(bar).getByRole('button', { name: 'Accounts and settings' }));
+});
+
+it('changes the page from the select that a narrow window has, in the same place of the history', async () => {
+  const user = userEvent.setup();
+  const router = open(undefined, {}, '/history');
+  await screen.findByRole('heading', { level: 1, name: 'History' });
+  await act(() => router.navigate('/settings/library'));
+
+  await user.click(await screen.findByRole('combobox', { name: 'Settings pages' }));
+  await user.click(await screen.findByRole('option', { name: 'Players' }));
+
+  await screen.findByRole('heading', { level: 2, name: 'Players' });
+  expect(router.state.location.pathname).toBe('/settings/players');
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/history');
 });
 
 it('says where an export went, and nothing when no file was chosen', async () => {

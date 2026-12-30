@@ -6,10 +6,10 @@ use std::io::{Cursor, Read};
 use std::path::Path;
 use std::time::Duration;
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
+use moonreel_common::ids::AnilistId;
 use moonreel_common::paths::AppPaths;
-use moonreel_storage::NewDownload;
-use moonreel_storage::settings::{SettingsDefaults, SubtitleHandling};
+use moonreel_storage::ShowData;
+use moonreel_storage::settings::SettingsDefaults;
 use moonreel_tools::process::{Arg, Process, Processes};
 use serde_json::json;
 use tauri::async_runtime::block_on;
@@ -33,7 +33,6 @@ fn folders(root: &Path) -> Folders {
         data.clone(),
         home.join(".cache").join("dev.moonreel.client"),
         data.join("logs"),
-        home.join("Videos"),
     );
     paths.create().unwrap();
     Folders {
@@ -43,96 +42,113 @@ fn folders(root: &Path) -> Folders {
     }
 }
 
-fn open(folders: &Folders, logs: &Path) -> AppState {
-    let defaults = SettingsDefaults {
-        downloads_folder: folders
-            .paths
-            .default_downloads()
-            .to_string_lossy()
-            .into_owned(),
-        pre_release: true,
-    };
-    let logging = Logging::start(logs, folders.home.as_deref());
+fn open(folders: &Folders, logs: &Path) -> (impl tracing::Subscriber + use<>, AppState) {
+    let defaults = SettingsDefaults { pre_release: true };
+    let (subscriber, logging) = Logging::build(logs, folders.home.as_deref());
     let database = folders.paths.database();
-    block_on(AppState::open(&database, defaults, "1.2.3".into(), logging))
+    let state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
+    (subscriber, state)
 }
 
 /// A run of the app that leaves private things in the settings, the database and the log.
 fn plant(folders: &Folders) {
-    let state = open(folders, folders.paths.logs());
-    let store = state.settings_store().unwrap();
-    for (key, value) in [
-        (
-            "network.proxy",
-            json!("socks5://proxyuser:hunter22@proxy.corp.lan:1080"),
-        ),
-        (
-            "players.mpv_extra_args",
-            json!(["--http-header-fields=Cookie: usersecret"]),
-        ),
-        (
-            "players.custom_command",
-            json!(["/srv/tools/myplayer", "--key=usersecret", "{url}"]),
-        ),
-        ("players.mpv_path", json!("/run/media/pat/Stick/bin/mpv")),
-        ("downloads.folder", json!("/run/media/pat/Stick/Anime")),
-        ("trackers.mal_client_id", json!("plantedclientid")),
-        ("advanced.log_level", json!("debug")),
-    ] {
-        block_on(store.set(key, &value)).unwrap();
-    }
-    block_on(state.apply_settings());
-    let database = state.database().unwrap();
-    block_on(database.remember_search("hidden longing", 100)).unwrap();
-    let job = NewDownload {
-        anilist_id: AnilistId(4242),
-        title: TITLE.into(),
-        episode: EpisodeNumber("1".into()),
-        mode: Mode::Sub,
-        quality: QualityPref::Best,
-        subtitles: SubtitleHandling::Embed,
-        temp_dir: "/run/media/pat/Stick/tmp".into(),
-        target_path: format!("/run/media/pat/Stick/Anime/{TITLE}/1.mp4"),
-    };
-    block_on(database.add_downloads(&[job], 100)).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (subscriber, state) = open(folders, folders.paths.logs());
+    tracing::subscriber::with_default(subscriber, || {
+        let store = state.settings_store().unwrap();
+        for (key, value) in [
+            (
+                "network.proxy",
+                json!("socks5://proxyuser:hunter22@proxy.corp.lan:1080"),
+            ),
+            (
+                "players.mpv_extra_args",
+                json!(["--http-header-fields=Cookie: usersecret"]),
+            ),
+            (
+                "players.custom_command",
+                json!(["/srv/tools/myplayer", "--key=usersecret", "{url}"]),
+            ),
+            ("players.mpv_path", json!("/run/media/pat/Stick/bin/mpv")),
+            ("trackers.mal_client_id", json!("plantedclientid")),
+            ("advanced.log_level", json!("debug")),
+        ] {
+            rt.block_on(store.set(key, &value)).unwrap();
+        }
+        rt.block_on(state.apply_settings());
+        let database = state.database().unwrap();
+        rt.block_on(database.remember_search("hidden longing", 100))
+            .unwrap();
+        let show = ShowData {
+            anilist_id: AnilistId(4242),
+            mal_id: None,
+            title_romaji: Some(TITLE.into()),
+            title_english: None,
+            title_native: None,
+            synonyms: Vec::new(),
+            format: None,
+            status: None,
+            episodes_total: None,
+            duration_min: None,
+            season: None,
+            season_year: None,
+            start_date: None,
+            end_date: None,
+            genres: Vec::new(),
+            score: None,
+            synopsis: None,
+            cover_url: None,
+            cover_url_extra_large: None,
+            cover_color: None,
+            banner_url: None,
+            next_airing_episode: None,
+            next_airing_at: None,
+            relations: Vec::new(),
+            extra: Default::default(),
+        };
+        rt.block_on(database.put_show(&show, 100)).unwrap();
 
-    // As the engine and the download tools start programs: one that the system has, that takes
-    // any arguments and ends at once.
-    let planted = [
-        Arg::Query("hidden longing".into()),
-        Arg::Title(TITLE.into()),
-        Arg::Title("sourceshowid99".into()),
-        Arg::User("--proxy=usersecret".into()),
-        Arg::Stream("https://cdn.streamy.to/v/plantedpath.m3u8?sig=plantedsig".into()),
-    ];
-    let process = Process {
-        program: "/bin/sh".into(),
-        args: ["-c", "true"]
-            .into_iter()
-            .map(Arg::plain)
-            .chain(planted)
-            .collect(),
-        env: Vec::new(),
-        folder: folders.paths.data().to_owned(),
-        timeout: Duration::from_secs(10),
-        output_limit: 1024,
-    };
-    let processes = Processes::default();
-    block_on(processes.run(process, &Default::default())).unwrap();
+        // As a player is started: a program that the system has, that takes any arguments and
+        // ends at once.
+        let planted = [
+            Arg::User("--proxy=usersecret".into()),
+            Arg::plain("https://cdn.streamy.to/v/plantedpath.m3u8?sig=plantedsig"),
+        ];
+        let process = Process {
+            program: "/bin/sh".into(),
+            args: ["-c", "true"]
+                .into_iter()
+                .map(Arg::plain)
+                .chain(planted)
+                .collect(),
+            env: Vec::new(),
+            folder: folders.paths.data().to_owned(),
+            timeout: Duration::from_secs(10),
+            output_limit: 1024,
+        };
+        let processes = Processes::default();
+        rt.block_on(processes.run(process, &Default::default()))
+            .unwrap();
 
-    let home = folders.home.as_ref().unwrap();
-    let file = home
-        .join("Private Folder")
-        .join(format!("{TITLE} - 01.mkv"));
-    tracing::warn!("GET https://cdn.streamy.to/v/plantedpath/a.ts?token=plantedtoken failed");
-    tracing::warn!("curl: (6) Could not resolve host: api.sourceplace.to");
-    tracing::warn!("curl: (7) Failed to connect to proxy.corp.lan port 1080");
-    tracing::warn!("Authorization: Bearer plantedbearer");
-    tracing::warn!("cannot write '{}': denied", file.display());
-    tracing::warn!(path = ?Path::new("/home/bob/secret-plan/a.mkv"), "a file stays");
-    tracing::warn!(title = TITLE, "a download keeps its old name");
-    tracing::warn!("no results for hidden longing");
-    block_on(state.close());
+        let home = folders.home.as_ref().unwrap();
+        let file = home
+            .join("Private Folder")
+            .join(format!("{TITLE} - 01.mkv"));
+        tracing::warn!("GET https://cdn.streamy.to/v/plantedpath/a.ts?token=plantedtoken failed");
+        tracing::warn!("curl: (6) Could not resolve host: api.sourceplace.to");
+        tracing::warn!("curl: (7) Failed to connect to proxy.corp.lan port 1080");
+        tracing::warn!("Authorization: Bearer plantedbearer");
+        tracing::warn!("cannot write '{}': denied", file.display());
+        tracing::warn!(path = ?Path::new("/home/bob/secret-plan/a.mkv"), "a file stays");
+        tracing::warn!(title = TITLE, "a show keeps its old name");
+        tracing::warn!("no results for hidden longing");
+        // As version 0.1 marked them.
+        tracing::warn!("args: ⟨query:hidden longing⟩ ⟨title:{TITLE}⟩ ⟨title:sourceshowid99⟩");
+        rt.block_on(state.close());
+    });
 }
 
 fn entries(archive: Vec<u8>) -> Vec<(String, String)> {
@@ -195,7 +211,7 @@ fn nothing_private_is_in_any_file_of_the_bundle() {
     // Written after the run, as a line from before the redactor would be.
     let old = folders.paths.logs().join("moonreel.log.2000-01-01");
     std::fs::write(&old, "old line https://cdn.streamy.to/a/plantedpath\n").unwrap();
-    let state = open(&folders, &root.path().join("other-logs"));
+    let (_sub, state) = open(&folders, &root.path().join("other-logs"));
 
     for remove_titles in [true, false] {
         let archive = block_on(bundle(&state, &folders, remove_titles, &private_variables));
@@ -245,7 +261,7 @@ fn a_damaged_database_still_gives_a_bundle() {
     let root = TempDir::new().unwrap();
     let folders = folders(root.path());
     std::fs::write(folders.paths.database(), "rubbish ".repeat(200)).unwrap();
-    let state = open(&folders, folders.paths.logs());
+    let (_sub, state) = open(&folders, folders.paths.logs());
 
     let files = entries(block_on(bundle(&state, &folders, true, &|_| None)).unwrap());
 

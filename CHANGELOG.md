@@ -1,6 +1,76 @@
 # Changelog
 
 What changed for people who use Moonreel, newest first. The technical side is in the commits.
+An entry headed by a date alone is not released yet: it gets its version with the release.
+
+## 1.0.0 (2026-12-30)
+
+The first stable release. It has a new Home, one catalogue to browse, pages with tabs for every show, and
+keeps AniList and MyAnimeList in step with your whole list.
+
+### New
+
+- A new Home. At the top stands the show you are watching, and below it rows for what is next on your disk, new
+  files, the top ten of this week, what airs today, shows like those you watched and more. Choose the rows
+  and their order under Settings, General.
+- Browse is one page for the whole catalogue of AniList, in place of Discover. Filter by genre, tag, season,
+  format, score, length, what is on your disk, what is in your list and more.
+- Search from anywhere with Ctrl+K, the slash key or Y on a controller: the shows on your disk and in your
+  list, then shows, studios and people on AniList.
+- The page of a show has tabs for episodes, similar shows, details, cast and staff, related shows and reviews.
+  Studios, voice actors, staff and characters have pages of their own.
+- Rest the pointer on a card, or press I, to see what a show is about and play it from there.
+- The Watchlist is now My List, with a table, changes to several shows at once, rewatches, notes and
+  collections of your own. One editor holds everything that is kept of a show.
+- My Library has more filters, a table, and a view of what takes up space on your disk. Folders without a
+  match are shown as cards with a frame of an episode, and take fewer steps to match by hand.
+- A queue with Play next and Add to queue, Shuffle for all episodes of a show, and a sleep timer.
+- The player remembers the audio track, subtitles, subtitle delay and speed of each show. When an episode ends
+  it shows the next one, then the next season or similar shows.
+- With an AniList account: a profile page with your statistics and favourites, what the people you follow are
+  watching, votes on recommendations, and AniList's notifications. With one of MyAnimeList: its
+  statistics, suggestions and scores.
+- Statistics from your own history, counted on this computer: time, episodes, days in a row, and a year of days.
+- A bell lists new episodes, new files, trouble with a tracker and new versions of Moonreel. It shows the ten
+  newest, and a page has all of them.
+- The schedule shows a whole week, and the weeks before and after it.
+- The window can be made as small as 640 by 480, and every screen fits it.
+
+### Improved
+
+- Lists are synced with everything an entry holds: dates, rewatches, notes if you want, tags and custom lists.
+  Changes arrive within seconds, and what does not get through is tried again by itself. Before the
+  first sync Moonreel shows how the lists differ, and changes nothing until you say so.
+- Settings, Trackers says what waits, what failed and why, and lists the shows that are not on a tracker.
+- Season folders are recognized far more often: a season in words, a part with another name on AniList, episode
+  numbers that run on over the seasons, and files named only by their number.
+- The controls over a playing video answer at once, and vanish as soon as the pointer rests. The player has
+  more keyboard shortcuts, and each says on the video what it did.
+- Scanning no longer moves anything on the page, does not run all the time while files are being
+  downloaded, and does not ask AniList again for what it has answered.
+- One bar at the top takes the place of the two. Corners are squarer, menus are more compact, and labels are
+  left for what is out of the ordinary.
+- The picture of a card grows into the page of its show, messages stack, and a theme you choose spreads
+  from where you chose it. With reduced motion none of this moves.
+- The app starts with less to load, pictures come in the size they are shown at, and long lists scroll with
+  less work.
+- The arrow keys and a controller reach everything on every screen, and the bar at the bottom names what the
+  buttons do right there.
+
+### Fixed
+
+- Syncing no longer overwrites a list on AniList or MyAnimeList: both are read before anything is written, and a
+  list that did not change sends nothing. Rewatch counts, scores and removed shows stay as you left them.
+- A conflict you settle and a show you remove while a sync runs stay that way.
+- A show you chose for a folder by hand stays, and a second season is no longer taken for the first one.
+- A scan without a connection finds the files in all your folders. It stopped at the first one it wanted to look up.
+- The first play in the built-in player could fail, or have sound without a picture.
+- When the built-in player cannot play a file, it says why and offers the other players you have.
+- The built-in player starts each show as it should: zoom, rotation, a loop or subtitles that were turned off
+  no longer carry over from what was played before.
+- Playing an extra, such as an opening, no longer marks episode 1 as watched.
+- What fails now says so, on every screen, and after Retry the keyboard and the controller go on from there.
+- Clearing the metadata cache no longer takes the title and cover of shows that are only on your disk.
 
 ## 0.1.0 (2026-12-28)
 
@@ -32,11 +102,12 @@ metadata from AniList, and plays them in-window with libmpv or in external playe
   filters plus highlighted "On disk" badges for anime already in your local library, and an "On
   disk only" Watchlist filter.
 - Optional two-way progress and watchlist sync with AniList and MyAnimeList via OAuth, stored
-  in the OS Secret Service keychain (with automatic private file fallback), deep-link callback
-  handling, automatic push-on-watch, periodic pull, and side-by-side conflict diffs.
+  in the OS Secret Service keychain (with automatic private file fallback), automatic
+  push-on-watch, periodic pull, and side-by-side conflict diffs. Signing in needs a client ID
+  of your own and ends by pasting the answer into Moonreel.
 - Optional desktop notifications when Watching shows air or new episodes appear in your library.
-- Full gamepad and Steam Deck Gaming Mode support with spatial navigation, on-screen keyboard,
-  and controller button hints.
+- Gamepad support with spatial navigation, an on-screen keyboard and controller button hints.
+  Steam Deck Gaming Mode is detected; it has not been tried on a Steam Deck itself.
 - Redesigned Settings screen with sidebar navigation and keyword filtering across Library,
   Playback, Players, Trackers, General, Privacy, Advanced and About.
 - Responsive poster, thumbnail and player theater scaling for 2K and larger displays.

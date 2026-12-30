@@ -7,12 +7,10 @@ import { emit } from '@tauri-apps/api/event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../api/mocks';
 import type { LocalMediaFile } from '../api/bindings/LocalMediaFile';
-import { catalogFixture, episodesFixture, metadataFixture, rematchFixture } from '../api/mocks/catalog';
+import { catalogFixture, episodesFixture, metadataFixture } from '../api/mocks/catalog';
 import { playingFixture } from '../api/mocks/player';
 import { scenario, type ScenarioName } from '../api/mocks/scenarios';
-import type { Rematch } from '../api/bindings/Rematch';
 import { usePlayerStore } from '../features/player/store';
-import type { WantedShow } from '../api/bindings/WantedShow';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
 import { pressAndFail, unreadable } from '../test/retry';
@@ -43,7 +41,7 @@ afterEach(() => clearMocks());
 type User = ReturnType<typeof userEvent.setup>;
 
 function open(path: string, more: Answers = {}, name?: ScenarioName) {
-  const rematch = vi.fn(({ show, to }: Record<string, unknown>) => rematchFixture(show as WantedShow, to as Rematch));
+  const rematch = vi.fn((_: Record<string, unknown>) => null);
   installMocks({ catalog_rematch: rematch, ...scenario(name ? [name] : []).answers, ...more });
   return { router: openApp(path), rematch, user: userEvent.setup() };
 }
@@ -73,17 +71,25 @@ async function chooseSecond(user: User) {
 
 const save = (inside: HTMLElement) => within(inside).getByRole('button', { name: 'Save' });
 
-it('says what the source calls the show and what it was matched to, and gives the focus back', async () => {
+it('says what the show was found as and what it was matched to, and gives the focus back', async () => {
   const { user } = open('/show/1');
   const inside = await fromTheMenu(user);
 
-  expect(within(inside).getByText('The source calls it').nextSibling?.textContent).toBe('The Lantern Keeper');
+  expect(within(inside).getByText('Found as').nextSibling?.textContent).toBe('The Lantern Keeper');
   expect(within(inside).getByText('Moonreel matched it to').nextSibling?.textContent).toContain('The Lantern Keeper');
   expect(within(inside).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
   await expectAccessible(inside);
 
   await user.keyboard('{Escape}');
   await waitFor(async () => expect(document.activeElement).toBe(await more()));
+});
+
+it('says so when the show cannot be given another entry', async () => {
+  const { user } = open('/show/1', { catalog_show: () => ({ ...catalogFixture({ anilist: 1 }), rematchable: false }) });
+  const inside = await fromTheMenu(user);
+
+  expect(within(inside).getByText(/cannot give this show another AniList entry/)).toBeTruthy();
+  expect(within(inside).queryByRole('textbox')).toBeNull();
 });
 
 it('keeps Retry while "Title on AniList" is searched again, and then goes on', async () => {
@@ -135,7 +141,7 @@ it('asks before what was watched moves to another entry, and then moves to its p
   await user.click(within(inside).getByRole('button', { name: 'Move and save' }));
 
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/2'));
-  expect(rematch.mock.calls[0][0]).toEqual({ show: { anilist: 1 }, to: { anilist: 2 } });
+  expect(rematch.mock.calls[0][0]).toEqual({ from: 1, to: 2 });
   await waitFor(() =>
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { level: 1, name: 'The Lantern Keeper: Second Watch' }),
@@ -247,7 +253,7 @@ it('loads the new page when the session moved there before the re-match answered
   let answer!: () => void;
   const rematch = () =>
     new Promise((resolve) => {
-      answer = () => resolve({ anilist: 2 });
+      answer = () => resolve(null);
     });
   const { user } = open('/show/1', {
     catalog_rematch: rematch,

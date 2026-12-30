@@ -3,13 +3,11 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
 import { settingsQuery } from '../../app/queries';
+import { toastError } from '../../app/toastError';
 import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
-import { showToast } from '../../components/ui/toasts';
 import { ExportDiagnosticsDialog } from '../../features/diagnostics/ExportDiagnosticsDialog';
 import { LOOK_AGAIN_MS } from '../../features/time';
 import { ClearImages, ClearMetadata, DeleteAllData, ResetSettings } from './AdvancedActions';
@@ -22,6 +20,7 @@ export function AdvancedPage() {
   // The host sets `debug` back after a day, and says nothing when it does (docs/09).
   useQuery({
     ...settingsQuery,
+    refetchOnMount: 'always',
     refetchInterval: (query) => (query.state.data?.['advanced.log_level'] === 'debug' ? LOOK_AGAIN_MS : false),
   });
   // A field is drawn anew after all settings were reset, without what was typed or refused.
@@ -29,8 +28,7 @@ export function AdvancedPage() {
   const openFolder = useMutation({
     mutationFn: () => commands.app_open_logs_folder(),
     onError: (error) => {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     },
   });
 

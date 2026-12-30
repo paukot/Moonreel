@@ -42,7 +42,7 @@ memory or a skill's examples ([19](../../../docs/19-stack.md#how-to-read-the-tab
 
 - Name it `<module>_<verb>` in snake case. Keep its row in the Commands table of
   [03](../../../docs/03-architecture.md#commands) current in the same change (AGENTS.md).
-- Module APIs are `async`. Blocking work (file hashing, archive extraction) runs through
+- Module APIs are `async`. Blocking work (walking a folder, writing a file) runs through
   `spawn_blocking`. SQLite is reached through sqlx, which is async
   ([03](../../../docs/03-architecture.md#process-and-threading-model)).
 - Return `Result<T, CommandError>`: a `code`, optional `params`, `retryable`, optional

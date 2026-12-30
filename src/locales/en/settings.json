@@ -69,6 +69,13 @@
         "nintendo": "Nintendo",
         "steamdeck": "Steam Deck"
       }
+    },
+    "home_rows": {
+      "title": "Home rows",
+      "note": "A row stays away while it has nothing to show.",
+      "up": "Move {{row}} up",
+      "down": "Move {{row}} down",
+      "moved": "{{row}} is now row {{place}} of {{count}}"
     }
   },
   "playback": {
@@ -129,8 +136,8 @@
       "label": "Skip recaps automatically"
     },
     "skip_times": {
-      "label": "Look up skip times",
-      "help": "Asks AniSkip where intros and outros are. Off hides skip controls."
+      "label": "Look up online skip times (AniSkip)",
+      "help": "Embedded MKV chapters are detected automatically offline. When on, AniSkip is used as a fallback for files without chapter markers."
     },
     "subtitles_group": "Subtitles",
     "subtitles": {
@@ -188,11 +195,13 @@
   },
   "players": {
     "title": "Players",
-    "subtitle": "Detected backends, in-window libmpv options, external mpv, and custom commands.",
+    "subtitle": "The video players on this computer, and what each is started with.",
     "found": "Players on this computer",
+    "found_note": "Choose the default player below. In-window playback uses libmpv; external players open in their own window.",
     "rescan": "Re-scan players",
-    "ready": "Ready",
     "missing": "Not found",
+    "default_badge": "Default",
+    "set_default": "Use as default",
     "version": "Version {{version}}",
     "embedded": {
       "title": "In-window player (libmpv)",
@@ -259,7 +268,7 @@
   },
   "library": {
     "title": "Library",
-    "subtitle": "Local anime folders, startup scanning, watchlist automation, and backups.",
+    "subtitle": "Local anime folders, startup scanning, automatic lists, and backups.",
     "root_toggle": "Enable {{name}}",
     "auto_scan": {
       "label": "Scan folders on startup",
@@ -290,7 +299,7 @@
     "actions": "Import and export",
     "export": {
       "title": "Export library",
-      "body": "Save your watchlist, watched episodes and history as one file.",
+      "body": "Save your list, watched episodes and history as one file.",
       "open": "Export…",
       "done_title": "Library exported",
       "done_one": "{{count, number}} show on your lists saved to {{file}}.",
@@ -319,32 +328,65 @@
   "trackers": {
     "title": "Trackers",
     "subtitle": "Optional two-way list and score sync with AniList and MyAnimeList.",
-    "intro": "Optionally sync your watchlist, watched episodes, and scores with AniList or MyAnimeList. Per-episode playback positions stay on this computer.",
+    "intro": "Optionally sync your list, watched episodes, and scores with AniList or MyAnimeList. Per-episode playback positions stay on this computer.",
     "anilist": "AniList",
     "mal": "MyAnimeList",
     "connected_as": "Signed in as {{username}}",
     "not_connected": "Not connected",
     "needs_auth": "Sign in again to resume syncing.",
-    "client_revoked": "Client ID was rejected by MyAnimeList. Enter your own client ID below.",
-    "last_synced": "Last synced {{when}}",
+    "mal_lacks": "MyAnimeList lets other apps sync your list, but not your favourites, notifications or friends.",
     "never_synced": "Not synced yet",
+    "client_revoked": "{{service}} no longer accepts this client ID. Sign in with another one.",
+    "until": "Signed in until {{date}}",
+    "last_synced": "Last synced {{when}}",
+    "syncing": "Reading your list…",
+    "syncing_progress_one": "Syncing, {{done, number}} of {{count, number}} show",
+    "syncing_progress_other": "Syncing, {{done, number}} of {{count, number}} shows",
+    "waiting_one": "{{count, number}} show is waiting to be sent",
+    "waiting_other": "{{count, number}} shows are waiting to be sent",
+    "failed_one": "{{count, number}} show did not sync",
+    "failed_other": "{{count, number}} shows did not sync",
+    "failed_more_one": "And {{count, number}} more.",
+    "failed_more_other": "And {{count, number}} more.",
+    "next_try": "Next try {{when}}",
+    "given_up": "Not tried again by itself",
+    "retry": "Retry",
     "client_id": "Client ID",
-    "client_id_placeholder": "Enter your OAuth client ID",
-    "redirect_hint": "Redirect URI: {{uri}}",
+    "client_id_empty": "Leave it empty to use Moonreel's own.",
+    "own_client": "Use my own client ID",
+    "redirects_one": "When you register a client on {{service}}, enter this redirect address:",
+    "redirects_other": "When you register a client on {{service}}, enter these redirect addresses:",
     "sign_in": "Sign in with {{service}}",
-    "paste_token": "Paste access token",
-    "paste_code": "Paste authorization code",
+    "waiting_browser": "Finish signing in to {{service}} in your browser. Moonreel goes on by itself.",
+    "waiting_late": "Nothing has come back from the browser yet. Sign in there, or paste the answer here.",
+    "copy_token": "Copy a token instead",
+    "paste_instead": "Paste the answer instead",
+    "stop_waiting": "Cancel",
+    "paste_token": "Token from the page in your browser",
+    "paste_code": "Address of the page your browser ended on",
     "complete_sign_in": "Complete sign-in",
     "sync_now": "Sync now",
     "disconnect": "Disconnect",
     "synced_toast": "Synced {{service}}: {{pulled}} pulled, {{pushed}} pushed, {{merged}} merged.",
+    "unmatched_toast_one": "{{count, number}} entry on {{service}} has no match on AniList and was left as it is.",
+    "unmatched_toast_other": "{{count, number}} entries on {{service}} have no match on AniList and were left as they are.",
+    "first": {
+      "reading": "Comparing the two lists…",
+      "only_here": "Only in Moonreel",
+      "only_there": "Only on {{service}}",
+      "equal": "The same",
+      "different": "Different",
+      "what": "Merging adds what is missing on either side. Where they differ, the higher episode number counts, and you are asked about the rest. Nothing is deleted.",
+      "merge": "Merge the lists",
+      "not_now": "Not now",
+      "put_off": "Nothing is synced until you merge the two lists.",
+      "compare": "Compare the lists"
+    },
     "conflicts_title": "Sync conflicts",
     "conflict_show": "AniList #{{id}} ({{service}})",
-    "conflict_local_summary": "Local: {{status}} · Ep {{progress}} · Score {{score}}",
-    "conflict_remote_summary": "Remote: {{status}} · Ep {{progress}} · Score {{score}}",
-    "conflict_remote_deleted": "Remote: removed from tracker",
+    "conflict_remote_deleted": "Not on {{service}} any more",
     "keep_local": "Keep mine",
-    "keep_remote": "Keep remote",
+    "keep_remote": "Keep {{service}}’s",
     "preferences": {
       "title": "Sync preferences",
       "push_on_watch": {
@@ -360,12 +402,45 @@
         "help": "How often Moonreel checks connected trackers for remote updates.",
         "minutes_one": "{{count, number}} minute",
         "minutes_other": "{{count, number}} minutes"
+      },
+      "sync_notes": {
+        "label": "Sync notes",
+        "help": "Sends the notes you write about a show to your trackers, and takes theirs. Off, they stay on this computer."
+      },
+      "primary": {
+        "label": "Scores as on",
+        "help": "Which account decides how scores are written."
       }
-    }
+    },
+    "conflict": {
+      "field": "Field",
+      "mine": "Moonreel",
+      "none": "None",
+      "yes": "Yes",
+      "no": "No",
+      "status": "Status",
+      "progress": "Episodes watched",
+      "score": "Score",
+      "started_on": "Started",
+      "finished_on": "Finished",
+      "rewatches": "Times rewatched",
+      "notes": "Notes",
+      "private": "Private",
+      "hidden_from_status_lists": "Hidden from status lists",
+      "priority": "Priority",
+      "tags": "Tags",
+      "collections": "Collections"
+    },
+    "missing": {
+      "title": "Not on {{service}}",
+      "note": "These shows are on your lists here and have no entry on {{service}}: it does not know them, or they were not sent yet."
+    },
+    "titles_offer": "Titles are in {{theirs}} on {{service}}, and in {{ours}} here.",
+    "take_titles": "Use {{theirs}} here too"
   },
   "privacy": {
     "title": "Privacy",
-    "subtitle": "Every network endpoint Moonreel contacts and local history controls.",
+    "subtitle": "What Moonreel contacts, and what it remembers of your watching.",
     "intro": "No account, no telemetry and no crash reports. Moonreel goes online only as this table says, and each address sees your IP address.",
     "columns": {
       "host": "Where",
@@ -395,7 +470,7 @@
     },
     "browser": {
       "host": "Your browser",
-      "when": "When you open a show’s page there, sign in to a tracker, or open a release page",
+      "when": "When you open a show’s page, its trailer or a link that AniList has for it, sign in to a tracker, or open a release page",
       "learns": "Which page, and what you enter there"
     },
     "clear": {
@@ -405,7 +480,7 @@
   },
   "advanced": {
     "title": "Advanced",
-    "subtitle": "Network proxy, cache budget, diagnostics, and full reset.",
+    "subtitle": "Proxy, room for pictures, the log, and a full reset.",
     "proxy": {
       "label": "Proxy",
       "help": "An http, https or socks5 address for AniList, AniSkip, trackers and updates. Empty follows the system.",
@@ -471,7 +546,7 @@
       "help": "Every page back to its defaults.",
       "open": "Reset all settings",
       "title": "Reset all settings?",
-      "body": "Every setting goes back to its default, including the proxy, your custom player command and chosen player paths. Your library folders, watchlist, history and local files stay.",
+      "body": "Every setting goes back to its default, including the proxy, your custom player command and chosen player paths. Your library folders, lists, history and local files stay.",
       "confirm": "Reset all",
       "done": "Settings reset."
     },
@@ -480,8 +555,8 @@
       "help": "Everything Moonreel keeps on this computer.",
       "open": "Delete all data",
       "title": "Delete all Moonreel data?",
-      "goes": "The watchlist, history, settings, caches and logs are deleted, and Moonreel closes. This cannot be undone.",
-      "downloads": "Your local media folders stay untouched on disk ({{folder}}).",
+      "goes": "Your list, history, settings, caches and logs are deleted, and Moonreel closes. This cannot be undone.",
+      "downloads": "Your local media folders stay untouched on disk.",
       "stays": "Files you saved yourself, such as a library export, also stay.",
       "confirm": "Delete all data"
     },
@@ -489,11 +564,19 @@
     "logs": "Logs and diagnostics",
     "remove": "Clear and reset"
   },
+  "updates": {
+    "title": "Updates",
+    "subtitle": "Automatic update checks, release channels, and notifications when a new version arrives.",
+    "preferences_title": "Automatic updates",
+    "auto_help": "Checks in the background and notifies you when a new version of Moonreel is available.",
+    "badge_available": "New version available"
+  },
   "about": {
     "title": "About",
-    "subtitle": "App version, updates, third-party licences, and issue reporting.",
+    "subtitle": "App version, changelog, licence, and issue reporting.",
     "app": {
       "title": "Moonreel",
+      "tagline": "Local-first desktop anime library and video player wrapper.",
       "version": "Version {{version}}"
     },
     "kind": {
@@ -509,7 +592,6 @@
     "source_code": "Source code",
     "whats_new": "What's new",
     "updates": {
-      "title": "Updates",
       "current": "Moonreel is up to date.",
       "checked": "Last checked {{when}}",
       "never": "Not checked yet",
@@ -526,15 +608,6 @@
       "unreadable": "Moonreel cannot look for new versions while its data cannot be read.",
       "releases": "Open releases"
     },
-    "third_party": {
-      "title": "Third-party licences",
-      "show_one": "{{count}} component",
-      "show_other": "{{count}} components",
-      "package": "{{name}} {{version}}",
-      "text_of": "Licence of {{name}}",
-      "none": "The list is made when the app is built. This copy has none.",
-      "button": "{{licence}}, licence of {{name}}"
-    },
     "disclaimer": "Disclaimer",
     "report": {
       "title": "Report a problem",
@@ -545,7 +618,7 @@
   },
   "groups": {
     "app": "Interface",
-    "watching": "Library & Watching",
+    "watching": "Library and watching",
     "system": "System"
   }
 }

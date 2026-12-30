@@ -2,55 +2,61 @@
 
 ## What Moonreel is
 
-Moonreel is a free, local-first desktop anime library and player wrapper for Linux and the
-Steam Deck. Users bring their own downloaded anime files—seasons, multi-cour splits,
-multi-season packs, standalone movies, OVAs and extras—and Moonreel turns those folders
-into a rich, poster-forward anime library powered by AniList metadata and seamless player
-integrations (`mpv`, VLC, Syncplay, or a custom command).
+Moonreel is a free, local-first desktop anime library and player for Linux and the Steam
+Deck. Users bring their own anime files (seasons, multi-cour splits, multi-season packs,
+standalone movies, OVAs and extras), and Moonreel turns those folders into a poster-forward
+library with AniList's metadata. It plays them in its own window, or in `mpv`, VLC, Syncplay
+or a custom command.
 
-It has no streaming scrapers, no `ani-cli` integration, no built-in downloader, no account
-system of its own, no telemetry and no monetisation.
+It has no streaming scrapers, no built-in downloader, no account system of its own, no
+telemetry and no monetisation.
 
 ## Goals
 
 1. **Effortless local recognition.** Point Moonreel at an existing downloads or anime
-   folder—no matter how messy the release-group names, nested multi-season packs or loose
-   movie `.mkv` files are—and it recognizes them automatically without ever renaming or
-   moving a single file.
-2. **Rich discovery + local availability.** Browse Trending, Top Airing, Most Popular,
-   Upcoming, Airing Schedule and filtered Discover catalogs from AniList, with instant
-   badges showing what is already available on disk and ready to play.
-3. **First-class playback.** External `mpv` with JSON IPC (exact resume, watch progress,
-   AniSkip intro/outro skipping, auto-next countdown, episode range queues, OS media
-   keys), plus VLC, Syncplay and custom player commands. Embedded `libmpv` arrives in a
-   later phase.
-4. **Miruro-inspired ergonomics in Moonlit clothing.** A clean, dark, cinema-first layout
-   with a Spotlight Hero, dedicated subsites (Home, My Library, Discover, Schedule,
-   Watchlist, History), and a franchise/season switcher on every show page—styled with
-   Moonreel's Moonlit palette and tokens.
-5. **Usable with a keyboard and controller.** Every screen works with mouse, keyboard and
-   gamepad (1280×800 Steam Deck ready).
-6. **Translatable.** No user-visible string is hard-coded.
+   folder, no matter how messy the release-group names, nested multi-season packs or loose
+   movie files are. It recognizes them without ever renaming or moving a single file.
+2. **Rich discovery with what is on disk in view.** Browse AniList's catalogue, with a badge
+   on everything that is already on disk and ready to play.
+3. **First-class playback.** A player in the window, and external `mpv` under full control:
+   exact resume, watch progress, AniSkip for intros and outros, the next episode after a
+   countdown, ranges of episodes and the media keys of the desktop. VLC, Syncplay and custom
+   commands can be started too.
+4. **A cinema layout in Moonlit clothing.** A billboard, rows of cards, a preview, and a
+   title page with tabs, in Moonreel's own palette, type and tokens
+   ([D13](17-decisions.md)).
+5. **Accounts that are worth connecting.** AniList and MyAnimeList are integrated as far as
+   their APIs allow, and nothing depends on having one ([D7](17-decisions.md)).
+6. **Usable with a keyboard and a controller, at every window size.** Every screen works
+   with mouse, keyboard and gamepad, from a half screen to a large one, and on a Steam Deck
+   (1280×800).
+7. **Translatable.** No user-visible string is hard-coded.
 
 ## Non-goals
 
 | Non-goal | Reason |
 | --- | --- |
-| Streaming scrapers, `ani-cli` or video downloading | Users bring their own files ([D8](17-decisions.md), [D10](17-decisions.md)). |
+| Streaming scrapers or video downloading | Users bring their own files ([D8](17-decisions.md), [D10](17-decisions.md)). |
 | Renaming, moving or reorganizing user video files | Media folders are strictly read-only so torrent seeding and personal layouts stay untouched ([G70](17-decisions.md)). |
 | Android, iOS, Ubuntu Touch, Windows, macOS | Linux x86-64 and Steam Deck only ([D4](17-decisions.md)). |
 | A watch-together protocol of its own | Syncplay is launched instead ([G5](17-decisions.md)). |
 | Local-network media server (DLNA / Jellyfin / Plex server) | Desktop client for local/mounted storage, not a server. |
 | Multiple profiles, parental controls | One profile per install ([G20](17-decisions.md)). |
-| Accounts, cloud sync of Moonreel's own data | Local SQLite + JSON export/import; optional tracker OAuth sync later. |
+| Accounts, cloud sync of Moonreel's own data | Local SQLite and JSON export/import. A tracker mirrors the list and holds nothing else of Moonreel's. |
+| Posting on AniList: activity texts, replies, messages, reviews, forum entries | Moonreel is a library. What is social is read, and written only by single taps ([G82](17-decisions.md)). |
+| Kitsu as a tracker | It is the source of episode titles and synopses only ([D7](17-decisions.md)). |
 | Manga, light novels, music | Anime only. |
 | Store listings, code signing, sponsorship | [D3](17-decisions.md). |
 
 ## Anti-goals
 
-- **Modifying user media folders.** Moonreel never writes sidecar files, `.nfo` files,
-  renamed copies or deletions into library roots unless the user explicitly asks to delete
-  a file.
+- **Modifying user media folders.** Moonreel never writes sidecar files, `.nfo` files or
+  renamed copies into library roots, and never deletes anything there
+  ([G70](17-decisions.md)).
+- **Looking like another service.** The layout works the way people know it. Colours,
+  letterforms, sounds, artwork and names are Moonreel's own ([D13](17-decisions.md)).
+- **Moving by itself.** No video, trailer or carousel starts without being asked
+  ([G69](17-decisions.md)).
 - **Silent network behaviour.** Every contacted host is listed in
   [13-legal-and-distribution.md](13-legal-and-distribution.md#network-endpoints) and in
   Settings → Privacy.
@@ -59,69 +65,129 @@ system of its own, no telemetry and no monetisation.
 
 ## Feature list
 
-### Home & Discovery (Miruro-inspired)
+`built` is in the app today. `planned` is decided and not built, and
+[16-roadmap.md](16-roadmap.md) says at which stage it comes. An ID is never given to another
+feature. A planned feature that takes the place of a built one names it: once it is there,
+the older row goes and its number stays unused.
 
-| ID | Feature |
-| --- | --- |
-| F-HOME-1 | Full-bleed Spotlight Hero (featured continue-watching or top trending/airing show with banner, badges, synopsis, Play/Details CTA, and spotlight switcher) |
-| F-HOME-2 | Continue Watching rail (local progress, one-click resume) |
-| F-HOME-3 | In Your Library (Recently Added) rail |
-| F-HOME-4 | Trending Now, Top Airing, Most Popular and Upcoming rails from AniList, each showing Local Availability badges |
-| F-DISC-1 | Discover / Catalog screen: instant AniList search + filters (Genre, Year, Season, Format, Status, Sort) with Local Availability badges on every card |
-| F-DISC-2 | Schedule screen: weekly airing calendar highlighting shows in your library or watchlist |
+### Home and discovery
 
-### Local Library
+| ID | State | Feature |
+| --- | --- | --- |
+| F-HOME-2 | built | Continue watching: a row of shows with their progress, resumed with one click |
+| F-HOME-4 | built | Rows for this season, what is popular and the next season, each with badges for what is on disk |
+| F-HOME-5 | built | A billboard of up to six shows, the first being the one that is being watched if it is on disk, with Play or Resume, More info and the list button |
+| F-HOME-6 | built | Rows from the user's own library: up next on disk, new on disk, ready to start, airing today from the list, finish the franchise, watch again |
+| F-HOME-7 | built | Rows for finding something: top 10 of the week, "Because you watched", the genres watched most |
+| F-HOME-8 | built | Rows can be shown, hidden and put in order in the settings |
+| F-DISC-3 | built | Browse: one catalogue of AniList with badges for what is on disk, and filters for genres, tags, year, season, format, status, score, episodes, duration, source, country, what is on disk and what is on the list. Back finds the same results at the same place |
+| F-DISC-4 | built | Search from anywhere, with results while typing: on disk, on the list, on AniList, studios and people, pages of the app |
+| F-DISC-5 | built | A calendar of the week with times, countdowns and marks for what is on the list and on disk |
+| F-DISC-6 | built | Pages for studios, staff and characters, with their works and what of them is on disk |
 
-| ID | Feature |
-| --- | --- |
-| F-LOC-1 | Configure multiple read-only library root folders (picked via OS dialog) |
-| F-LOC-2 | Background recursive scanner with incremental `(path, size, mtime)` fingerprinting and live progress |
-| F-LOC-3 | Smart anime filename & folder parser (release groups, `S01E01`, `13.5`, `Part 2`, multi-season packs, standalone movies, alternate cuts, `Extras/`, sidecar subtitles) |
-| F-LOC-4 | Franchise- and relation-aware AniList auto-matching with confidence tiers |
-| F-LOC-5 | My Library screen: filter by Format (All, TV, Movies, OVA/Specials), Watch Status, or Unmatched; sort by Recently Added, Title, Score, Year; search within library |
-| F-LOC-6 | Unmatched / Check Match review workflow: one-click AniList re-match or direct unlinked playback |
+### Cards
 
-### Show Page
+| ID | State | Feature |
+| --- | --- | --- |
+| F-CARD-1 | built | Poster cards with a badge for what is on disk and a menu |
+| F-CARD-2 | built | 16:9 cards with a real frame for episodes on disk, and cards with a large rank for the top 10 |
+| F-CARD-3 | built | A preview of a card, by pointer or key: facts, two lines of the story, Play or Resume, list status, More info |
+| F-CARD-4 | built | A quick view: the show in a dialog, with its first episodes on disk and a link to its page |
+| F-CARD-5 | built | Rows that are one stop for the Tab key, page by page for the pointer, and remember their card |
 
-| ID | Feature |
-| --- | --- |
-| F-SHOW-1 | Cinematic banner header, poster, titles (EN/Romaji/Native), synopsis, format, year, status, genres, score, episode count, next airing time |
-| F-SHOW-2 | Franchise / Seasons switcher built from AniList relations, showing which seasons, parts, movies and OVAs are already on disk |
-| F-SHOW-3 | Episodes list/grid with Local File badges (resolution, Dual Audio, codec, release group), variant picker for alternate cuts, watched/resume progress, Play / Play with…, and Reveal in Folder |
-| F-SHOW-4 | Extras / Specials tab surfacing detected `Extras/` and bonus files |
-| F-SHOW-5 | "Fix match" manual re-match for any linked local folder/file |
+### Local library
+
+| ID | State | Feature |
+| --- | --- | --- |
+| F-LOC-1 | built | Several read-only library folders, picked in a dialog of the system |
+| F-LOC-2 | built | Recursive scan in the background, at start, on request and when a folder changes, with live progress. Files that did not change are not read again |
+| F-LOC-3 | built | Parser for the names of files and folders: release groups, `S01E01`, `13.5`, `Part 2`, multi-season packs, standalone movies, alternate cuts, `Extras/`, sidecar subtitles |
+| F-LOC-4 | built | Automatic AniList matching that follows relations, with tiers of confidence |
+| F-LOC-5 | built | My Library: the shows as posters, sorted by recently added, title, score, year, episodes or size; with filters by name and format |
+| F-LOC-6 | built | Review of what was not matched: match it to AniList, or play it directly |
+| F-LOC-7 | built | Filters for watch state, folder, resolution, dual audio and incomplete seasons, and a table beside the grid |
+| F-LOC-8 | built | Disk use by show and by folder |
+
+### Show page
+
+| ID | State | Feature |
+| --- | --- | --- |
+| F-SHOW-1 | built | Banner, poster, titles (English, Romaji, native), synopsis, format, year, status, genres, tags, score, studios, episode count, next airing time |
+| F-SHOW-2 | built | Related seasons, parts, movies and OVAs from AniList as cards, showing which are on disk |
+| F-SHOW-3 | built | Episodes with the tags of their files (resolution, dual audio, codec, release group), a choice between alternate cuts, progress, Play and "Play with…", unwatched only, marking several at once, and reveal in folder |
+| F-SHOW-4 | built | Extras and bonus files that were found on disk |
+| F-SHOW-5 | built | "Wrong show?": another match for a folder that is linked |
+| F-SHOW-6 | built | Characters with their voice actors, staff, and "More like this" |
+| F-SHOW-7 | built | A title page with tabs: episodes, more like this, details, cast and staff, related, reviews, extras. The open tab is kept when the page is left |
+| F-SHOW-8 | built | A switcher between the seasons of a franchise, above the episodes and beside the player |
+| F-SHOW-9 | built | Rankings, how scores and statuses are spread, external links, and the summaries of five reviews that open on AniList |
+| F-SHOW-10 | built | The trailer, opened in the browser |
 
 ### Playback
 
-| ID | Feature |
-| --- | --- |
-| F-PLAY-1 | Play in external `mpv` with full JSON IPC control |
-| F-PLAY-2 | Play in VLC, Syncplay or a custom command (launch-only) |
-| F-PLAY-3 | Resume at the exact second; resume prompt |
-| F-PLAY-4 | Next, previous, replay, pick episode, auto-play next with countdown |
-| F-PLAY-5 | Skip intro, outro and recap (AniSkip via `mal_id`), manual or automatic |
-| F-PLAY-6 | Subtitles on/off, sidecar subtitle loading, subtitle size/delay, audio delay, speed, volume |
-| F-PLAY-7 | Now-playing bar with remote controls (external `mpv`) |
-| F-PLAY-8 | OS media keys and now-playing metadata (MPRIS) |
-| F-PLAY-9 | Play a range of local episodes back to back |
-| F-PLAY-10 | In-window `libmpv` player and mini-player (later phase) |
+| ID | State | Feature |
+| --- | --- | --- |
+| F-PLAY-1 | built | Play in external `mpv` with full JSON IPC control |
+| F-PLAY-2 | built | Play in VLC, Syncplay or a custom command (launch-only) |
+| F-PLAY-3 | built | Resume at the exact second, with a question first if wanted |
+| F-PLAY-4 | built | Next, previous, replay, pick an episode, and the next one by itself after a countdown |
+| F-PLAY-5 | built | Skip intro, outro and recap (AniSkip via `mal_id`), by hand or automatically |
+| F-PLAY-6 | built | Subtitles on and off, sidecar subtitles, subtitle size and delay, audio delay, speed, volume |
+| F-PLAY-7 | built | Now-playing bar with remote controls, for the players outside the window |
+| F-PLAY-8 | built | Media keys and now-playing data of the desktop (MPRIS) |
+| F-PLAY-9 | built | Play a range of local episodes back to back |
+| F-PLAY-10 | built | `libmpv` player in the window, with a theatre page and a mini player |
+| F-PLAY-11 | built | In the window only: audio and subtitle tracks, chapters, frame steps, loops, aspect, zoom and rotation, screenshots, media data |
+| F-PLAY-12 | built | "Up next" with a frame of the next episode, and at the end of a show the next season or something like it |
+| F-PLAY-13 | built | A queue for the session, and shuffle for a show |
+| F-PLAY-14 | built | A sleep timer: after this episode, or after some minutes |
+| F-PLAY-15 | built | Audio track, subtitle track, subtitle delay and speed remembered for each show |
 
-### Watchlist, History & Tracking
+### List, history and statistics
 
-| ID | Feature |
-| --- | --- |
-| F-LIB-1 | Local watchlist with statuses: Watching, Planning, Completed, Paused, Dropped |
-| F-LIB-2 | Score (0–10 in half steps), start and finish dates, private notes |
-| F-LIB-3 | History view: per-day list of what was watched, clearable |
-| F-LIB-4 | Export and import of Moonreel's library/progress as JSON |
-| F-TRK-1 | Optional AniList, MyAnimeList and Kitsu two-way OAuth sync (follow-up phase) |
+| ID | State | Feature |
+| --- | --- | --- |
+| F-LIB-1 | built | Local watchlist with statuses: Watching, Planning, Completed, Rewatching, Paused, Dropped |
+| F-LIB-2 | built | Score (0–10 in half steps), start and finish dates, rewatches, private notes |
+| F-LIB-3 | built | History: what was watched on each day, clearable |
+| F-LIB-4 | built | Export and import of Moonreel's library and progress as JSON |
+| F-LIB-5 | built | A desktop notification when an episode airs or new files appear, off by default |
+| F-LIB-6 | built | Rewatching as a sixth status, begun with "Watch again?" and counted at the end |
+| F-LIB-7 | built | One list editor for everything an entry holds, opened from cards, the show page and the list |
+| F-LIB-8 | built | Collections of the user's own, as tabs of the list and as rows on Home |
+| F-LIB-9 | built | The list as a compact table with a +1 button, and changes to several shows at once |
+| F-LIB-10 | built | History with a frame for each episode, and resume or replay from there |
+| F-LIB-11 | built | Statistics from the local history: time, episodes, days, genres, formats, studios, years and scores |
+| F-LIB-12 | built | A notification centre in the app: airings, new files, sync conflicts, sign-ins that run out, updates |
+
+### Accounts: AniList and MyAnimeList
+
+All of it is optional. Without an account none of these controls is shown outside the
+settings.
+
+| ID | State | Feature |
+| --- | --- | --- |
+| F-TRK-1 | built | Sync of status, progress and score, with conflicts shown side by side. Sign-in needs a client ID of one's own until Moonreel's are registered |
+| F-TRK-2 | built | A sync that loses nothing on either side: no rewatch count, score or progress is overwritten, MyAnimeList's list is read before it is written, and a show that was removed stays removed |
+| F-TRK-3 | built | Sync that is prompt and seen: a change goes out within seconds, waits while offline, keeps to the limits of the service, and says what waits or failed |
+| F-TRK-4 | built | Sign-in with one click and the browser, an own client ID still possible, and a summary before the first sync |
+| F-TRK-5 | built | The full entry on both sides: dates, rewatches, private flag, priority, tags and custom lists, and notes if turned on |
+| F-TRK-6 | built | Scores in the format of the account: 100 points, 10 with a decimal, 10, stars or faces |
+| F-TRK-7 | built | A profile page with the avatar, and AniList's statistics beside the local ones |
+| F-TRK-8 | built | Favourites: shows, characters, staff and studios |
+| F-TRK-9 | built | "Recommended for you", and a vote on recommendations |
+| F-TRK-10 | built | What the people the user follows made of a show, and AniList's notifications |
+| F-TRK-11 | built | An activity feed with likes, read when it is opened and never polled |
+| F-TRK-12 | built | MyAnimeList's statistics, suggestions, score, rank and popularity |
 
 ### Everywhere
 
-| ID | Feature |
-| --- | --- |
-| F-UI-1 | Dark Moonlit theme (default) and light theme |
-| F-UI-2 | Full keyboard operation |
-| F-UI-3 | Controller mode: spatial navigation, larger targets, on-screen hints |
-| F-UI-4 | All strings translatable; language switch without restart |
-| F-UI-5 | Diagnostics export and log viewer |
+| ID | State | Feature |
+| --- | --- | --- |
+| F-UI-1 | built | Dark Moonlit theme (default) and light theme |
+| F-UI-2 | built | Full keyboard operation |
+| F-UI-3 | built | Controller mode: spatial navigation, larger targets, on-screen hints |
+| F-UI-4 | built | All strings translatable; language switch without restart |
+| F-UI-5 | built | Diagnostics export and log viewer |
+| F-UI-6 | built | A layout for every window from 640×480 up |
+| F-UI-7 | built | Arrow keys move between cards and rows as a gamepad does, and each row remembers its place |

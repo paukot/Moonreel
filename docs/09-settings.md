@@ -1,174 +1,188 @@
 # 9. Settings
 
-Updated on 2026-12-28 for the redesigned local-first Settings screen.
-
-Every setting Moonreel exposes. Keys are the names stored in the `settings` table
-([07](07-data-and-storage.md#settings-storage)); a missing row means the default.
-Unknown or retired keys are ignored and kept, so a newer version's settings survive a
-downgrade.
+Every setting Moonreel stores. Keys are the names in the `settings` table
+([07](07-data-and-storage.md#settings-storage)); a missing row means the default. The
+tables follow the pages of the settings screen
+([02](02-screens-and-flows.md#settings)); Privacy and About hold no setting. A test
+compares the tables with the registry in `crates/storage/src/settings/registry.rs`, key
+by key and default by default.
 
 Rules for all settings:
 
-- A change applies immediately. Where a restart or a new session is needed, the UI says
-  so next to the control, or once for a group of settings it holds for.
-- `settings_set` validates type and range in Rust and rejects bad values with
-  `app.setting_invalid`; the frontend never trusts its own validation alone.
-- Paths are chosen through the OS dialog (opened by Rust) and stored as absolute paths.
-  `settings_set` refuses them, except the empty value that clears an optional path.
-- Each page with settings has **Reset this page**. Advanced has **Reset all settings**.
-  Neither touches internal keys or unknown keys.
+- A change applies at once, from the next thing that reads the setting. Where it counts
+  later, the Notes say when.
+- `settings_set` checks type and range in Rust and refuses a bad value with
+  `app.setting_invalid`; the page never trusts its own check alone. Two values are also
+  checked against the machine: `playback.default_backend` must be a player that can be
+  used here, and the program of `players.custom_command` must exist.
+- A path is chosen in an OS dialog that Rust opens (`settings_choose_path`) and stored as
+  an absolute path. `settings_set` refuses a path, except the empty value that clears it.
+- A key marked "set by the host" is refused by `settings_set` whatever the value.
+- A row whose key is unknown, or whose value is no longer valid, is ignored and kept, so
+  the settings of a newer version survive a downgrade.
+- **Reset this page** is on Library, Playback, Players, Trackers, General and Advanced;
+  **Reset all settings** is on Advanced. A reset deletes the rows, so that the defaults
+  count again. It leaves alone the internal keys, the keys set by the host and unknown
+  keys. The keys of Updates go back only with "Reset all settings".
+- Some keys do nothing yet. They are listed under
+  [Keys without an effect](#keys-without-an-effect).
 
 ## Library
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `library.auto_scan_on_startup` | bool | true | Scan configured local folders automatically when Moonreel opens. |
-| `library.watch_folders` | bool | true | Watch configured local folders strictly read-only for new or removed media files. |
+| `library.auto_scan_on_startup` | bool | true | Scan the library folders when Moonreel starts. |
+| `library.watch_folders` | bool | true | Watch the library folders, strictly read-only, for media files that appear or go. |
 | `library.auto_add` | bool | true | Add a show to Watching when its first episode is marked watched. |
-| `library.auto_complete` | bool | true | Move to Completed when the last episode of a finished show is watched. |
-| `library.continue_days` | 30–365 | 180 | How far back Continue watching looks. |
-| `notifications.new_episodes` | bool | false | Notify when a Watching show airs a new episode (AniList schedule). |
+| `library.auto_complete` | bool | true | Move a show to Completed when the last episode of a finished show is watched. |
+| `library.continue_days` | 30–365 | 180 | How far back "Continue watching" looks. |
+| `notifications.new_episodes` | bool | false | A desktop notification when a show on Watching airs a new episode, by AniList's schedule ([08](08-metadata-and-trackers.md#airing-and-notifications)). |
 
-Actions on this page: Add library folder, Enable/Disable/Remove folder, Scan now, Export library, Import library.
+Also on this page, and no setting: the library folders (`library_roots`,
+[07](07-data-and-storage.md#schema)), "Scan folders", "Export library" and "Import
+library".
 
 ## Playback
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `playback.default_backend` | `embedded`, `mpv`, `vlc`, `syncplay`, `custom` | `embedded` | Only available back ends can be chosen. |
-| `playback.hardware_decoding` | `auto`, `off` | `auto` | Maps to mpv `hwdec=auto-safe` or `no`. In-window player. |
-| `playback.pause_on_minimise` | bool | false | Pause in-window playback when Moonreel is minimised. |
-| `playback.volume` | 0–100 | 100 | Remembered between sessions. |
-| `playback.speed` | 0.5–2.0 | 1.0 | Default playback speed. |
-| `playback.remember_speed` | bool | false | Remember speed changes across sessions. |
-| `playback.subtitles` | bool | true | Subtitles visible by default when a file has them. |
-| `playback.subtitle_scale` | 0.5–2.0 | 1.0 | In-window and external mpv. |
-| `playback.subtitle_color` | hex colour | `#FFFFFF` | In-window player subtitle colour. |
-| `playback.subtitle_outline` | 0–4 | 2 | In-window and external mpv subtitle outline thickness. |
-| `playback.audio_language` | string | `jpn,ja,jp` | Preferred audio track language codes (`alang`). |
-| `playback.subtitle_language` | string | `eng,en` | Preferred subtitle track language codes (`slang`). |
-| `playback.resume` | `ask`, `always`, `never` | `ask` | Resume partially watched episodes. |
-| `playback.watched_threshold` | 50–95 (percent) | 85 | Percent watched before marking an episode watched. |
-| `playback.seek_small` | 1–30 (seconds) | 5 | Arrow keys and D-pad seek step. |
-| `playback.seek_large` | 5–120 (seconds) | 10 | `J`/`L` and controller trigger seek step. |
-| `playback.auto_next` | bool | true | Offer the next episode at the end of playback. |
-| `playback.auto_next_seconds` | 0–30 | 10 | 0 starts the next episode immediately. |
-| `playback.skip_times` | bool | true | Off stops all AniSkip requests and hides skip controls. |
-| `playback.auto_skip_intro` | bool | false | Skip intro segments automatically. |
-| `playback.auto_skip_outro` | bool | false | Skip outro segments automatically. |
-| `playback.auto_skip_recap` | bool | false | Skip recap segments automatically. |
+| `playback.default_backend` | `embedded`, `mpv`, `vlc`, `syncplay`, `custom` | `embedded` | Only a player that can be used on this machine is accepted. |
+| `playback.hardware_decoding` | `auto`, `off` | `auto` | The in-window player only: mpv's `hwdec=auto-safe` or `no`. |
+| `playback.pause_on_minimise` | bool | false | Pauses the in-window player when the window is hidden. The page does this, and only while the watch screen is open. |
+| `playback.volume` | 0–100 | 100 | The volume a session starts with. A volume changed during a session is written back. |
+| `playback.speed` | 0.5–2.0 | 1.0 | The speed a session starts with. |
+| `playback.remember_speed` | bool | false | Write a speed changed during a session back to `playback.speed`. |
+| `playback.subtitles` | bool | true | Subtitles are shown when a session starts. |
+| `playback.subtitle_scale` | 0.5–2.0 | 1.0 | The in-window player and external mpv. |
+| `playback.subtitle_color` | hex colour | `#FFFFFF` | `#` and six hex digits. The in-window player and external mpv. |
+| `playback.subtitle_outline` | 0–4 | 2 | The in-window player and external mpv (`sub-border-size`). |
+| `playback.audio_language` | string | `jpn,ja,jp` | Languages of sound in order of preference (mpv's `alang`). |
+| `playback.subtitle_language` | string | `eng,en` | Languages of subtitles in order of preference (mpv's `slang`). |
+| `playback.resume` | `ask`, `always`, `never` | `ask` | What happens when an episode has a stored position ([05](05-player.md#resume-watched-and-next-the-rules)). |
+| `playback.watched_threshold` | 50–95 (percent) | 85 | The share of an episode after which it counts as watched. |
+| `playback.seek_small` | 1–30 (seconds) | 5 | `Left` and `Right`, and left and right on a controller. |
+| `playback.seek_large` | 5–120 (seconds) | 10 | `Alt+Left` and `Alt+Right`, and the triggers of a controller. |
+| `playback.auto_next` | bool | true | Offer the next episode when one ends. |
+| `playback.auto_next_seconds` | 0–30 | 10 | The countdown. 0 starts the next episode at once. |
+| `playback.skip_times` | bool | true | Off: nothing is asked of AniSkip. Segments from a file's own chapters are still offered ([05](05-player.md#skip-segments-aniskip)). |
+| `playback.auto_skip_intro` | bool | false | Skip an opening without asking. |
+| `playback.auto_skip_outro` | bool | false | Skip an ending without asking. |
+| `playback.auto_skip_recap` | bool | false | Skip a recap without asking. |
 
 ## Players
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `playback.embedded_load_mpv_conf` | bool | false | Load user `mpv.conf` in the in-window player ([G19](17-decisions.md)). |
-| `playback.embedded_disabled_reason` | string or null | null | Host-managed. Set if in-window playback crashes on start. |
-| `players.mpv_path` | path or empty | empty | Empty means auto-detected. |
-| `players.mpv_flatpak` | bool | false | Prefer `flatpak run io.mpv.Mpv` (Linux). |
-| `players.mpv_extra_args` | list of strings | `[]` | Extra CLI options passed to external `mpv`. |
-| `players.mpv_key_skip` | mpv key name | `TAB` | Skip segment key in external `mpv`. |
-| `players.mpv_key_next` | mpv key name | `Shift+n` | Next episode key in external `mpv`. |
-| `players.mpv_key_cancel_next` | mpv key name | `ESC` | Cancel auto-next key in external `mpv`. |
-| `players.vlc_path` | path or empty | empty | Empty means auto-detected. |
-| `players.syncplay_path` | path or empty | empty | Empty means auto-detected. |
-| `players.custom_name` | string | `Custom` | Label in "Play with…". |
-| `players.custom_command` | list of strings | `[]` | Program and arguments with placeholders. Empty hides the back end. |
+| `playback.embedded_load_mpv_conf` | bool | false | The in-window player reads the user's `mpv.conf` ([G19](17-decisions.md)). Counts from the next start of Moonreel. |
+| `playback.embedded_disabled_reason` | string or null | null | Set by the host. Nothing sets it yet. |
+| `players.mpv_path` | path or empty | empty | Empty: the `mpv` found on this machine. |
+| `players.mpv_flatpak` | bool | false | Use the Flatpak of mpv (`io.mpv.Mpv`), and only that one. |
+| `players.mpv_extra_args` | list of strings | `[]` | Options added to external mpv's command line. Each entry is one option that begins with `-`. |
+| `players.mpv_key_skip` | mpv key name | `TAB` | Skips a segment in external mpv's own window. |
+| `players.mpv_key_next` | mpv key name | `Shift+n` | Plays the next episode in external mpv's own window. |
+| `players.mpv_key_cancel_next` | mpv key name | `ESC` | Stops the countdown to the next episode in external mpv's own window. |
+| `players.vlc_path` | path or empty | empty | Empty: the VLC found on this machine. |
+| `players.syncplay_path` | path or empty | empty | Empty: the Syncplay found on this machine. |
+| `players.custom_name` | string | `Custom` | The name of the user's own player wherever players are listed. Not blank. |
+| `players.custom_command` | list of strings | `[]` | The program and its arguments, with placeholders ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Empty: there is no such player. |
 
-Actions on this page: Re-scan players.
+Also on this page, and no setting: the list of players found, and "Re-scan players".
 
 ## Trackers
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `trackers.push_on_watch` | bool | true | Push episode progress automatically when marked watched. |
-| `trackers.sync_scores` | bool | true | Include show ratings when syncing. |
-| `trackers.pull_interval_min` | 15–240 | 30 | Background pull interval in minutes. |
-| `trackers.anilist_client_id` | string or empty | empty | Optional user-supplied AniList OAuth client ID. |
-| `trackers.mal_client_id` | string or empty | empty | Optional user-supplied MyAnimeList OAuth client ID. |
+| `trackers.push_on_watch` | bool | true | Send progress to the connected trackers when an episode was watched. What is changed by hand is always sent ([08](08-metadata-and-trackers.md#what-waits)). |
+| `trackers.sync_scores` | bool | true | Scores are part of a sync. |
+| `trackers.sync_notes` | bool | false | Notes are part of a sync, both ways. Off, they stay on this computer: they may be private ([08](08-metadata-and-trackers.md#what-a-sync-compares)). |
+| `trackers.primary` | `anilist`, `mal` | `anilist` | Whose way of writing scores the app uses, where both trackers are connected. With one, it is that one. |
+| `trackers.pull_interval_min` | 15–240 | 30 | Minutes between two syncs in the background. Counts from the next round. |
+| `trackers.anilist_client_id` | string or empty | empty | A client of the user's own at AniList. One word. Empty means the built-in one ([08](08-metadata-and-trackers.md#client-identifiers)). |
+| `trackers.mal_client_id` | string or empty | empty | As above, at MyAnimeList. |
 
-Accounts themselves live in `tracker_accounts` and the OS keychain / `0600` token store.
+The accounts are no setting: they are rows of `tracker_accounts`, and their tokens are
+in the keychain ([07](07-data-and-storage.md#secrets)).
 
 ## General
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `ui.language` | `system` or a language tag | `system` | Follows OS language when a translation exists, else English. |
+| `ui.language` | `system` or a language tag | `system` | `system` follows the language of the OS where there is a translation, and is English otherwise ([14](14-i18n-and-accessibility.md#choosing-the-language)). |
 | `ui.theme` | `dark`, `light`, `system` | `dark` | `system` follows the OS. |
-| `ui.title_language` | `english`, `romaji`, `native` | `english` | Display title preference (falls back English → romaji → native). |
+| `ui.title_language` | `english`, `romaji`, `native` | `english` | Which title a show is listed under ([G22](17-decisions.md), [08](08-metadata-and-trackers.md#titles)). |
 | `ui.text_scale` | 90–150 (percent, steps of 10) | 100 | Scales the root font size. |
 | `ui.reduce_motion` | `system`, `on`, `off` | `system` | [14](14-i18n-and-accessibility.md#accessibility) |
-| `ui.start_screen` | `home`, `library`, `discover`, `watchlist` | `home` | Opening screen when Moonreel starts. |
-| `search.remember` | bool | true | Keep recent searches. |
-| `ui.controller_mode` | `auto`, `on`, `off` | `auto` | Controller UI & spatial navigation mode. |
-| `ui.controller_remote` | `auto`, `on`, `off` | `auto` | Drive external `mpv` with a gamepad (`auto` = Steam Gaming Mode only). |
-| `ui.gamepad_glyphs` | `auto`, `xbox`, `playstation`, `nintendo`, `steamdeck` | `auto` | Hint-bar button glyphs. |
+| `ui.start_screen` | `home`, `library`, `discover`, `watchlist` | `home` | The screen Moonreel opens with. `discover` is Browse. Read once, at the start. |
+| `home.rows` | list of `{ row, shown }` | `[]` | The rows of [Home](02-screens-and-flows.md#home) as the user has arranged them, each at most once. A hidden row keeps its place. A row that is not in the list is shown, after those that are, in the order of 02: empty is that order with every row. |
+| `search.remember` | bool | true | Keep recent searches. Off: none is stored; those stored stay until they are cleared. |
+| `ui.controller_mode` | `auto`, `on`, `off` | `auto` | [14](14-i18n-and-accessibility.md#input-modes) |
+| `ui.controller_remote` | `auto`, `on`, `off` | `auto` | A controller steers external mpv while its window is in front. `auto`: only in Steam's Gaming Mode. |
+| `ui.gamepad_glyphs` | `auto`, `xbox`, `playstation`, `nintendo`, `steamdeck` | `auto` | Which buttons the hint bar draws. `auto`: those of the controller in use. |
 
-## Updates (shown on About)
+## Updates
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `updates.app_auto_check` | bool | true | Check for app updates automatically; installing always requires a click. |
-| `updates.channel` | `stable`, `beta` | `stable` (`beta` in pre-1.0 builds) | Release channel. |
-| `updates.skipped_version` | string or null | null | Host-managed ("Skip this version"). |
+| `updates.app_auto_check` | bool | true | Look for a new version without being asked. Installing always needs a click ([12](12-updates.md)). |
+| `updates.channel` | `stable`, `beta` | `stable` (`beta` in pre-1.0 builds) | Which versions to look for. |
+| `updates.skipped_version` | string or null | null | Set by the host: "Skip this version". |
 
 ## Advanced
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `network.proxy` | URL or empty | empty | `http://`, `https://` or `socks5://` for AniList, AniSkip, trackers, and app updates. |
-| `storage.image_cache_mb` | 100–5000 | 500 | Disk cache budget for artwork. |
-| `advanced.log_level` | `error`, `warn`, `info`, `debug` | `info` | `debug` automatically resets to `info` after 24 h. |
+| `network.proxy` | URL or empty | empty | `http://`, `https://` or `socks5://`, for every request Moonreel makes itself. Empty: the proxy variables of the environment. Counts from the next request. |
+| `storage.image_cache_mb` | 100–5000 | 500 | How much disk the picture cache may take ([07](07-data-and-storage.md#caches-and-their-limits)). |
+| `advanced.log_level` | `error`, `warn`, `info`, `debug` | `info` | `debug` goes back to `info` by itself after 24 hours ([10](10-errors-and-recovery.md#logs)). |
 
-Actions: View log, Open logs folder, Export diagnostics, Clear image cache, Clear metadata cache, Reset all settings, Delete all Moonreel data.
+Also on this page, and no setting: "Show log", "Open logs folder", "Export diagnostics",
+"Clear image cache", "Clear metadata cache", "Reset all settings" and "Delete all data"
+([07](07-data-and-storage.md#reset-and-uninstall)).
 
-## Retired compatibility keys
+## Keys without a control
 
-Retained in the Rust registry only for storage/update backwards compatibility; hidden from the Settings UI.
+In the registry, and on no settings page. Each is put back by the reset of the page named.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `search.exact` | bool | false | Retired (`ani-cli`). |
-| `playback.mode` | `sub`, `dub` | `sub` | Retired (local files carry their own tracks). |
-| `playback.quality` | `best`, `worst`, `1080`, `720`, `480`, `360` | `best` | Retired (local files carry their own resolution). |
-| `downloads.folder` | path | OS videos folder + `Moonreel` | Retired. |
-| `downloads.temp_dir` | path or empty | empty | Retired. |
-| `downloads.ytdlp_path` | path or empty | empty | Retired. |
-| `downloads.ffmpeg_path` | path or empty | empty | Retired. |
-| `downloads.template` | string | `{title}/{title} Episode {episode}.mp4` | Retired. |
-| `downloads.quality` | as `playback.quality` | `best` | Retired. |
-| `downloads.subtitles` | `embed`, `sidecar`, `none` | `embed` | Retired. |
-| `downloads.parallel` | 1–4 | 2 | Retired. |
-| `downloads.fragments` | 1–16 | 8 | Retired. |
-| `downloads.speed_limit` | 0 or KiB/s | 0 | Retired. |
-| `downloads.min_free_space` | 0–100 (GB of 10⁹ bytes) | 2 | Retired. |
-| `downloads.retries` | 0–10 | 3 | Retired. |
-| `downloads.on_close` | `ask`, `continue`, `pause` | `ask` | Retired. |
-| `downloads.prevent_sleep` | bool | true | Retired. |
-| `library.anicli_writeback` | bool | false | Retired. |
-| `notifications.download_finished` | bool | true | Retired. |
-| `engine.auto_update` | bool | true | Retired. |
-| `engine.pinned_pack` | pack ID or null | null | Retired. |
-| `engine.use_curl_impersonate` | `auto`, `off` | `auto` | Retired. |
-| `engine.curl_impersonate_path` | path or empty | empty | Retired. |
-| `engine.manifest_interval_h` | 1–48 | 6 | Retired. |
+| `search.exact` | bool | false | General. Whether "Exact match" on Browse starts ticked for a text. Ticking it there changes the address, not this setting. |
+| `playback.mode` | `sub`, `dub` | `sub` | Playback. Sent along when playback starts and written beside each stored position and history row; no file is chosen by it ([05](05-player.md#fields-without-an-effect)). |
+
+These keys of version 0.1 have left the registry with the engine and the download queue
+([G73](17-decisions.md)). A database that still holds them opens as before: their rows
+are ignored and kept, as every unknown key is.
+
+- Every key that began with `downloads.`: `folder`, `temp_dir`, `ytdlp_path`, `ffmpeg_path`,
+  `template`, `quality`, `subtitles`, `parallel`, `fragments`, `speed_limit`,
+  `min_free_space`, `retries`, `on_close`, `prevent_sleep`, and the internal `queue_paused`
+  and `last_rescan`.
+- Every key that began with `engine.`: `auto_update`, `pinned_pack`,
+  `use_curl_impersonate`, `curl_impersonate_path`, `manifest_interval_h`, and the internal
+  `last_manifest_check`.
+- `playback.quality`, `library.anicli_writeback`, `notifications.download_finished` and
+  the internal `setup.anicli_import_offered`.
 
 ## Internal keys
 
-Stored in the same table, never shown as controls.
+Stored in the same table, never shown as controls, and touched by no reset.
+`settings_get_all` does not return them.
 
 | Key | Meaning |
 |---|---|
-| `setup.completed` | First-run setup finished |
-| `setup.anicli_import_offered` | The history import was offered once |
-| `setup.notice_accepted_at` | When the first-run notice was accepted |
+| `setup.completed` | First-run setup is finished |
+| `setup.notice_accepted_at` | When the first-run notice was accepted. Nothing goes online before it |
 | `advanced.debug_since` | When the log level was last set to `debug`, by which it ends again |
-| `ui.host_strings` | Translated strings the host needs before the page loads ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)) |
-| `engine.last_manifest_check` | Legacy manifest check timestamp |
-| `updates.last_app_check` | Timestamp |
-| `catalog.home_cache` | Cached Home rails with timestamps |
-| `downloads.queue_paused` | Legacy queue pause state |
-| `downloads.last_rescan` | Legacy rescan timestamp |
+| `ui.host_strings` | The translated strings the host needs outside the page ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)) |
+| `updates.last_app_check` | When Moonreel last looked for a new version |
+
+## Keys without an effect
+
+Stored, checked and reset like every other key, but nothing acts on the value yet.
+
+| Key | State |
+|---|---|
+| `playback.embedded_disabled_reason` | Read when the in-window player is set up; nothing writes it, so it is always null |
+| `playback.mode` | Sent along by the page; the host does not read it |
 
 ## What is deliberately not a setting
 
@@ -177,4 +191,3 @@ Stored in the same table, never shown as controls.
 | Adult content filter | [G9](17-decisions.md) |
 | Telemetry | There is none |
 | Automatic app installs | Updates always need a click |
-

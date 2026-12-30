@@ -45,13 +45,8 @@ fn what_is_not_moonreels_survives_a_start_behind_linked_folders() {
     assert_eq!(gone(), Vec::<&str>::new(), "after clearing the pictures");
     block_on(state.close());
 
-    let paths = AppPaths::new(
-        host.path("data"),
-        host.path("cache"),
-        host.path("logs"),
-        host.path("videos"),
-    )
-    .for_testing();
+    let paths =
+        AppPaths::new(host.path("data"), host.path("cache"), host.path("logs")).for_testing();
     let deletion = DeleteAll {
         paths: &paths,
         identifier: "dev.moonreel.client",

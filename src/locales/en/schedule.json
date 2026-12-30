@@ -1,0 +1,13 @@
+{
+  "previous": "Previous week",
+  "next": "Next week",
+  "this_week": "This week",
+  "mine": "My shows only",
+  "week": "Days of the week",
+  "today": "Today",
+  "episode": "Episode {{episode}}",
+  "nothing": "Nothing airs.",
+  "nothing_mine": "Nothing of yours airs.",
+  "in_list": "In My List: {{status}}",
+  "on_disk": "On disk"
+}

@@ -85,7 +85,7 @@ it('sends what is pressed', async () => {
 });
 
 it('has the rest behind one button', async () => {
-  const { user, sent, router } = await open({}, '/search');
+  const { user, sent, router } = await open({}, '/schedule');
   await tell();
 
   await user.click(press('More controls'));
@@ -95,14 +95,12 @@ it('has the rest behind one button', async () => {
   within(more).getByRole('slider', { name: 'Volume' }).focus();
   await user.keyboard('{ArrowLeft}');
   await user.click(within(more).getByRole('checkbox', { name: 'Subtitles' }));
-  await user.click(within(more).getByRole('radio', { name: '720p' }));
   await user.click(within(more).getByRole('radio', { name: '1.5×' }));
 
   expect(sent()).toEqual([
     { set_muted: true },
     { set_volume: 79 },
     { set_subtitles_visible: false },
-    { set_quality: '720' },
     { set_speed: 1.5 },
   ]);
 
@@ -161,7 +159,7 @@ it('says only where it plays when the player cannot be controlled', async () => 
 
 it.each([
   ['resolving', 'Finding the episode…'],
-  ['loading', 'Loading the stream…'],
+  ['loading', 'Loading the episode…'],
 ] as const)('says what it is doing while %s, with a way out', async (state, words) => {
   const { user, sent } = await open();
   await tell({ state });
@@ -199,16 +197,6 @@ it('counts down to the next episode', async () => {
   expect(sent()).toEqual(['next', 'cancel_auto_next']);
 });
 
-it('leads back to search when the results have moved', async () => {
-  const { user, router, sent } = await open();
-  await failure('engine.result_shifted');
-
-  await user.click(press('Search again'));
-
-  expect(router.state.location.search).toBe('?q=The+Lantern+Keeper');
-  expect(sent()).toEqual(['stop']);
-});
-
 it.each([
   [{ reason: 'not_installed', command: 'sudo apt install mpv', family: 'debian' }, 'sudo apt install mpv'],
   [{ reason: 'not_installed' }, 'Install mpv with your system’s software manager.'],
@@ -223,23 +211,22 @@ it.each([
   expect(press('Retry')).toBeTruthy();
 });
 
+it('speaks for the in-window player only when that has failed', async () => {
+  await open();
+  await failure('player.file_failed', { backend: 'embedded' });
+  expect(within(bar()).getByRole('alert').textContent).toContain('The file could not be played to its end.');
+
+  await tell({ state: 'idle', backend: 'embedded' });
+  expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull();
+});
+
 it('can be dismissed after an error', async () => {
   const { user, sent } = await open();
-  await failure('player.stream_failed');
+  await failure('player.file_failed');
 
   await user.click(press('Dismiss'));
 
   expect(sent()).toEqual(['stop']);
-});
-
-it('says once per episode that it plays another quality than the session wants', async () => {
-  // The setting says best: the user has picked another for this session.
-  await open();
-  await tell({ quality_wanted: '1080', quality: '720p', quality_fallback: true });
-  await tell({ quality_wanted: '1080', quality: '720p', quality_fallback: true, position: 43 });
-
-  expect(await screen.findByText('1080p is not available. Playing 720p.')).toBeTruthy();
-  expect(screen.getAllByText('Another quality')).toHaveLength(1);
 });
 
 const intro = { kind: 'op', start: 20, end: 80 } as const;
@@ -369,7 +356,7 @@ it('does not end the session with a second press of Enter on Next', async () => 
 
   expect(sent()).toEqual(['next']);
   await tell({ state: 'loading' });
-  expect(document.activeElement?.textContent).toBe('Loading the stream…');
+  expect(document.activeElement?.textContent).toBe('Loading the episode…');
   await tell();
   await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
 });
@@ -378,8 +365,8 @@ it('leaves the focus where the user has taken it', async () => {
   await offered();
   press('Next episode').focus();
   // Nothing in this state takes the focus, so the bar still waits to give it back.
-  await tell({ state: 'error', error: { code: 'player.stream_failed', retryable: true } });
-  const elsewhere = screen.getByRole('link', { name: 'Discover' });
+  await tell({ state: 'error', error: { code: 'player.file_failed', retryable: true } });
+  const elsewhere = screen.getByRole('link', { name: 'Browse' });
   elsewhere.focus();
   elsewhere.blur();
 
@@ -475,7 +462,7 @@ it('offers a player that was not tried where none started', async () => {
 
 it('offers another player where one failed', async () => {
   const { user, play } = await open();
-  await failure('player.load_failed');
+  await failure('player.file_failed');
 
   await user.click(await screen.findByRole('button', { name: 'Play with…' }));
   // Neither the one that failed nor one that is not there.
@@ -484,13 +471,4 @@ it('offers another player where one failed', async () => {
 
   await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
   expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'vlc' });
-});
-
-it('leads to the library where a file does not play', async () => {
-  const { user, router } = await open();
-  await failure('player.file_failed');
-
-  await user.click(press('Show downloads'));
-
-  expect(router.state.location.pathname).toBe('/library');
 });

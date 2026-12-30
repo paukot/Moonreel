@@ -38,7 +38,7 @@ export function IconButton({
         focusableWhenDisabled={loading}
         aria-busy={loading || undefined}
         className={cn(
-          'inline-flex size-9 shrink-0 items-center justify-center rounded-full controller:size-12',
+          'inline-flex size-9 shrink-0 items-center justify-center rounded-md transition-[scale] duration-(--duration-fast) ease-standard active:scale-(--scale-press) controller:size-12',
           'data-disabled:pointer-events-none',
           variants[variant],
           className,

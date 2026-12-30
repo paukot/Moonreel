@@ -239,8 +239,7 @@ mod fake {
                     self.property("mute", &json!(true))?;
                     self.property("speed", &json!(1.5))?;
                     self.property("sub-visibility", &json!(false))?;
-                    self.property("paused-for-cache", &json!(true))?;
-                    self.property("demuxer-cache-time", &json!(20.5))
+                    self.property("paused-for-cache", &json!(true))
                 }
                 "keys" => {
                     for args in [

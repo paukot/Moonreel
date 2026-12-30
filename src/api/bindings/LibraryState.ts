@@ -16,4 +16,12 @@ score: number | null,
 /**
  * ISO date.
  */
-started_on: string | null, finished_on: string | null, rewatches: number, notes: string | null, };
+started_on: string | null, finished_on: string | null, rewatches: number, notes: string | null, private: boolean, hidden_from_status_lists: boolean, 
+/**
+ * 0 to 2.
+ */
+priority: number, tags: Array<string>, 
+/**
+ * The names of the collections the show is in.
+ */
+collections: Array<string>, };

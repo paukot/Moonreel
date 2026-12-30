@@ -24,7 +24,6 @@ fn delete_all_asks_once_and_keeps_what_is_the_users() {
         data.clone(),
         home.join(".cache/dev.moonreel.client"),
         data.join("logs"),
-        home.join("Videos"),
     );
     paths.create().unwrap();
     let folders = Folders {
@@ -32,10 +31,7 @@ fn delete_all_asks_once_and_keeps_what_is_the_users() {
         home: Some(home.clone()),
         identifier: "dev.moonreel.client".into(),
     };
-    let defaults = SettingsDefaults {
-        downloads_folder: home.join("Videos/Moonreel").to_string_lossy().into_owned(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let logging = Logging::start(folders.paths.logs(), Some(&home));
     let database = folders.paths.database();
     let state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));

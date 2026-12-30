@@ -37,6 +37,10 @@ interface PlayerState {
   named: Partial<Record<LocalId, AnilistId>>;
 }
 
+/** Whether the player in the window has a file, and so a hole in the page to show it through. */
+export const playsInWindow = (snapshot: PlayerSnapshot | null) =>
+  snapshot?.backend === 'embedded' && snapshot.state !== 'idle' && snapshot.state !== 'error';
+
 export const usePlayerStore = create<PlayerState>()(() => ({
   snapshot: null,
   offer: null,

@@ -3,4 +3,4 @@
 /**
  * A page of the settings screen, for "Reset this page".
  */
-export type Page = "general" | "playback" | "players" | "downloads" | "library" | "trackers" | "notifications" | "engine" | "updates" | "advanced";
+export type Page = "general" | "playback" | "players" | "library" | "trackers" | "updates" | "advanced";

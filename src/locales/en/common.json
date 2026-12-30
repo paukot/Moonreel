@@ -1,5 +1,4 @@
 {
-  "search_for_show": "Search for a show",
   "search_placeholder": "Search anime…",
   "reload": "Reload",
   "host": {
@@ -15,51 +14,40 @@
     "media": {
       "episode": "Episode {{episode}}"
     },
-    "tray": {
-      "open": "Open Moonreel",
-      "progress": "Downloaded {{done}} of {{total}}, {{percent}} %",
-      "paused": "Downloads paused",
-      "pause_all": "Pause all",
-      "resume_all": "Resume all",
-      "quit": "Quit"
-    },
-    "sleep": {
-      "reason": "Downloading episodes"
-    },
     "notify": {
-      "done_title": "Downloads finished",
-      "done_body": "Downloaded: {{done}}",
-      "failed_body": "Downloaded: {{done}}. Failed: {{failed}}",
-      "stopped_title": "Downloads stopped",
-      "stopped_disk_full": "The disk is full.",
-      "stopped_errors": "Several downloads failed one after another.",
-      "stopped_other": "Moonreel could not go on with the downloads."
+      "airing_body": "{{title}} — Episode {{episode}} is now airing",
+      "new_local_one": "1 new anime episode detected in your library",
+      "new_local_other": "{{count}} new anime episodes detected in your library"
     },
     "dialog": {
       "export": "Export library",
       "import": "Import library",
       "library_file": "Moonreel library",
+      "subtitles_file": "Subtitles",
       "all_files": "All files",
       "program": "Choose the player program",
-      "yt_dlp": "Choose the yt-dlp program",
-      "ffmpeg": "Choose the ffmpeg program",
-      "curl_impersonate": "Choose the curl-impersonate program",
       "folder": "Choose a folder",
       "diagnostics": "Save diagnostics",
       "zip_file": "Zip archive"
+    },
+    "sign_in": {
+      "title": "You can close this page",
+      "body": "Moonreel has the answer and goes on by itself."
     }
   },
   "retry": "Retry",
   "cancel": "Cancel",
   "close": "Close",
-  "asking_source": "Asking the source…",
+  "remove": "Remove",
   "asking_anilist": "Asking AniList…",
+  "asking_mal": "Asking MyAnimeList…",
   "loading": "Loading…",
   "check_match": "Check match",
   "list_status": {
     "watching": "Watching",
     "planning": "Planning",
     "completed": "Completed",
+    "rewatching": "Rewatching",
     "paused": "Paused",
     "dropped": "Dropped"
   },
@@ -75,7 +63,7 @@
   "diagnostics": {
     "open": "Export diagnostics",
     "title": "Export diagnostics",
-    "holds": "A zip file for a report of a problem: facts about this computer and Moonreel, the engine, the programs found, the settings, the downloads and the last two log files.",
+    "holds": "A zip file for a report of a problem: facts about this computer and Moonreel, the programs and players found, the settings, which trackers are connected and the last two log files.",
     "safety": "This file contains no passwords or sign-in tokens. It may contain show titles from the log. Look through it before sharing.",
     "remove_titles": "Remove show titles",
     "export": "Export",
@@ -89,7 +77,7 @@
     "restore_body": "Moonreel goes back to its data as it was on {{date}}. What was added after that is not in it. The damaged database is kept beside your data. Moonreel restarts.",
     "fresh": "Start fresh",
     "fresh_title": "Start with an empty database?",
-    "fresh_body": "Your library, history and settings start empty, and the setup comes back. Downloaded files stay on disk and are no longer listed. The damaged database is kept beside your data. Moonreel restarts.",
+    "fresh_body": "Your library, history and settings start empty, and the setup comes back. Your video files stay as they are. The damaged database is kept beside your data. Moonreel restarts.",
     "quit": "Quit"
   },
   "whats_new": {
@@ -106,7 +94,22 @@
     "back": "Back",
     "search": "Search",
     "tabs": "Switch tab",
-    "settings": "Settings"
+    "settings": "Settings",
+    "type": "Type",
+    "edit": "Edit entry",
+    "menu_of": "Menu",
+    "pause": "Play or pause",
+    "skip": "Skip",
+    "subtitles": "Subtitles",
+    "controls": "Controls",
+    "player": "Player",
+    "seek": "Seek",
+    "cross": "Cross",
+    "circle": "Circle",
+    "square": "Square",
+    "triangle": "Triangle",
+    "plus": "Plus",
+    "menu": "Menu button"
   },
   "osk": {
     "title": "On-screen keyboard",
@@ -115,5 +118,10 @@
     "space": "Space",
     "backspace": "Backspace",
     "done": "Done"
+  },
+  "choice": {
+    "set": "{{name}}: {{value}}",
+    "chosen": "{{name}} ({{number}})",
+    "any": "Any"
   }
 }

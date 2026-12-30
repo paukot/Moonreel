@@ -3,82 +3,120 @@
   "scan": "Scan folders",
   "scanning": "Scanning…",
   "add_folder": "Add folder",
-  "no_folders": "No media folders added yet. Point Moonreel at your anime folder to index it read-only.",
+  "no_folders": "No folder yet. Add the one with your anime: Moonreel only reads it.",
   "empty_filtered": "No local anime match your current filter.",
   "filter_placeholder": "Filter your library…",
-  "tabs": {
-    "all": "All",
-    "tv": "TV",
-    "movies": "Movies",
-    "ova": "OVA & Specials",
-    "unmatched": "Unmatched ({{count}})"
-  },
-  "sort": {
-    "label": "Sort by",
-    "recent": "Recently added",
-    "title": "Title",
-    "score": "Score",
-    "year": "Year",
-    "episodes": "Episodes"
-  },
-  "stats_summary": "{{shows}} shows · {{episodes}} episodes · {{size}}",
-  "clean_missing": "Clean up {{count}} missing",
-  "missing_cleaned": "Removed {{count}} missing entries from the library index.",
+  "clean_missing": "Clean up {{count, number}} missing",
+  "missing_cleaned": "Removed {{count, number}} missing files from My Library.",
   "badge": {
-    "episodes": "{{count}} eps",
+    "episodes": "{{count, number}} eps",
     "movie": "Movie",
     "on_disk": "On disk",
-    "on_disk_episodes": "On disk · {{count}} eps",
-    "on_disk_movie": "On disk · Movie"
+    "on_disk_episodes": "{{count, number}} eps on disk",
+    "on_disk_movie": "Movie on disk"
   },
+  "episodes_on_disk_one": "{{count, number}} episode on disk",
+  "episodes_on_disk_other": "{{count, number}} episodes on disk",
   "scan_done": "Scanned {{files}} files across {{groups}} folders ({{matched}} matched).",
   "scan_progress": {
     "walking": "Scanning folders for anime files…",
-    "walking_short": "Scanning {{label}}…",
-    "matching": "Found {{files}} files across {{total}} folders — matching with AniList…",
-    "matching_short": "Matching {{total}}…"
+    "matching": "Found {{files}} files across {{total}} folders — matching with AniList…"
   },
   "unmatched": {
     "empty": "Everything in your library is matched to AniList.",
-    "needs_review": "Needs review",
-    "unmatched": "Unmatched",
-    "match_action": "Match on AniList",
-    "play_directly": "Play directly",
-    "files_count": "{{count}} files",
     "search_placeholder": "Search AniList title…",
-    "pick": "Select",
-    "cancel": "Cancel"
-  },
-  "discover": {
-    "search_placeholder": "Search AniList catalog…",
-    "all_genres": "All genres",
-    "all_formats": "All formats",
-    "in_library_only": "In my library only",
-    "sort_trending": "Trending",
-    "sort_popularity": "Most popular",
-    "sort_score": "Highest rated",
-    "sort_newest": "Newest",
-    "prev_page": "Previous",
-    "next_page": "Next",
-    "page": "Page {{page}}",
-    "empty": "No anime found for these filters."
+    "title": "Match “{{name}}”",
+    "body": "Choose the show these files belong to.",
+    "none": "AniList has no show by that name.",
+    "list": "Folders without a show",
+    "results": "Shows on AniList",
+    "match": "Match",
+    "match_named": "Match {{name}}",
+    "other": "Choose another show",
+    "play": "Play first episode",
+    "episodes": "Show episodes",
+    "season": "Season {{number}}",
+    "part": "Part {{number}}",
+    "guess": "Probably {{title}}",
+    "confirm": "Confirm",
+    "confirm_named": "Confirm {{title}} for {{name}}"
   },
   "roots": {
     "title": "Library folders",
     "description": "Moonreel scans these folders strictly read-only and never renames or moves your files.",
-    "remove": "Remove"
+    "remove": "Remove",
+    "remove_named": "Remove {{name}} from the library"
   },
   "show": {
     "reveal_folder": "Reveal in folder",
     "extras": "Extras & Specials",
-    "variants": "{{count}} cuts",
+    "variants": "{{count, number}} cuts",
     "no_local_files": "No local video files matched to this show yet.",
-    "manage_folders": "Manage folders"
+    "manage_folders": "Manage folders",
+    "not_here": "Not on this computer"
   },
   "setup": {
     "title": "Your anime folders",
     "body": "Choose the folders where you keep your downloaded anime. Moonreel scans them strictly read-only and never renames or moves your files.",
     "skip_hint": "You can skip this for now and add folders anytime from My Library or Settings."
   },
-  "spotlight_count": "{{current}} / {{total}}"
+  "views": {
+    "shows": "Shows",
+    "disk": "Disk use",
+    "unmatched": "Unmatched ({{count, number}})"
+  },
+  "show_count_one": "{{count, number}} show",
+  "show_count_other": "{{count, number}} shows",
+  "episode_count_one": "{{count, number}} episode",
+  "episode_count_other": "{{count, number}} episodes",
+  "file_count_one": "{{count, number}} file",
+  "file_count_other": "{{count, number}} files",
+  "off": "Not scanned",
+  "sort": "Sort",
+  "sorts": {
+    "recent": "Recently added",
+    "title": "Title",
+    "score": "Score",
+    "year": "Year",
+    "episodes": "Episodes",
+    "size": "Size"
+  },
+  "view": "View",
+  "grid": "Grid",
+  "table": "Table",
+  "filters": {
+    "format": "Format",
+    "watch": "Watched",
+    "folder": "Folder",
+    "resolution": "Resolution",
+    "only": "Only",
+    "dual_audio": "Dual audio",
+    "incomplete": "Incomplete",
+    "clear": "Clear filters"
+  },
+  "watch": {
+    "unstarted": "Not started",
+    "started": "Started",
+    "finished": "Finished"
+  },
+  "columns": {
+    "title": "Title",
+    "episodes": "Episodes on disk",
+    "size": "Size",
+    "added": "Added"
+  },
+  "cell": {
+    "episodes": "Episodes on disk: {{value}}",
+    "size": "Size: {{value}}",
+    "added": "Added: {{value}}"
+  },
+  "of_total": "{{here, number}} / {{total, number}}",
+  "open_folder": "Open folder",
+  "open_folder_named": "Open the folder of {{name}}",
+  "menu_of": "Options for {{title}}",
+  "disk": {
+    "folders": "By folder",
+    "shows": "By show",
+    "nothing": "No files yet. Scan your folders to see what takes up space."
+  }
 }

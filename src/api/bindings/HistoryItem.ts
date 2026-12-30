@@ -14,4 +14,12 @@ seconds_watched: number,
 /**
  * The back end that played it, by the name the settings use.
  */
-backend: string, mode: Mode | null, };
+backend: string, mode: Mode | null, 
+/**
+ * A file of the episode on this computer. None while there is none.
+ */
+file_id: number | null, 
+/**
+ * Where the episode stands now, after every sitting. 0 when nothing is kept.
+ */
+position: number, duration: number | null, watched: boolean, };

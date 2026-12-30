@@ -12,7 +12,6 @@ import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => {
   clearMocks();
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -46,6 +45,17 @@ it('says what numbers the picture cache takes', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('Type a number from 100 to 5000.');
 });
 
+it.each(['1000', '1 000', '1,000', '1.000', "1'000"])('takes %s as a thousand', async (typed) => {
+  const stored: unknown[] = [];
+  const { user } = await open({}, { settings_set: ({ value }) => (stored.push(value), null) });
+  const field = screen.getByRole('textbox', { name: 'Picture cache' });
+
+  await user.clear(field);
+  await user.type(field, `${typed}{Enter}`);
+
+  await waitFor(() => expect(stored).toEqual([1000]));
+});
+
 it('shows the log at a level or more serious, and copies it as the file has it', async () => {
   const { user } = await open();
 
@@ -64,7 +74,7 @@ it('shows the log at a level or more serious, and copies it as the file has it',
   const copied = await navigator.clipboard.readText();
   const lines = copied.split('\n');
   expect(lines[0]).toBe('2026-12-26T14:00:00.000Z ERROR moonreel_desktop_lib::logging: panicked message="no message"');
-  expect(lines.at(-1)).toContain('DEBUG moonreel_tools::process: program="ani-cli"');
+  expect(lines.at(-1)).toContain('DEBUG moonreel_tools::process: program="mpv"');
 });
 
 it('offers diagnostics when the log cannot be read for a fault of Moonreel', async () => {
@@ -230,7 +240,7 @@ it('resets every page at once, after saying what is lost', async () => {
 
   await user.click(button(/^Reset all settings/));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog.textContent).toContain('Your library folders, watchlist, history and local files stay.');
+  expect(dialog.textContent).toContain('Your library folders, lists, history and local files stay.');
   await user.click(within(dialog).getByRole('button', { name: 'Reset all' }));
 
   await waitFor(() => expect((screen.getByRole('textbox', { name: 'Proxy' }) as HTMLInputElement).value).toBe(''));
@@ -261,10 +271,10 @@ it('takes a refusal away with the value it was about when all settings are reset
   await waitFor(() => expect(screen.queryAllByRole('alert')).toEqual([]));
 });
 
-it('names the download folder before it deletes all data, and stays busy until the app ends', async () => {
+it('says that the media folders stay before it deletes all data, and stays busy until the app ends', async () => {
   const asked: unknown[] = [];
   const { user } = await open(
-    { 'downloads.folder': '/home/al/Videos/Moonreel' },
+    {},
     {
       app_reset: (args) => {
         asked.push(args);
@@ -275,7 +285,7 @@ it('names the download folder before it deletes all data, and stays busy until t
 
   await user.click(button(/^Delete all data/));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog.textContent).toContain('Your local media folders stay untouched on disk (/home/al/Videos/Moonreel).');
+  expect(dialog.textContent).toContain('Your local media folders stay untouched on disk.');
   await expectAccessible();
   const confirm = within(dialog).getByRole('button', { name: 'Delete all data' });
   await user.dblClick(confirm);

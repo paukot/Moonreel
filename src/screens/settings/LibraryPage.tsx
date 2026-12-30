@@ -8,19 +8,14 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ImportSummary } from '../../api/bindings/ImportSummary';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
+import { sendOff } from '../../components/sendOff';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { Switch } from '../../components/ui/Switch';
 import { showToast } from '../../components/ui/toasts';
-import {
-  localRootsQuery,
-  useAddLibraryRoot,
-  useRemoveLibraryRoot,
-  useScanLocalLibrary,
-  useSetLibraryRootEnabled,
-} from '../../features/local/queries';
+import { localRootsQuery, useRemoveLibraryRoot, useSetLibraryRootEnabled } from '../../features/local/queries';
+import { useAddFolder } from '../../features/local/useAddFolder';
 import { listed } from './listed';
 import { SliderRow, SwitchRow } from './rows';
 
@@ -34,11 +29,6 @@ function Row({ title, body, children }: { title: string; body: string; children:
       {children}
     </li>
   );
-}
-
-function failed(error: unknown) {
-  const { title, body } = errorText(toIpcError(error));
-  showToast({ level: 'danger', title, message: body });
 }
 
 /** What an import added, in one sentence. */
@@ -57,10 +47,9 @@ function added({ added, updated, episodes, history, hidden }: ImportSummary): st
 export function LibraryPage() {
   const { t } = useTranslation(['settings', 'local']);
   const roots = useQuery(localRootsQuery);
-  const addRoot = useAddLibraryRoot();
+  const { add, adding, scan, scanning } = useAddFolder();
   const removeRoot = useRemoveLibraryRoot();
   const setEnabled = useSetLibraryRootEnabled();
-  const scan = useScanLocalLibrary();
   const exporting = useMutation({
     mutationFn: () => commands.library_export(),
     onSuccess: (written) => {
@@ -71,7 +60,7 @@ export function LibraryPage() {
         message: i18next.t('settings:library.export.done', { count: written.shows, file: written.file }),
       });
     },
-    onError: failed,
+    onError: toastError,
   });
   const importing = useMutation({
     mutationFn: () => commands.library_import(),
@@ -79,7 +68,7 @@ export function LibraryPage() {
       if (!summary) return;
       showToast({ level: 'success', title: i18next.t('settings:library.import.done_title'), message: added(summary) });
     },
-    onError: failed,
+    onError: toastError,
   });
 
   return (
@@ -87,29 +76,12 @@ export function LibraryPage() {
       <SettingGroup title={t('local:roots.title')}>
         <Row title={t('local:add_folder')} body={t('local:roots.description')}>
           <div className="flex flex-wrap items-center gap-2">
-            <Button icon={<FolderPlus />} loading={addRoot.isPending} onClick={() => addRoot.mutate()}>
+            <Button icon={<FolderPlus />} loading={adding} onClick={add}>
               {t('local:add_folder')}
             </Button>
             {(roots.data?.length ?? 0) > 0 && (
-              <Button
-                variant="primary"
-                icon={<RefreshCw />}
-                loading={scan.isPending}
-                onClick={() =>
-                  scan.mutate(undefined, {
-                    onSuccess: (summary) =>
-                      showToast({
-                        level: 'success',
-                        message: t('local:scan_done', {
-                          files: summary.files_found,
-                          groups: summary.groups_total,
-                          matched: summary.groups_matched,
-                        }),
-                      }),
-                  })
-                }
-              >
-                {scan.isPending ? t('local:scanning') : t('local:scan')}
+              <Button variant="primary" icon={<RefreshCw />} loading={scanning} onClick={scan}>
+                {scanning ? t('local:scanning') : t('local:scan')}
               </Button>
             )}
           </div>
@@ -122,7 +94,14 @@ export function LibraryPage() {
                 checked={root.enabled}
                 onChange={(enabled) => setEnabled.mutate({ rootId: root.id, enabled })}
               />
-              <Button variant="ghost" icon={<Trash2 />} onClick={() => removeRoot.mutate(root.id)}>
+              <Button
+                variant="ghost"
+                icon={<Trash2 />}
+                onClick={(event) => {
+                  // It says itself why it failed.
+                  sendOff(event.currentTarget.closest('li'), () => removeRoot.mutateAsync(root.id)).catch(() => {});
+                }}
+              >
                 {t('local:roots.remove')}
               </Button>
             </div>

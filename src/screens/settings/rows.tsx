@@ -137,6 +137,9 @@ export function TextRow({
   );
 }
 
+/** What parts the thousands of a number, however it is written: "1 000", "1,000", "1.000". */
+const GROUPING = /(?<=\d)[\s.,'’](?=\d{3}(?!\d))/g;
+
 /** A whole number that is typed, such as a limit. */
 export function NumberRow({
   setting,
@@ -154,8 +157,9 @@ export function NumberRow({
   const stored = value as number;
   const [refused, setRefused] = useState(false);
   const { draft, type, finish, leave } = useDraft<string>((typed) => {
-    const number = Number(typed.trim());
-    if (!/^\d+$/.test(typed.trim()) || number > (max ?? Number.MAX_SAFE_INTEGER)) return setRefused(true);
+    const digits = typed.trim().replace(GROUPING, '');
+    const number = Number(digits);
+    if (!/^\d+$/.test(digits) || number > (max ?? Number.MAX_SAFE_INTEGER)) return setRefused(true);
     if (number !== stored) write(number as Settings[typeof setting]);
   });
   const said = refused ? refusal : error;

@@ -6,50 +6,28 @@
 //! model).
 
 use std::ffi::OsString;
-use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use moonreel_common::redact::{mark_query, mark_title};
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop, ProcessGroup};
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::oneshot;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
 /// What a program from [`Processes::detach`] gets to end by itself once it is asked to.
 const CLOSE_GRACE: Duration = Duration::from_secs(2);
-
-/// How a program from [`Processes::follow`] is asked to end, and for how long each time. An
-/// interrupt first: a Python program then finishes the write it is in, where the next signal
-/// would cut it off. ffmpeg takes both as the same request, and one that hangs in a read hears
-/// the second.
-const ASKED: [(i32, Duration); 2] = [
-    (SIGINT, Duration::from_secs(1)),
-    (SIGTERM, Duration::from_secs(4)),
-];
-
-const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
 
-/// A longer line of a followed program is cut off here.
-const LONGEST_LINE: usize = 4096;
-
-/// One argument. What the user typed and what a show is called stay out of the log below
-/// the debug level.
+/// One argument.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arg {
     Plain(OsString),
-    Query(String),
-    Title(String),
-    /// From a setting. It may hold a password, such as that of a proxy.
+    /// From a setting. It may hold a password, such as that of a proxy. In no log at all.
     User(String),
-    /// The address of a stream or a header that it is fetched with. In no log at all.
-    Stream(String),
 }
 
 impl Arg {
@@ -60,20 +38,13 @@ impl Arg {
     fn into_value(self) -> OsString {
         match self {
             Self::Plain(value) => value,
-            Self::Query(value) | Self::Title(value) | Self::User(value) | Self::Stream(value) => {
-                value.into()
-            }
+            Self::User(value) => value.into(),
         }
     }
 
-    fn for_log(&self, show_all: bool) -> String {
+    fn for_log(&self) -> String {
         match self {
-            Self::Query(_) if !show_all => "<query>".into(),
-            Self::Title(_) if !show_all => "<title>".into(),
             Self::User(_) => "<setting>".into(),
-            Self::Stream(_) => "<stream>".into(),
-            Self::Query(value) => mark_query(value),
-            Self::Title(value) => mark_title(value),
             Self::Plain(value) => value.to_string_lossy().into_owned(),
         }
     }
@@ -108,15 +79,6 @@ pub struct Output {
     pub code: Option<i32>,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
-}
-
-/// How a program from [`Processes::follow`] ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Ended {
-    /// None when a signal ended the program.
-    pub code: Option<i32>,
-    /// It was asked to end. It may have been through all the same, which the code tells.
-    pub stopped: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -163,35 +125,6 @@ impl Processes {
         }
     }
 
-    /// Runs `program` for as long as it wants to and gives every line of its output to `on_line`,
-    /// without its line break. When `stop` fires it is asked to end, and killed when it does not.
-    /// Nothing it started is left when this returns, which a program that ends by itself with
-    /// code 0 is trusted with.
-    ///
-    /// `input` becomes its standard input. A lock on that file lasts for as long as any process
-    /// has it, so whoever takes the lock next knows that the program is gone.
-    ///
-    /// Dropping the future kills the program, as in [`Processes::run`].
-    pub async fn follow(
-        &self,
-        program: Program,
-        input: Option<File>,
-        on_line: impl FnMut(&str) + Send + 'static,
-        stop: &CancellationToken,
-    ) -> Result<Ended, ProcessError> {
-        let dropped = CancellationToken::new();
-        let _kill_when_dropped = dropped.clone().drop_guard();
-        let ends = Ends {
-            ask: stop.clone(),
-            kill: [dropped, self.stop.clone()],
-        };
-        let owner = own_followed(program, input, on_line, ends);
-        match self.owners.spawn(owner).await {
-            Ok(result) => result,
-            Err(error) => Err(ProcessError::Io(io::Error::other(error))),
-        }
-    }
-
     /// Starts a program that has no end of its own.
     pub async fn start(&self, program: Program) -> Result<Running, ProcessError> {
         let (told, started) = oneshot::channel();
@@ -219,7 +152,7 @@ impl Processes {
         if self.stop.is_cancelled() {
             return Err(ProcessError::Cancelled);
         }
-        let child = spawn(program, Stdio::null(), Stdio::null, Tie::Detached).await?;
+        let child = spawn(program, Stdio::null, Tie::Detached).await?;
         let close = CancellationToken::new();
         let ended = CancellationToken::new();
         let code = Arc::new(OnceLock::new());
@@ -334,7 +267,7 @@ async fn own(
         env,
         folder,
     };
-    let mut child = spawn(program, Stdio::null(), Stdio::piped, Tie::Owned).await?;
+    let mut child = spawn(program, Stdio::piped, Tie::Owned).await?;
 
     let stopped = tokio::select! {
         result = follow(child.as_mut(), output_limit) => match result {
@@ -349,163 +282,6 @@ async fn own(
     Err(stopped)
 }
 
-/// What ends a followed program from outside.
-struct Ends {
-    ask: CancellationToken,
-    kill: [CancellationToken; 2],
-}
-
-impl Ends {
-    fn is_over(&self) -> bool {
-        self.ask.is_cancelled() || self.kill.iter().any(CancellationToken::is_cancelled)
-    }
-
-    async fn killed(&self) {
-        tokio::select! {
-            () = self.kill[0].cancelled() => {}
-            () = self.kill[1].cancelled() => {}
-        }
-    }
-}
-
-async fn own_followed(
-    program: Program,
-    input: Option<File>,
-    on_line: impl FnMut(&str),
-    ends: Ends,
-) -> Result<Ended, ProcessError> {
-    if ends.is_over() {
-        return Err(ProcessError::Cancelled);
-    }
-    let input = input.map_or_else(Stdio::null, Stdio::from);
-    let mut child = spawn(program, input, Stdio::piped, Tie::Owned).await?;
-    let mut output = LinesOfBoth::of(child.as_mut(), on_line);
-
-    let read = tokio::select! {
-        read = output.drain() => Some(read),
-        () = ends.ask.cancelled() => None,
-        () = ends.killed() => None,
-    };
-    if let Some(Ok(())) = read {
-        // It has closed its output, so it is over or about to be.
-        let status = tokio::select! {
-            status = child.wait() => Some(status.map_err(ProcessError::Io)?),
-            () = ends.ask.cancelled() => None,
-            () = ends.killed() => None,
-        };
-        if let Some(status) = status {
-            if !status.success() {
-                // A program that broke down leaves its helpers behind. A group that still has
-                // members keeps its number, so this cannot meet another one.
-                kill_group(child.as_mut());
-            }
-            return Ok(Ended {
-                code: status.code(),
-                stopped: false,
-            });
-        }
-    }
-    if let Some(Err(error)) = read {
-        kill(child).await;
-        return Err(error);
-    }
-    for (signal, patience) in ASKED {
-        if child.signal(signal).is_err() {
-            break;
-        }
-        // The end of its output is the end of the program, which is not reaped yet: only until
-        // then is the number of its group surely its own.
-        let gone = tokio::select! {
-            read = output.drain() => read.is_ok(),
-            () = tokio::time::sleep(patience) => false,
-            () = ends.killed() => true,
-        };
-        if gone {
-            break;
-        }
-    }
-    kill_group(child.as_mut());
-    let status = child.wait().await.map_err(ProcessError::Io)?;
-    Ok(Ended {
-        code: status.code(),
-        stopped: true,
-    })
-}
-
-fn kill_group(child: &mut dyn ChildWrapper) {
-    if let Err(error) = child.start_kill() {
-        // Usually nothing of it is left.
-        tracing::debug!(%error, "stopping a program failed");
-    }
-}
-
-/// Cuts a program's output into lines, those of its two streams apart.
-struct LinesOfBoth<F> {
-    stdout: Option<ChildStdout>,
-    stderr: Option<ChildStderr>,
-    pieces: [Vec<u8>; 2],
-    lines: [Lines; 2],
-    on_line: F,
-}
-
-impl<F: FnMut(&str)> LinesOfBoth<F> {
-    fn of(child: &mut dyn ChildWrapper, on_line: F) -> Self {
-        Self {
-            stdout: child.stdout().take(),
-            stderr: child.stderr().take(),
-            pieces: Default::default(),
-            lines: Default::default(),
-            on_line,
-        }
-    }
-
-    /// Can be dropped and called again: nothing that was read is lost.
-    async fn drain(&mut self) -> Result<(), ProcessError> {
-        let [out, err] = &mut self.pieces;
-        while self.stdout.is_some() || self.stderr.is_some() {
-            tokio::select! {
-                read = read_some(&mut self.stdout, out), if self.stdout.is_some() => {
-                    read?;
-                    self.lines[0].take(out, self.stdout.is_none(), &mut self.on_line);
-                }
-                read = read_some(&mut self.stderr, err), if self.stderr.is_some() => {
-                    read?;
-                    self.lines[1].take(err, self.stderr.is_none(), &mut self.on_line);
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// The line that is being read. What a program prints is not trusted: a line may have no end,
-/// and any bytes in it.
-#[derive(Default)]
-struct Lines(Vec<u8>);
-
-impl Lines {
-    /// Empties `piece`. A carriage return ends a line too, as programs draw progress with it.
-    fn take(&mut self, piece: &mut Vec<u8>, is_last: bool, on_line: &mut impl FnMut(&str)) {
-        for byte in piece.drain(..) {
-            if matches!(byte, b'\n' | b'\r') {
-                self.give(on_line);
-            } else if self.0.len() < LONGEST_LINE {
-                self.0.push(byte);
-            }
-        }
-        if is_last {
-            self.give(on_line);
-        }
-    }
-
-    fn give(&mut self, on_line: &mut impl FnMut(&str)) {
-        if !self.0.is_empty() {
-            on_line(&String::from_utf8_lossy(&self.0));
-            self.0.clear();
-        }
-    }
-}
-
 async fn own_running(
     program: Program,
     told: oneshot::Sender<Result<(), ProcessError>>,
@@ -515,7 +291,7 @@ async fn own_running(
     let started = if stop.is_cancelled() {
         Err(ProcessError::Cancelled)
     } else {
-        spawn(program, Stdio::null(), Stdio::null, Tie::Owned).await
+        spawn(program, Stdio::null, Tie::Owned).await
     };
     let mut child = match started {
         Ok(child) => child,
@@ -543,7 +319,6 @@ enum Tie {
 
 async fn spawn(
     program: Program,
-    input: Stdio,
     output: fn() -> Stdio,
     tie: Tie,
 ) -> Result<Box<dyn ChildWrapper>, ProcessError> {
@@ -564,7 +339,7 @@ async fn spawn(
             .env_clear()
             .envs(env)
             .current_dir(&folder)
-            .stdin(input)
+            .stdin(Stdio::null())
             .stdout(output())
             .stderr(output());
     });
@@ -601,14 +376,8 @@ async fn not_started(program: PathBuf, folder: PathBuf, error: io::Error) -> Pro
 }
 
 fn log_start(program: &Path, args: &[Arg]) {
-    let show_all = tracing::enabled!(tracing::Level::DEBUG);
-    let args: Vec<_> = args.iter().map(|arg| arg.for_log(show_all)).collect();
-    let program = program.display();
-    if show_all {
-        tracing::debug!(%program, ?args, "starting a program");
-    } else {
-        tracing::info!(%program, ?args, "starting a program");
-    }
+    let args: Vec<_> = args.iter().map(Arg::for_log).collect();
+    tracing::info!(program = %program.display(), ?args, "starting a program");
 }
 
 /// Reads both streams to their end, then waits for the exit. The streams end when the last

@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use super::Settings;
 
-/// Settings whose text is one of a fixed set of words, or a key or a colour.
-const WRITTEN: [&str; 27] = [
+/// Settings whose text is of a fixed set of words, or a key or a colour.
+const WRITTEN: [&str; 23] = [
     "ui.language",
     "ui.theme",
     "ui.title_language",
@@ -21,9 +21,9 @@ const WRITTEN: [&str; 27] = [
     "ui.gamepad_glyphs",
     "ui.reduce_motion",
     "ui.start_screen",
+    "home.rows",
     "playback.default_backend",
     "playback.mode",
-    "playback.quality",
     "playback.resume",
     "playback.subtitle_color",
     "playback.audio_language",
@@ -33,33 +33,21 @@ const WRITTEN: [&str; 27] = [
     "players.mpv_key_skip",
     "players.mpv_key_next",
     "players.mpv_key_cancel_next",
-    "downloads.quality",
-    "downloads.subtitles",
-    "downloads.on_close",
-    "engine.use_curl_impersonate",
-    "engine.pinned_pack",
+    "trackers.primary",
     "updates.channel",
     "advanced.log_level",
 ];
 
 /// Where the user has put a program. Only its file name is written.
-const PROGRAMS: [&str; 6] = [
+const PROGRAMS: [&str; 3] = [
     "players.mpv_path",
     "players.vlc_path",
     "players.syncplay_path",
-    "downloads.ytdlp_path",
-    "downloads.ffmpeg_path",
-    "engine.curl_impersonate_path",
 ];
 
 impl Settings {
-    /// Every setting by its key, without anything that tells about its owner. `defaults` and
-    /// `home` say what a folder is, never where.
-    pub fn for_diagnostics(
-        &self,
-        defaults: &Settings,
-        home: Option<&Path>,
-    ) -> BTreeMap<&'static str, Value> {
+    /// Every setting by its key, without anything that tells about its owner.
+    pub fn for_diagnostics(&self) -> BTreeMap<&'static str, Value> {
         let values = serde_json::to_value(self).unwrap_or_default();
         Self::KEYS
             .iter()
@@ -67,20 +55,6 @@ impl Settings {
                 let value = values.get(info.key).unwrap_or(&Value::Null);
                 let written = match info.key {
                     "network.proxy" => proxy(&self.proxy).into(),
-                    "downloads.folder" => {
-                        folder(&self.downloads_folder, &defaults.downloads_folder, home).into()
-                    }
-                    "downloads.temp_dir" => {
-                        folder(&self.downloads_temp_dir, &defaults.downloads_temp_dir, home).into()
-                    }
-                    "downloads.template" => {
-                        if self.downloads_template == defaults.downloads_template {
-                            "default"
-                        } else {
-                            "set"
-                        }
-                        .into()
-                    }
                     "players.mpv_extra_args" => count(self.mpv_extra_args.len()).into(),
                     "players.custom_command" => command(&self.custom_command).into(),
                     key if PROGRAMS.contains(&key) => program(value.as_str().unwrap_or("")).into(),
@@ -111,18 +85,6 @@ fn proxy(address: &str) -> String {
         "without"
     };
     format!("set ({scheme}, {sign_in} sign-in)")
-}
-
-fn folder(chosen: &str, default: &str, home: Option<&Path>) -> &'static str {
-    if chosen.is_empty() {
-        "empty"
-    } else if chosen == default {
-        "default"
-    } else if home.is_some_and(|home| Path::new(chosen).starts_with(home)) {
-        "set, under the home folder"
-    } else {
-        "set, elsewhere"
-    }
 }
 
 fn program(path: &str) -> String {

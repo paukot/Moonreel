@@ -5,12 +5,10 @@ import { useState, type ButtonHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ClearScope } from '../../api/bindings/ClearScope';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { RadioGroup } from '../../components/ui/RadioGroup';
-import { showToast } from '../../components/ui/toasts';
 
 // Named in full, so that the check of the translation files finds them.
 const SCOPES = {
@@ -19,15 +17,6 @@ const SCOPES = {
   searches: ['dialog.searches', 'dialog.searches_kept'],
   all: ['dialog.all', 'dialog.all_kept'],
 } as const satisfies Record<ClearScope, readonly [string, string]>;
-
-/** Everything that shows what a scope can forget. */
-const SHOWN = [
-  ['history_list'],
-  ['library_list'],
-  ['catalog_show'],
-  ['catalog_home', 'local'],
-  ['history_recent_searches'],
-];
 
 export function ClearDialog({
   trigger,
@@ -44,11 +33,11 @@ export function ClearDialog({
     // On the mutation itself, so that it happens also after the page was left.
     onSuccess: () => {
       setOpen(false);
-      for (const queryKey of SHOWN) void client.invalidateQueries({ queryKey });
+      // The host tells of everything else that was forgotten.
+      void client.invalidateQueries({ queryKey: ['history_recent_searches'] });
     },
     onError: (error) => {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     },
   });
 

@@ -6,7 +6,7 @@ import { cn } from './cn';
 import { Spinner } from './Spinner';
 
 const button = cva(
-  'relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-full py-1.5 text-center text-label wrap-anywhere select-none data-disabled:pointer-events-none',
+  'relative inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-md py-1.5 text-center text-label wrap-anywhere select-none transition-[scale] duration-(--duration-fast) ease-standard active:scale-(--scale-press) data-disabled:pointer-events-none',
   {
     variants: {
       variant: {

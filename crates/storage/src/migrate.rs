@@ -86,6 +86,61 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0013_notified_episodes.sql"),
         foreign_keys_off: false,
     },
+    Migration {
+        version: 14,
+        sql: include_str!("../migrations/0014_drop_legacy.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 15,
+        sql: include_str!("../migrations/0015_list_indexes.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 16,
+        sql: include_str!("../migrations/0016_catalog_answers.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 17,
+        sql: include_str!("../migrations/0017_show_playback.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 18,
+        sql: include_str!("../migrations/0018_notifications.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 19,
+        sql: include_str!("../migrations/0019_sync_outbox.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 20,
+        sql: include_str!("../migrations/0020_sign_in_ends.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 21,
+        sql: include_str!("../migrations/0021_full_entries.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 22,
+        sql: include_str!("../migrations/0022_favourites.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 23,
+        sql: include_str!("../migrations/0023_file_episode.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 24,
+        sql: include_str!("../migrations/0024_group_asked.sql"),
+        foreign_keys_off: false,
+    },
 ];
 
 pub(crate) fn latest(migrations: &[Migration]) -> u32 {

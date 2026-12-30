@@ -1,40 +1,7 @@
 {
   "engine": {
     "generic": { "title": "Engine problem", "body": "Something went wrong while looking for streams." },
-    "no_pack": { "title": "Engine missing", "body": "The engine is missing." },
-    "pack_invalid": { "title": "Engine damaged", "body": "The engine files were changed or damaged." },
-    "pack_revoked": {
-      "title": "Engine withdrawn",
-      "body": "This engine was withdrawn, and there is no other one yet."
-    },
-    "runtime_missing": { "title": "Shell runtime needed", "body": "Moonreel needs a shell runtime to find streams." },
-    "dependency_missing": { "title": "Program missing", "body": "A program the engine needs is missing: {{program}}." },
-    "cloudflare_blocked": {
-      "title": "Request blocked",
-      "body": "The site's protection blocked the request.",
-      "action": "Install protection helper"
-    },
-    "network": { "title": "No connection", "body": "Could not reach the source. Check your connection." },
-    "http_status": {
-      "title": "The source answered with an error",
-      "body": "The source answered with an error ({{status}})."
-    },
-    "timeout": { "title": "Timed out", "body": "The source took too long to answer." },
-    "no_episodes": { "title": "No episodes yet", "body": "No episodes are out yet." },
-    "no_sources": { "title": "Version not available", "body": "There is no {{mode}} version from the current source." },
-    "no_valid_sources": {
-      "title": "Not playable yet",
-      "body": "This episode is out but not playable yet. Try again later."
-    },
-    "episode_not_released": { "title": "Not out yet", "body": "This episode is not out yet." },
-    "invalid_episode": { "title": "Episode gone", "body": "That episode is not in the list any more." },
-    "result_shifted": { "title": "Results changed", "body": "The source's results changed. Finding the show again…" },
-    "parse_failed": {
-      "title": "Answer not understood",
-      "body": "Moonreel could not understand the source's answer. The source may have changed."
-    },
-    "upstream_failed": { "title": "Source script failed", "body": "Something went wrong in the source script." },
-    "internal": { "title": "Engine problem", "body": "Something went wrong inside Moonreel." }
+    "result_shifted": { "title": "Results changed", "body": "The source's results changed. Finding the show again…" }
   },
   "player": {
     "generic": { "title": "Player problem", "body": "Something went wrong while playing." },
@@ -44,47 +11,14 @@
       "title": "Built-in player unavailable",
       "body": "The built-in player could not start on this system. Moonreel will use {{backend}} instead."
     },
-    "load_failed": { "title": "Could not load", "body": "The stream could not be loaded." },
-    "stream_failed": { "title": "Stream stopped", "body": "The stream stopped. Your position is saved." },
-    "file_missing": { "title": "File gone", "body": "The downloaded file is gone." },
+    "file_missing": { "title": "File gone", "body": "The file is not there any more." },
     "file_failed": {
       "title": "File does not play",
-      "body": "The downloaded file could not be played to its end. It may be damaged."
+      "body": "The file could not be played to its end. It may be damaged."
     },
     "ipc_lost": {
       "title": "Player connection lost",
       "body": "Lost the connection to the player. Controls are unavailable for this episode."
-    }
-  },
-  "downloads": {
-    "generic": { "title": "Download problem", "body": "Something went wrong with the download." },
-    "tool_missing": {
-      "title": "Tool needed",
-      "body": "{{tool}} is needed for downloads.",
-      "body_too_old": "{{tool}} is too old for downloads; {{needed}} or newer is needed.",
-      "action": "Install download tools"
-    },
-    "disk_full": {
-      "title": "Not enough space",
-      "body": "There is not enough free space. Downloads are paused."
-    },
-    "file_missing": { "title": "File gone", "body": "The downloaded file is gone." },
-    "trash_unavailable": { "title": "No trash", "body": "This file cannot be put in the trash." },
-    "file_exists": { "title": "File already there", "body": "A file with this name already exists." },
-    "duplicate": { "title": "Already there", "body": "Already downloaded or in the queue." },
-    "permission_denied": { "title": "Folder not writable", "body": "Moonreel cannot write to this folder." },
-    "proxy_unsupported": {
-      "title": "Proxy not supported",
-      "body": "This download cannot use the proxy that is set. It needs an http:// proxy."
-    },
-    "tool_failed": { "title": "Download stopped", "body": "The download stopped unexpectedly." },
-    "stalled": { "title": "Download stalled", "body": "The download stopped making progress." },
-    "output_invalid": { "title": "Episode not whole", "body": "This episode was not downloaded properly." },
-    "pause_restarts": { "title": "Pausing starts over", "body": "This download starts over when resumed." },
-    "batch_too_large": {
-      "title": "Large download",
-      "body_one": "Confirmation needed for {{count}} episode.",
-      "body_other": "Confirmation needed for {{count}} episodes."
     }
   },
   "catalog": {
@@ -95,11 +29,7 @@
       "body": "AniList asked Moonreel to slow down. Trying again in {{seconds}} s."
     },
     "not_found": { "title": "Show not found", "body": "This show is not on AniList any more." },
-    "bad_response": { "title": "Unexpected answer", "body": "AniList sent something unexpected." },
-    "not_identified": {
-      "title": "Show not identified",
-      "body": "This show could not be identified, so it can be played but not tracked or downloaded."
-    }
+    "bad_response": { "title": "Unexpected answer", "body": "AniList sent something unexpected." }
   },
   "tracker": {
     "generic": { "title": "Sync problem", "body": "Something went wrong with syncing." },
@@ -121,46 +51,7 @@
   },
   "setup": {
     "generic": { "title": "Setup problem", "body": "Something went wrong while setting up a tool." },
-    "download_failed": { "title": "Download failed", "body": "Could not download {{tool}}." },
-    "checksum_mismatch": {
-      "title": "Integrity check failed",
-      "body": "The downloaded {{tool}} did not pass its integrity check and was deleted."
-    },
-    "extract_failed": {
-      "title": "Unpacking failed",
-      "body": "Could not unpack {{tool}}.",
-      "body_disk_full": "There is not enough free space to unpack {{tool}}. Free some and try again."
-    },
-    "not_working": {
-      "title": "Not installed",
-      "body": "The downloaded {{tool}} does not run on this system and was deleted."
-    },
-    "list_unavailable": {
-      "title": "No list of tools",
-      "body": "Could not get the list of tools that Moonreel can install."
-    },
-    "no_list": {
-      "title": "Cannot install yet",
-      "body": "This version of Moonreel cannot install tools itself. Install {{tool}} on your system, or choose its file."
-    },
-    "in_use": { "title": "Downloads are running", "body": "Pause the downloads first, then remove {{tool}}." },
-    "remove_failed": {
-      "title": "Not removed",
-      "body": "Moonreel's copy of {{tool}} could not be deleted and is still installed. Check that you may change the files in Moonreel's data folder."
-    },
-    "files_left": {
-      "title": "Not removed completely",
-      "body": "Moonreel's copy of {{tool}} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start."
-    },
-    "other_first": {
-      "title": "Another file comes first",
-      "body": "ani-cli would still use {{path}}, because it looks for that name first. Choose that file, or remove it."
-    },
     "path_invalid": { "title": "File does not work", "body": "That file is not a working {{tool}}." },
-    "unsupported_platform": {
-      "title": "Cannot install",
-      "body": "Moonreel cannot install {{tool}} on this system. Install it with your package manager."
-    },
     "version_too_old": {
       "title": "Version too old",
       "body": "{{tool}} {{found}} is too old; {{needed}} or newer is needed."
@@ -168,50 +59,6 @@
   },
   "updates": {
     "generic": { "title": "Update problem", "body": "Something went wrong while updating." },
-    "manifest_unreachable": { "title": "Could not check", "body": "Could not check for engine updates." },
-    "signature_invalid": {
-      "title": "Update list ignored",
-      "body": "The engine update list failed its signature check and was ignored."
-    },
-    "manifest_rollback": {
-      "title": "Update list ignored",
-      "body": "An older engine update list was offered and ignored."
-    },
-    "pack_checksum_mismatch": {
-      "title": "Update not installed",
-      "body": "An engine update failed its integrity check and was not installed."
-    },
-    "pack_needs_newer_app": {
-      "title": "Newer Moonreel needed",
-      "body": "A newer engine needs Moonreel {{version}} or later."
-    },
-    "manifest_unsupported": {
-      "title": "Newer Moonreel needed",
-      "body": "The engine update list needs a newer Moonreel."
-    },
-    "pack_install_failed": {
-      "title": "Update not installed",
-      "body": "An engine update could not be downloaded or saved."
-    },
-    "pack_unknown": { "title": "Not available", "body": "This engine version is not available any more." },
-    "pack_not_newest": {
-      "title": "Not the newest",
-      "body": "There is a newer engine version. To go back to an older one, use it instead."
-    },
-    "pack_in_use": { "title": "Not removed", "body": "This engine version is needed and cannot be removed." },
-    "untested_fetch_failed": { "title": "Download failed", "body": "Could not download the newest ani-cli." },
-    "untested_rejected": {
-      "title": "File not used",
-      "body": "The downloaded file does not look like ani-cli and was not used."
-    },
-    "untested_withdrawn": {
-      "title": "Version withdrawn",
-      "body": "The newest ani-cli has been withdrawn for Moonreel, so it is not used."
-    },
-    "untested_expired": {
-      "title": "Download it again",
-      "body": "The downloaded ani-cli is no longer here. Download it again."
-    },
     "app_check_failed": { "title": "Could not check", "body": "Could not check for app updates." },
     "app_install_failed": {
       "title": "Update failed",
@@ -222,11 +69,8 @@
       "body_replaced": "{{path}} has changed since Moonreel started. Restart Moonreel and try again.",
       "body_disk": "The new version could not be saved. Check that there is enough free space."
     },
-    "app_busy": { "title": "Moonreel is busy", "body": "Downloads or playback would stop." },
-    "app_unsupported_install": {
-      "title": "Updated elsewhere",
-      "body": "This copy of Moonreel cannot update itself."
-    }
+    "app_busy": { "title": "Moonreel is busy", "body": "Playback would stop." },
+    "app_unsupported_install": { "title": "Updated elsewhere", "body": "This copy of Moonreel cannot update itself." }
   },
   "storage": {
     "generic": { "title": "Data problem", "body": "Something went wrong with Moonreel's data." },
@@ -247,7 +91,27 @@
     },
     "import_unreadable": { "title": "File not read", "body": "That file could not be read." },
     "export_failed": { "title": "Export failed", "body": "Could not write {{path}}. Choose another place." },
-    "anicli_unreadable": { "title": "History not read", "body": "Could not read ani-cli's history at {{path}}." }
+    "root_not_found": {
+      "title": "Folder not found",
+      "body": "That folder is not there. Check that its drive is connected."
+    },
+    "root_duplicate": { "title": "Already added", "body": "That folder is already in the library." },
+    "root_nested": {
+      "title": "Folder not added",
+      "body": "That folder is inside a folder of the library, or has one inside it. Remove the other one first."
+    },
+    "scan_failed": {
+      "title": "Scan failed",
+      "body": "A library folder could not be read. Check that Moonreel may read it."
+    },
+    "match_failed": {
+      "title": "Shows not identified",
+      "body": "AniList could not be asked which shows these files are. Scan again later."
+    },
+    "file_missing": {
+      "title": "File not known",
+      "body": "This file is not in the library any more. Scan the folders again."
+    }
   },
   "app": {
     "generic": { "title": "Problem", "body": "Something went wrong inside Moonreel." },

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
-};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId, Mode};
 use moonreel_storage::{
     Airing, ContinueShow, Database, HistoryEvent, HistoryScope, LibraryCounts, LibraryEntry,
     LibraryPatch, LibraryRules, LibraryStatus, Position, SegmentKind, StorageError, StoredSegment,
@@ -70,6 +68,7 @@ impl Fixture {
         db.mark_watched(SHOW, &episode(number), Mode::Sub, rules, now)
             .await
             .unwrap()
+            .changed
     }
 
     async fn play(&self, id: AnilistId, number: &str, seconds: f64, now: i64) {
@@ -84,30 +83,25 @@ impl Fixture {
             .unwrap();
     }
 
+    /// The episodes that version 0.1 has seen at a source.
     async fn list(&self, id: AnilistId, numbers: &[&str]) {
         self.list_of(id, None, numbers, 1).await;
     }
 
     async fn list_of(&self, id: AnilistId, mode: Option<Mode>, numbers: &[&str], at: i64) {
-        let show = SourceShow {
-            source_ref: SourceRef {
-                provider: "made-up".into(),
-                kind: SourceRefKind::Bridge {
-                    token: id.0.to_string(),
-                },
-            },
-            title: String::new(),
-            anilist_id: None,
-            local_id: None,
-            mal_id: None,
+        let mode = match mode {
+            None => "any",
+            Some(Mode::Sub) => "sub",
+            Some(Mode::Dub) => "dub",
         };
-        let address = &show.source_ref;
-        let db = &self.database;
-        let known = db.replace_source(id, &show, Some(address), 1).await;
-        assert!(known.unwrap());
-        let numbers = episodes(numbers);
-        let stored = db.put_source_episodes(id, address, mode, &numbers, at);
-        assert!(stored.await.unwrap());
+        sqlx::query("INSERT OR REPLACE INTO source_episodes VALUES (?, 'made-up', ?, ?, ?)")
+            .bind(id.0)
+            .bind(mode)
+            .bind(serde_json::json!(numbers).to_string())
+            .bind(at)
+            .execute(&mut self.plain().await)
+            .await
+            .unwrap();
     }
 
     /// The next airing AniList has named for the show.
@@ -210,7 +204,8 @@ async fn watching_changes_the_status_as_the_rules_say() {
 
         assert_eq!(fixture.state().await, (after, 1), "{before:?}");
         let started = fixture.entry().await.unwrap().started_on;
-        assert_eq!(started.is_some(), before == Planning, "{before:?}");
+        let begins = matches!(before, Planning | Watching);
+        assert_eq!(started.is_some(), begins, "{before:?}");
     }
 }
 
@@ -278,16 +273,36 @@ async fn marks_set_and_taken_by_hand_move_the_count() {
     let fixture = Fixture::new().await;
     let db = &fixture.database;
     let first = episodes(&["1", "2", "3", "4"]);
-    assert!(db.set_watched(SHOW, &first, true, ON, 10).await.unwrap());
-    assert!(!db.set_watched(SHOW, &first, true, ON, 11).await.unwrap());
+    assert!(
+        db.set_watched(SHOW, &first, true, ON, 10)
+            .await
+            .unwrap()
+            .changed
+    );
+    assert!(
+        !db.set_watched(SHOW, &first, true, ON, 11)
+            .await
+            .unwrap()
+            .changed
+    );
     assert_eq!(fixture.state().await.1, 4);
 
     // A gap below the count does not lower it.
     let gap = episodes(&["2"]);
-    assert!(db.set_watched(SHOW, &gap, false, ON, 12).await.unwrap());
+    assert!(
+        db.set_watched(SHOW, &gap, false, ON, 12)
+            .await
+            .unwrap()
+            .changed
+    );
     assert_eq!(fixture.state().await.1, 4);
     let last = episodes(&["3", "4"]);
-    assert!(db.set_watched(SHOW, &last, false, ON, 13).await.unwrap());
+    assert!(
+        db.set_watched(SHOW, &last, false, ON, 13)
+            .await
+            .unwrap()
+            .changed
+    );
     // Only 1 is still watched.
     assert_eq!(fixture.state().await.1, 1);
 
@@ -297,7 +312,12 @@ async fn marks_set_and_taken_by_hand_move_the_count() {
         (row.watched, row.watched_at, row.seconds),
         (false, None, 0.0)
     );
-    assert!(!db.set_watched(SHOW, &[], true, ON, 14).await.unwrap());
+    assert!(
+        !db.set_watched(SHOW, &[], true, ON, 14)
+            .await
+            .unwrap()
+            .changed
+    );
 }
 
 #[tokio::test]
@@ -801,6 +821,7 @@ async fn the_watchlist_is_listed_by_status_with_its_counts() {
         list.counts,
         LibraryCounts {
             watching: 2,
+            rewatching: 0,
             planning: 1,
             completed: 0,
             paused: 0,
@@ -847,4 +868,211 @@ async fn the_next_episode_of_a_listed_show_follows_continue_watching() {
         fixture.watch(number, ON, 30).await;
     }
     assert_eq!(listed(up().await), None);
+}
+
+/// Show 7 has two episodes and is over.
+async fn short_show() -> Fixture {
+    let fixture = Fixture::new().await;
+    fixture
+        .run("INSERT INTO shows (anilist_id, status, episodes_total) VALUES (7, 'FINISHED', 2)")
+        .await;
+    fixture
+}
+
+#[tokio::test]
+async fn a_show_watched_again_begins_anew_and_comes_back_with_one_more() {
+    let fixture = short_show().await;
+    let db = &fixture.database;
+    for number in ["1", "2"] {
+        fixture.watch(number, ON, 100 * DAY).await;
+    }
+    let first = fixture.entry().await.unwrap();
+    assert_eq!(first.status, LibraryStatus::Completed);
+
+    fixture.put(LibraryStatus::Rewatching).await;
+    assert_eq!(fixture.state().await, (LibraryStatus::Rewatching, 0));
+    let counts = db.library_list(LibraryStatus::Rewatching).await.unwrap();
+    assert_eq!((counts.counts.rewatching, counts.counts.completed), (1, 0));
+    let watch = async |number| {
+        db.mark_watched(SHOW, &episode(number), Mode::Sub, ON, 200 * DAY)
+            .await
+            .unwrap()
+            .finished
+    };
+    assert!(!watch("1").await);
+    assert_eq!(fixture.state().await, (LibraryStatus::Rewatching, 1));
+    assert!(watch("2").await);
+
+    let entry = fixture.entry().await.unwrap();
+    assert_eq!(fixture.state().await, (LibraryStatus::Completed, 2));
+    assert_eq!(entry.rewatches, 1);
+    // The dates are those of the first time.
+    assert_eq!(
+        (entry.started_on, entry.finished_on),
+        (first.started_on, first.finished_on)
+    );
+}
+
+#[tokio::test]
+async fn a_count_set_by_hand_moves_the_marks() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    fixture.put(LibraryStatus::Watching).await;
+    let set = async |progress, now| {
+        let patch = LibraryPatch {
+            progress: Some(progress),
+            ..Default::default()
+        };
+        db.change_library_entry(SHOW, &patch, now).await.unwrap()
+    };
+    let marks = async || {
+        let rows = db.show_progress(SHOW).await.unwrap();
+        let watched = rows.iter().filter(|(_, row)| row.watched);
+        let mut watched: Vec<_> = watched.map(|(episode, _)| episode.0.clone()).collect();
+        watched.sort();
+        watched
+    };
+
+    assert!(set(3, 10).await);
+    assert_eq!((fixture.state().await.1, marks().await.len()), (3, 3));
+    fixture.watch("2.5", ON, 11).await;
+    assert!(set(2, 12).await);
+    assert_eq!(fixture.state().await.1, 2);
+    assert_eq!(marks().await, ["1", "2"]);
+    assert!(!set(2, 13).await);
+    assert_eq!(fixture.entry().await.unwrap().updated_at, 12);
+}
+
+#[tokio::test]
+async fn collections_are_made_filled_and_deleted() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    fixture.put(LibraryStatus::Planning).await;
+    let into = async |names: &[&str]| {
+        let patch = LibraryPatch {
+            collections: Some(names.iter().map(|name| (*name).into()).collect()),
+            ..Default::default()
+        };
+        db.change_library_entry(SHOW, &patch, 10).await.unwrap()
+    };
+    let there = async || {
+        let all = db.collections().await.unwrap();
+        let all = all.into_iter().map(|one| (one.name, one.shows));
+        all.collect::<Vec<_>>()
+    };
+
+    assert!(db.add_collection(" Rainy days ", 1).await.unwrap());
+    assert!(!db.add_collection("Rainy days", 2).await.unwrap());
+    assert!(db.add_collection(" ", 2).await.is_err());
+    assert!(into(&["Rainy days", " Autumn", ""]).await);
+    assert_eq!(
+        there().await,
+        [("Autumn".into(), 1), ("Rainy days".into(), 1)]
+    );
+    let listed = db.collection_list("Autumn").await.unwrap();
+    assert_eq!(listed.entries.len(), 1);
+    assert_eq!(listed.counts.planning, 1);
+
+    assert!(into(&["Autumn"]).await);
+    assert_eq!(there().await[1], ("Rainy days".into(), 0));
+    db.delete_collection("Autumn").await.unwrap();
+    let entry = fixture.entry().await.unwrap();
+    assert_eq!(
+        (entry.status, entry.collections),
+        (LibraryStatus::Planning, vec![])
+    );
+
+    // Off its list, off its collections.
+    into(&["Rainy days"]).await;
+    db.remove_from_library(SHOW, false).await.unwrap();
+    assert_eq!(there().await, [("Rainy days".into(), 0)]);
+}
+
+#[tokio::test]
+async fn a_custom_list_that_is_gone_there_goes_here_and_ones_own_stays() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    db.add_collection("Mine", 1).await.unwrap();
+    let there = async |names: &[&str]| {
+        let names: Vec<String> = names.iter().map(|name| (*name).into()).collect();
+        db.collections_on_anilist(&names, 5).await.unwrap();
+        let all = db.collections().await.unwrap();
+        let all = all.into_iter().map(|one| (one.name, one.on_anilist));
+        all.collect::<Vec<_>>()
+    };
+
+    let one = |name: &str, on_anilist| (name.to_owned(), on_anilist);
+    assert_eq!(
+        there(&["Theirs", "Both"]).await,
+        [one("Both", true), one("Mine", false), one("Theirs", true)]
+    );
+    assert_eq!(
+        there(&["Both"]).await,
+        [one("Both", true), one("Mine", false)]
+    );
+}
+
+#[tokio::test]
+async fn a_value_that_cannot_be_is_refused_by_its_name() {
+    let fixture = Fixture::new().await;
+    let long = "x".repeat(1025);
+    let patches = [
+        LibraryPatch {
+            priority: Some(3),
+            ..Default::default()
+        },
+        LibraryPatch {
+            tags: Some(vec![long.clone()]),
+            ..Default::default()
+        },
+        LibraryPatch {
+            collections: Some(vec![long]),
+            ..Default::default()
+        },
+        LibraryPatch {
+            progress: Some(100_001),
+            ..Default::default()
+        },
+    ];
+    for (patch, expected) in patches
+        .iter()
+        .zip(["priority", "tags", "collections", "progress"])
+    {
+        let refused = fixture.database.change_library_entry(SHOW, patch, 1).await;
+        assert!(
+            matches!(refused, Err(StorageError::InvalidEntry { field }) if field == expected),
+            "{expected}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn two_changes_within_a_second_can_be_told_apart() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let mut times = Vec::new();
+    // The last one with a clock that was set back.
+    for (progress, now) in [(1, 50), (2, 50), (2, 50), (3, 40)] {
+        let patch = LibraryPatch {
+            status: Some(LibraryStatus::Watching),
+            progress: Some(progress),
+            ..Default::default()
+        };
+        db.change_library_entry(SHOW, &patch, now).await.unwrap();
+        times.push(db.library_entry(SHOW).await.unwrap().unwrap().updated_at);
+    }
+
+    assert_eq!(times, [50, 51, 51, 52]);
+}
+
+#[tokio::test]
+async fn nothing_follows_an_episode_that_is_no_number() {
+    let fixture = Fixture::new().await;
+    fixture.watch("special", ON, 10).await;
+    fixture
+        .run("INSERT OR IGNORE INTO shows (anilist_id) VALUES (7)")
+        .await;
+    fixture.airs(5, 1_000).await;
+    let shows = fixture.database.continue_watching(20, 100).await.unwrap();
+    assert!(shows.iter().all(|show| show.next.is_none()), "{shows:?}");
 }

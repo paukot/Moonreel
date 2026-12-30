@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_common::ids::{EpisodeNumber, Mode, QualityPref};
+use moonreel_common::ids::{EpisodeNumber, Mode};
 use moonreel_player::{Capabilities, PlayerSnapshot, PlayerState, StartAt};
 use moonreel_storage::settings::Backend;
 use tokio::sync::watch;
@@ -25,20 +25,18 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
         is_local_file: false,
         position: 0.0,
         duration: None,
-        buffered_until: None,
         paused: false,
         volume: 100,
         muted: false,
         speed: 1.0,
         subtitles_available: false,
         subtitles_visible: true,
-        quality: String::new(),
-        qualities: Vec::new(),
-        quality_fallback: false,
-        quality_wanted: QualityPref::Best,
         start: StartAt::Beginning,
         next_offer: None,
         asks_if_watched: false,
+        queue: Vec::new(),
+        sleep: None,
+        ending: None,
         segments: Vec::new(),
         skip_offer: None,
         offer_due: None,

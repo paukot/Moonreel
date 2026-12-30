@@ -8,17 +8,19 @@ use std::path::Path;
 
 use moonreel_common::ids::Mode;
 use serde::{Deserialize, Serialize};
+use sqlx::sqlite::SqliteRow;
 use sqlx::{FromRow, Row, SqliteConnection};
 
-use crate::library::day_of;
+use crate::library::{LibraryEntry, day_of, entry_columns};
 use crate::replace::write_replacing;
 use crate::sources::mode_named;
 use crate::{Database, LibraryStatus, StorageError};
 
 /// What the `format` of the file says.
 pub const FORMAT: &str = "moonreel-library";
-/// The newest `version` this build writes and reads.
-pub const VERSION: u32 = 1;
+/// The newest `version` this build writes and reads. The second one came with shows that are
+/// watched again, which the first does not know.
+pub const VERSION: u32 = 2;
 /// The largest file that is written or read. Some 300 000 sittings.
 pub const LARGEST_FILE: u64 = 64 * 1024 * 1024;
 
@@ -41,9 +43,12 @@ pub struct LibraryFile {
     /// The shows removed from Continue watching.
     #[serde(default)]
     pub hidden: Vec<FileHidden>,
+    /// The names of all collections, also of those without a show.
+    #[serde(default)]
+    pub collections: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileEntry {
     pub anilist_id: u32,
     pub mal_id: Option<u32>,
@@ -59,6 +64,16 @@ pub struct FileEntry {
     #[serde(default)]
     pub rewatches: u32,
     pub notes: Option<String>,
+    #[serde(default)]
+    pub private: bool,
+    #[serde(default)]
+    pub hidden_from_status_lists: bool,
+    #[serde(default)]
+    pub priority: u32,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub collections: Vec<String>,
     pub added_at: Option<i64>,
     pub updated_at: Option<i64>,
 }
@@ -155,16 +170,17 @@ impl Database {
                 .bind(now)
                 .fetch_one(&mut *reader)
                 .await?;
-        let entries = sqlx::query_as(concat!(
-            "SELECT l.anilist_id, s.mal_id, ",
+        let entries = sqlx::query(concat!(
+            "SELECT ",
+            entry_columns!(),
+            ", s.mal_id, ",
             title_of!("l.anilist_id"),
-            ", l.status, l.progress, l.score, l.started_on, l.finished_on, l.rewatches, l.notes,
-               l.created_at AS added_at, l.updated_at
-             FROM library_entries AS l LEFT JOIN shows AS s ON s.anilist_id = l.anilist_id
+            " FROM library_entries AS l LEFT JOIN shows AS s ON s.anilist_id = l.anilist_id
              ORDER BY l.anilist_id"
         ))
         .fetch_all(&mut *reader)
         .await?;
+        let entries = entries.iter().map(file_entry).collect::<Result<_, _>>()?;
         let shows = sqlx::query_as(concat!(
             "SELECT i.anilist_id, s.mal_id, ",
             title_of!("i.anilist_id"),
@@ -183,6 +199,9 @@ impl Database {
             sqlx::query_as("SELECT anilist_id, hidden_at FROM continue_hidden ORDER BY anilist_id")
                 .fetch_all(&mut *reader)
                 .await?;
+        let collections = sqlx::query_scalar("SELECT name FROM collections ORDER BY name")
+            .fetch_all(&mut *reader)
+            .await?;
         Ok(LibraryFile {
             format: FORMAT.into(),
             version: VERSION,
@@ -192,8 +211,32 @@ impl Database {
             progress,
             history,
             hidden,
+            collections,
         })
     }
+}
+
+fn file_entry(row: &SqliteRow) -> Result<FileEntry, sqlx::Error> {
+    let entry = LibraryEntry::from_row(row)?;
+    Ok(FileEntry {
+        anilist_id: row.try_get("anilist_id")?,
+        mal_id: row.try_get("mal_id")?,
+        title: row.try_get("title")?,
+        status: entry.status,
+        progress: entry.progress,
+        score: entry.score,
+        started_on: entry.started_on,
+        finished_on: entry.finished_on,
+        rewatches: entry.rewatches,
+        notes: entry.notes,
+        private: entry.private,
+        hidden_from_status_lists: entry.hidden_from_status_lists,
+        priority: entry.priority,
+        tags: entry.tags,
+        collections: entry.collections,
+        added_at: Some(entry.created_at),
+        updated_at: Some(entry.updated_at),
+    })
 }
 
 async fn progress_rows(

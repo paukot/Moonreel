@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 // The host's own list, so that the page and the host cannot drift apart.
 import http from '../../../crates/common/src/http.rs?raw';
+import type { HomeRowPlace } from '../../api/bindings/HomeRowPlace';
 import type { Settings } from '../../api/bindings/Settings';
 import { installMocks, type Answers } from '../../api/mocks';
 import { backendsFixture, playingFixture } from '../../api/mocks/player';
@@ -86,6 +87,37 @@ it('writes a change at once, and theme and text size show at once', async () => 
   ]);
 });
 
+it('moves a row of Home with its buttons, and the focus goes along', async () => {
+  const { written, user } = await open('general', {
+    'home.rows': [
+      { row: 'popular', shown: true },
+      { row: 'season', shown: false },
+    ],
+  });
+  const button = (name: string) => screen.getByRole('button', { name });
+  const last = () => (written.at(-1)?.[1] as HomeRowPlace[]).slice(0, 3);
+  expect(checked('This season')).toBe('false');
+  expect(button('Move Popular up')).toHaveProperty('disabled', true);
+
+  await user.click(button('Move This season up'));
+  await waitFor(() => expect(written).toHaveLength(1));
+  expect(last()).toEqual([
+    { row: 'season', shown: false },
+    { row: 'popular', shown: true },
+    { row: 'continue', shown: true },
+  ]);
+  // At the end the button that was pressed can do no more.
+  await waitFor(() => expect(document.activeElement).toBe(button('Move This season down')));
+  expect(screen.getByText('This season is now row 1 of 14')).toBeTruthy();
+
+  await user.click(screen.getByRole('switch', { name: 'This season' }));
+  await waitFor(() => expect(written).toHaveLength(2));
+  expect(last()[0]).toEqual({ row: 'season', shown: true });
+  // The whole list, so that what comes with an update later stands after it, and the three
+  // rows that are not shown without an account keep their places.
+  expect(written[1]![1]).toHaveLength(17);
+});
+
 it('follows the system while the theme is its own', async () => {
   let light = false;
   const listeners = new Set<() => void>();
@@ -151,6 +183,15 @@ it('writes one change after the other, also from another page', async () => {
 
 const full = () => Promise.reject({ code: 'storage.io', retryable: false });
 const toasted = () => screen.getByRole('region', { name: 'Messages' }).textContent;
+
+it('has a label only at the player that is missing and at the default one', async () => {
+  await open('players', { 'playback.default_backend': 'mpv' });
+
+  const row = (name: string) => screen.getAllByText(name)[0]!.closest('li')!.textContent;
+  expect(row('VLC')).toBe('VLC/usr/bin/vlcVersion 3.0.21Use as default');
+  expect(row('mpv')).toBe('mpv/usr/bin/mpvVersion 0.42.0Default');
+  expect(row('Syncplay')).toBe('SyncplayNot foundUse as default');
+});
 
 it.each([
   ['a refused value', refuse, 'That value is not allowed.'],
@@ -552,7 +593,7 @@ it('names exactly the hosts the host allows, and no other', async () => {
 
 it.each([
   ['home', '/', 'Home'],
-  ['watchlist', '/watchlist', 'Watchlist'],
+  ['watchlist', '/watchlist', 'My List'],
 ] as const)('starts on %s', async (screenName, path, name) => {
   installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.start_screen': screenName }) });
   const router = openApp('/');

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Check, ChevronRight } from 'lucide-react';
-import { useId, type ReactElement, type ReactNode } from 'react';
-import { menuBox, menuBoxInstant } from './menuBox';
+import { createContext, use, useId, useRef, type ReactElement, type ReactNode } from 'react';
+import { menuBox, menuBoxInstant, menuScroll } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
 const item =
-  'flex min-h-9 cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
+  'flex min-h-7 cursor-default items-center gap-2 rounded-sm px-2 py-1 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
+
+/** Told by a link that leads to another screen, whose heading takes the focus. */
+const Leaving = createContext<() => void>(() => undefined);
 
 export function Menu({
   trigger,
@@ -18,12 +21,25 @@ export function Menu({
   subject?: Subject;
   children: ReactNode;
 }) {
+  const leaves = useRef(false);
   return (
     <BaseMenu.Root {...useMenuOpen(subject)}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={4} align="start">
-          <BaseMenu.Popup {...menuBox}>{children}</BaseMenu.Popup>
+          <BaseMenu.Popup
+            {...menuBox}
+            finalFocus={() => {
+              const stays = !leaves.current;
+              leaves.current = false;
+              return stays;
+            }}
+            className={`${menuBox.className} max-h-(--available-height)`}
+          >
+            <div className={menuScroll}>
+              <Leaving value={() => (leaves.current = true)}>{children}</Leaving>
+            </div>
+          </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
@@ -67,11 +83,40 @@ export function MenuItem({
   );
 }
 
+/** An item that leads somewhere: `<MenuLink render={<Link to="/history" />}>`. */
+export function MenuLink({
+  render,
+  icon,
+  current,
+  children,
+}: {
+  render: ReactElement;
+  icon?: ReactNode;
+  /** Whether it leads to where we are. */
+  current?: boolean;
+  children: ReactNode;
+}) {
+  const leave = use(Leaving);
+  return (
+    <BaseMenu.LinkItem
+      render={render}
+      closeOnClick
+      onClick={() => !current && leave()}
+      aria-current={current ? 'page' : undefined}
+      className={`${item} aria-[current=page]:text-accent`}
+    >
+      {icon}
+      <span className="min-w-0 flex-1">{children}</span>
+      {current && <Check />}
+    </BaseMenu.LinkItem>
+  );
+}
+
 /** Items under a name of their own. */
 export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <BaseMenu.Group className="mt-1 border-t border-border pt-1">
-      <BaseMenu.GroupLabel className="px-3 py-1 text-caption text-text-muted">{label}</BaseMenu.GroupLabel>
+      <BaseMenu.GroupLabel className="px-2 py-1 text-caption text-text-muted">{label}</BaseMenu.GroupLabel>
       {children}
     </BaseMenu.Group>
   );
@@ -147,8 +192,8 @@ export function MenuSubmenu({
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={4} alignOffset={-4}>
-          <BaseMenu.Popup {...menuBoxInstant} className={`${menuBoxInstant.className} max-h-96 overflow-y-auto`}>
-            {children}
+          <BaseMenu.Popup {...menuBoxInstant} className={`${menuBoxInstant.className} max-h-96`}>
+            <div className={menuScroll}>{children}</div>
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

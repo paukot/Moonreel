@@ -4,19 +4,6 @@
 //! (docs/02-screens-and-flows.md, Window and OS behaviour). It knows nothing of the window:
 //! [`crate::lifecycle`] tells it what happens and does what it answers.
 
-use serde::Deserialize;
-use ts_rs::TS;
-
-/// Kept for IPC compatibility with the close-request handler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum CloseChoice {
-    Keep,
-    Pause,
-    Cancel,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
     Close,

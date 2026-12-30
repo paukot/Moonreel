@@ -12,7 +12,6 @@ pub struct AppPaths {
     data: PathBuf,
     cache: PathBuf,
     logs: PathBuf,
-    videos: PathBuf,
     config: Option<PathBuf>,
     player_sockets: Option<PathBuf>,
     is_for_testing: bool,
@@ -61,12 +60,11 @@ pub fn is_player_socket(name: &str) -> bool {
 }
 
 impl AppPaths {
-    pub fn new(data: PathBuf, cache: PathBuf, logs: PathBuf, videos: PathBuf) -> Self {
+    pub fn new(data: PathBuf, cache: PathBuf, logs: PathBuf) -> Self {
         Self {
             data,
             cache,
             logs,
-            videos,
             config: None,
             player_sockets: None,
             is_for_testing: false,
@@ -125,10 +123,13 @@ impl AppPaths {
         self.data.join("moonreel.db")
     }
 
+    /// Where version 0.1 kept the scripts it ran. Nothing is made there any more (G73); "Delete
+    /// all" still removes what is left.
     pub fn engine(&self) -> PathBuf {
         self.data.join("engine")
     }
 
+    /// Where version 0.1 kept its own copies of tools, as with [`Self::engine`].
     pub fn tools(&self) -> PathBuf {
         self.data.join("tools")
     }
@@ -147,10 +148,5 @@ impl AppPaths {
     /// For the control sockets of players, on a system without a runtime folder.
     pub fn sockets(&self) -> PathBuf {
         self.cache.join("sockets")
-    }
-
-    /// The default of `downloads.folder`.
-    pub fn default_downloads(&self) -> PathBuf {
-        self.videos.join("Moonreel")
     }
 }

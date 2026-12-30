@@ -11,6 +11,26 @@
 @theme {
   --animate-shimmer: shimmer var(--duration-shimmer) linear infinite;
 
+  /* A value that was refused, and a count that changed. */
+  --animate-shake: shake var(--duration-slow) var(--ease-standard);
+  --animate-beat: beat var(--duration-slow) var(--ease-standard);
+
+  @keyframes shake {
+    25%,
+    75% {
+      translate: calc(var(--spacing) * -1) 0;
+    }
+    50% {
+      translate: var(--spacing) 0;
+    }
+  }
+
+  @keyframes beat {
+    40% {
+      scale: var(--scale-beat);
+    }
+  }
+
   @keyframes shimmer {
     from {
       translate: -100% 0;
@@ -19,6 +39,121 @@
       translate: 100% 0;
     }
   }
+}
+
+/* How much of a list fades above and below: animated by where it is scrolled to. */
+@property --fade-above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fade-above {
+  from {
+    --fade-above: 0px;
+  }
+  to {
+    --fade-above: 1.5rem;
+  }
+}
+
+@keyframes fade-below {
+  from {
+    --fade-below: 1.5rem;
+  }
+  to {
+    --fade-below: 0px;
+  }
+}
+
+/*
+ * A list that scrolls fades where it is cut, and not at an end that is reached. One that fits does
+ * not fade, and in a web view without scroll timelines none does.
+ */
+@utility fade-edges {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black var(--fade-above),
+      black calc(100% - var(--fade-below)),
+      transparent
+    );
+    animation:
+      fade-above linear both,
+      fade-below linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 1.5rem,
+      calc(100% - 1.5rem) 100%;
+  }
+}
+
+@keyframes spread {
+  from {
+    clip-path: circle(0 at var(--spread-at));
+  }
+  to {
+    clip-path: circle(var(--spread-reach) at var(--spread-at));
+  }
+}
+
+/*
+ * One page or look turning into another (src/app/viewTransition.ts). The page stays usable while
+ * it is drawn: what is over it is a picture.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-standard);
+}
+
+/* The new look spreads over the old one, which stays as it is below. */
+[data-transition='theme']::view-transition-old(root) {
+  animation: none;
+}
+
+[data-transition='theme']::view-transition-new(root) {
+  animation: spread calc(var(--duration-slow) * 2) var(--ease-standard);
+  mix-blend-mode: normal;
+}
+
+/* What lies over the picture of a show has to be named too, or the picture would cover it. */
+[data-transition='show'] {
+  [data-top-bar] {
+    view-transition-name: top-bar;
+  }
+
+  &[data-arrived] [data-show-art] {
+    view-transition-name: show-art;
+  }
+
+  &[data-arrived] [data-show-words] {
+    view-transition-name: show-words;
+  }
+
+  /* The transition fades already. */
+  main[data-went] > * {
+    transition: none;
+  }
+}
+
+/* A poster fills the wide picture it turns into on its way, and is not stretched. */
+::view-transition-old(show-art),
+::view-transition-new(show-art) {
+  height: 100%;
+  object-fit: cover;
 }
 
 @layer base {
@@ -30,6 +165,24 @@
   [data-video-active='true'],
   [data-video-active='true'] body {
     background-color: transparent;
+  }
+
+  /* Punches a 320x180 transparent window at right:16px bottom:16px through Shell so the
+     embedded GtkGLArea mini-player shines through without page content covering it. */
+  .mini-player-cutout {
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 0,
+      calc(100% - 336px) calc(100% - 196px),
+      calc(100% - 16px) calc(100% - 196px),
+      calc(100% - 16px) calc(100% - 16px),
+      calc(100% - 336px) calc(100% - 16px),
+      calc(100% - 336px) calc(100% - 196px)
+    );
   }
 
   /* Its own stacking context, so that portalled layers always lie above the app. */
@@ -46,6 +199,8 @@
   /* How much a focused poster grows: in controller mode only, and never with reduced motion. */
   :root {
     --focus-scale: 1;
+    /* Where a drawer slides in from. With reduced motion it only fades. */
+    --drawer-from: 100%;
   }
 
   [data-input='controller'] {
@@ -54,7 +209,26 @@
 
   [data-motion='reduced'] {
     --focus-scale: 1;
+    --drawer-from: 0%;
     --animate-shimmer: none;
+    --animate-shake: none;
+    --animate-beat: none;
+  }
+
+  /* A sign of work that has words beside it. Only the spinner is alone, and keeps turning. */
+  [data-motion='reduced'] .lucide-refresh-cw {
+    animation: none;
+  }
+
+  /*
+   * A new screen fades in. Only what a person goes to: the first one is there with the window.
+   */
+  main[data-went] > * {
+    transition: opacity var(--duration-slow) var(--ease-standard);
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   /* The focus ring of DESIGN.md (Shapes), for everything that can be focused. */
@@ -62,6 +236,11 @@
   [data-input='keyboard'] :focus {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  /* What is next is seen too. A card has room of its own around it. */
+  [data-input='controller'] :focus:not([data-show]) {
+    scroll-margin-block: --spacing(20);
   }
 
   [data-input='controller'] :focus {

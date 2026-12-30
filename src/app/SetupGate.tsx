@@ -2,6 +2,7 @@
 // Who sees which: until the first-run setup is finished, the app is that setup, and after it
 // the setup is gone (docs/02, First-run setup).
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { LocalAvailability } from '../features/local/LocalAvailability';
 import { useBootstrap } from './queries';
 import { isSetupDue, SETUP_PAGE } from './setupState';
 import { storageFailure } from './storageFailure';
@@ -23,5 +24,10 @@ export function SetupGate() {
   const to = (path: string) => <Navigate key={pathname} to={path} replace />;
   if (pathname === SETUP_PAGE) return due ? <Outlet /> : to('/');
   // The gallery of development builds is no part of the app.
-  return !due || pathname.startsWith('/dev/') ? <Outlet /> : to(SETUP_PAGE);
+  if (due && !pathname.startsWith('/dev/')) return to(SETUP_PAGE);
+  return (
+    <LocalAvailability>
+      <Outlet />
+    </LocalAvailability>
+  );
 }

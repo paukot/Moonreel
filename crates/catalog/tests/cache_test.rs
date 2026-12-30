@@ -9,13 +9,14 @@ mod common;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 
-use moonreel_catalog::{CatalogError, ImageRoute, MatchOutcome};
+use moonreel_catalog::anilist::Priority;
+use moonreel_catalog::{CatalogError, CatalogRow, FrameRoute, ImageRoute, RowId, ShowCard};
 use moonreel_common::http::HttpClient;
-use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
 use moonreel_storage::{CachedImage, LibraryStatus};
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use common::{PNG, World, media, stored_show};
@@ -104,7 +105,7 @@ async fn a_show_is_answered_from_the_cache_and_asked_only_when_it_is_old() {
 async fn an_adult_entry_is_not_stored_and_takes_what_was_stored_with_it() {
     let world = knowing_the_show().await;
     serves(&world, "/covers/7-extra.png", picture()).await;
-    let asked = route("cover/7/extra_large");
+    let asked = route("cover/7/160");
     world.catalog.image(asked).await.unwrap();
     assert_eq!(files(&world), 1);
 
@@ -118,9 +119,25 @@ async fn an_adult_entry_is_not_stored_and_takes_what_was_stored_with_it() {
     world.catalog.refresh_show(SHOW).await.unwrap();
 
     assert_eq!(world.database.show(SHOW).await.unwrap(), None);
-    let row = world.database.image("cover:7:extra_large").await.unwrap();
+    let row = world.database.image("cover:7").await.unwrap();
     assert_eq!(row, None);
     assert_eq!(files(&world), 0);
+}
+
+const LISTS: [RowId; 2] = [RowId::Trending, RowId::Season];
+
+async fn lists(world: &World) -> [CatalogRow; 2] {
+    let rows = world.catalog.rows(&LISTS).await.unwrap();
+    rows.try_into().unwrap()
+}
+
+async fn refresh_lists(world: &World) {
+    let asked = world.catalog.refresh_rows(&LISTS, Priority::Visible);
+    asked.await.unwrap();
+}
+
+fn shown(card: &ShowCard) -> u32 {
+    card.show.anilist_id.0
 }
 
 #[tokio::test]
@@ -132,25 +149,20 @@ async fn the_home_lists_are_kept_and_not_asked_for_again_while_fresh() {
             "season": { "media": [media(1)] }
         }))
         .await;
-    let before = world.catalog.home().await.unwrap();
-    assert!(before.trending.stale && before.season.stale);
-    assert!(before.trending.shows.is_empty());
+    let [trending, season] = lists(&world).await;
+    assert!(trending.stale && season.stale);
+    assert!(trending.shows.is_empty());
 
-    world.catalog.refresh_home().await.unwrap();
-    world.catalog.refresh_home().await.unwrap();
+    refresh_lists(&world).await;
+    refresh_lists(&world).await;
 
     assert_eq!(world.queries().await.len(), 1);
-    let home = world.catalog.home().await.unwrap();
-    assert!(!home.trending.stale && !home.season.stale);
-    assert!(home.trending.fetched_at.is_some());
-    let ids: Vec<_> = home
-        .trending
-        .shows
-        .iter()
-        .map(|show| show.data.anilist_id.0)
-        .collect();
+    let [trending, season] = lists(&world).await;
+    assert!(!trending.stale && !season.stale);
+    assert!(trending.fetched_at.is_some());
+    let ids: Vec<_> = trending.shows.iter().map(shown).collect();
     assert_eq!(ids, [2, 1]);
-    assert_eq!(home.season.shows.len(), 1);
+    assert_eq!(season.shows.len(), 1);
 }
 
 #[tokio::test]
@@ -162,33 +174,23 @@ async fn a_row_that_only_a_search_knows_is_not_listed_on_home() {
             "season": { "media": [] }
         }))
         .await;
-    world.catalog.refresh_home().await.unwrap();
-    // As after AniList flagged it: the row went, and a search of the source found it again.
+    refresh_lists(&world).await;
+    // As after AniList flagged it: the row went, and a search of version 0.1 found it again.
     world
         .database
         .forget_flagged(AnilistId(1), 2)
         .await
         .unwrap();
-    let found = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge { token: "t".into() },
-        },
-        title: "Title of the source".into(),
-        anilist_id: Some(AnilistId(1)),
-        local_id: None,
-        mal_id: None,
-    };
-    world.database.remember_shows(&[found], 1).await.unwrap();
+    world
+        .run(
+            "INSERT INTO shows (anilist_id, title_romaji) VALUES (1, 'Stub')
+               ON CONFLICT (anilist_id) DO UPDATE SET title_romaji = excluded.title_romaji",
+        )
+        .await;
 
-    let home = world.catalog.home().await.unwrap();
+    let [trending, _] = lists(&world).await;
 
-    let ids: Vec<_> = home
-        .trending
-        .shows
-        .iter()
-        .map(|show| show.data.anilist_id.0)
-        .collect();
+    let ids: Vec<_> = trending.shows.iter().map(shown).collect();
     assert_eq!(ids, [2]);
 }
 
@@ -196,7 +198,7 @@ async fn a_row_that_only_a_search_knows_is_not_listed_on_home() {
 async fn a_picture_is_fetched_once_and_then_comes_from_the_cache() {
     let world = knowing_the_show().await;
     serves(&world, "/covers/7-extra.png", picture()).await;
-    let asked = route("cover/7/extra_large");
+    let asked = route("cover/7/160");
 
     let first = world.catalog.image(asked).await.unwrap();
     // The server has nothing more to say: the network is off.
@@ -208,11 +210,92 @@ async fn a_picture_is_fetched_once_and_then_comes_from_the_cache() {
     assert_eq!(files(&world), 1);
 }
 
+/// A poster as AniList has them, which wiremock's made-up one is not.
+fn real_poster() -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(460, 650, image::Rgb([200, 40, 40]))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    bytes.into_inner()
+}
+
+fn wide(image: &moonreel_catalog::Image) -> u32 {
+    image::load_from_memory(&image.bytes).unwrap().width()
+}
+
+#[tokio::test]
+async fn a_picture_is_handed_out_in_the_width_asked_for_after_one_download() {
+    let world = knowing_the_show().await;
+    let poster = ResponseTemplate::new(200).set_body_bytes(real_poster());
+    serves(&world, "/covers/7-extra.png", poster).await;
+    let catalog = &world.catalog;
+
+    let (small, again, larger, whole) = tokio::join!(
+        catalog.image(route("cover/7/160")),
+        catalog.image(route("cover/7/160")),
+        catalog.image(route("cover/7/320")),
+        catalog.image(route("cover/7/480")),
+    );
+
+    let small = small.unwrap();
+    assert_eq!((wide(&small), small.mime), (160, "image/jpeg"));
+    assert_eq!(again.unwrap(), small);
+    assert_eq!(wide(&larger.unwrap()), 320);
+    // The original is not that wide, and is not made larger or kept a second time.
+    assert_eq!(whole.unwrap().bytes, real_poster());
+    assert_eq!(downloads(&world).await, 1);
+    assert_eq!(files(&world), 3);
+    // Each counts towards the limit.
+    let mut size = 0;
+    for key in ["cover:7", "cover:7:160", "cover:7:320"] {
+        size += world.database.image(key).await.unwrap().unwrap().bytes;
+    }
+    assert_eq!(world.database.images_size().await.unwrap(), size);
+
+    // With the show, all of them go.
+    let mut adult = media(SHOW.0);
+    adult["isAdult"] = json!(true);
+    world.server.reset().await;
+    world.answers(json!({ "Media": adult })).await;
+    let mut old = world.database.show(SHOW).await.unwrap().unwrap().data;
+    old.synopsis = None;
+    world.database.put_show(&old, 1).await.unwrap();
+    world.catalog.refresh_show(SHOW).await.unwrap();
+    assert_eq!(files(&world), 0);
+    assert_eq!(world.database.images_size().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_frame_is_taken_once_for_each_content_of_its_file() {
+    let world = World::new().await;
+    let taken = std::cell::Cell::new(0);
+    let take = async || {
+        taken.set(taken.get() + 1);
+        Some(real_poster())
+    };
+    let route = |width: u32| FrameRoute::parse(&format!("episode-thumb/5/{width}")).unwrap();
+    let catalog = &world.catalog;
+
+    let narrow = catalog.frame(route(320), "10:1", take()).await.unwrap();
+    assert_eq!(wide(&narrow), 320);
+    catalog.frame(route(320), "10:1", take()).await.unwrap();
+    catalog.frame(route(640), "10:1", take()).await.unwrap();
+    assert_eq!((taken.get(), files(&world)), (1, 2));
+
+    // The file is another one now: nothing of the one before stays once both are asked for.
+    catalog.frame(route(320), "11:2", take()).await.unwrap();
+    assert_eq!((taken.get(), files(&world)), (2, 2));
+
+    // Without a tool to take one, there is none, and it is tried again.
+    let none = catalog.frame(route(320), "12:3", async { None }).await;
+    assert!(matches!(none, Err(CatalogError::Image(_))));
+}
+
 #[tokio::test]
 async fn a_poster_is_handed_out_as_its_file_in_the_cache() {
     let world = knowing_the_show().await;
     assert_eq!(world.catalog.poster_file(AnilistId(99)).await, None);
-    serves(&world, "/covers/7-large.png", picture()).await;
+    serves(&world, "/covers/7-extra.png", picture()).await;
 
     let file = world.catalog.poster_file(SHOW).await.unwrap();
 
@@ -224,8 +307,8 @@ async fn a_poster_is_handed_out_as_its_file_in_the_cache() {
 async fn requests_for_one_picture_share_one_download() {
     let world = knowing_the_show().await;
     let slow = picture().set_delay(std::time::Duration::from_millis(100));
-    serves(&world, "/covers/7-large.png", slow).await;
-    let asked = route("cover/7/large");
+    serves(&world, "/covers/7-extra.png", slow).await;
+    let asked = route("cover/7/160");
     let catalog = &world.catalog;
 
     let (a, b, c) = tokio::join!(
@@ -240,7 +323,7 @@ async fn requests_for_one_picture_share_one_download() {
 
 /// Why the card cover of the show was refused, which also keeps nothing.
 async fn refusal(world: &World) -> String {
-    let result = world.catalog.image(route("cover/7/large")).await;
+    let result = world.catalog.image(route("cover/7/160")).await;
     let error = result.unwrap_err();
     assert!(matches!(error, CatalogError::Image(_)));
     assert_eq!(files(world), 0);
@@ -255,7 +338,7 @@ async fn what_is_no_picture_or_is_not_there_is_refused_and_not_kept() {
         (ResponseTemplate::new(404), "HTTP 404"),
     ] {
         let world = knowing_the_show().await;
-        serves(&world, "/covers/7-large.png", response).await;
+        serves(&world, "/covers/7-extra.png", response).await;
 
         let error = refusal(&world).await;
 
@@ -297,7 +380,7 @@ fn server_that_names_no_length() -> SocketAddr {
 async fn a_picture_over_the_limit_is_refused_when_its_length_is_named() {
     let world = knowing_the_show().await;
     let response = ResponseTemplate::new(200).set_body_bytes(oversized());
-    serves(&world, "/covers/7-large.png", response).await;
+    serves(&world, "/covers/7-extra.png", response).await;
 
     let error = refusal(&world).await;
 
@@ -325,7 +408,7 @@ async fn a_picture_over_the_limit_is_refused_when_its_length_is_not_named() {
 async fn a_redirect_out_of_the_allowed_hosts_is_not_followed() {
     let world = knowing_the_show().await;
     let away = ResponseTemplate::new(302).insert_header("location", "https://example.com/a.png");
-    serves(&world, "/covers/7-large.png", away).await;
+    serves(&world, "/covers/7-extra.png", away).await;
 
     let error = refusal(&world).await;
 
@@ -339,7 +422,7 @@ async fn a_redirect_out_of_the_allowed_hosts_is_not_followed() {
 async fn a_show_without_data_has_no_picture_and_nothing_is_asked() {
     let world = World::new().await;
 
-    let result = world.catalog.image(route("cover/7/large")).await;
+    let result = world.catalog.image(route("cover/7/160")).await;
 
     assert!(matches!(result, Err(CatalogError::Image(_))));
     assert_eq!(downloads(&world).await, 0);
@@ -348,7 +431,7 @@ async fn a_show_without_data_has_no_picture_and_nothing_is_asked() {
 #[tokio::test]
 async fn the_picture_used_longest_ago_goes_when_the_cache_is_full() {
     let world = knowing_the_show().await;
-    serves(&world, "/covers/7-large.png", picture()).await;
+    serves(&world, "/covers/7-extra.png", picture()).await;
     // Two rows that together with a third are over the limit of 500 MB.
     for (key, used) in [("banner:1", 1), ("banner:2", 2)] {
         world
@@ -368,18 +451,11 @@ async fn the_picture_used_longest_ago_goes_when_the_cache_is_full() {
     std::fs::write(folder.join("banner-1"), PNG).unwrap();
     std::fs::write(folder.join("banner-2"), PNG).unwrap();
 
-    world.catalog.image(route("cover/7/large")).await.unwrap();
+    world.catalog.image(route("cover/7/160")).await.unwrap();
 
     assert_eq!(world.database.image("banner:1").await.unwrap(), None);
     assert!(world.database.image("banner:2").await.unwrap().is_some());
-    assert!(
-        world
-            .database
-            .image("cover:7:large")
-            .await
-            .unwrap()
-            .is_some()
-    );
+    assert!(world.database.image("cover:7").await.unwrap().is_some());
     assert!(!folder.join("banner-1").exists());
     assert!(folder.join("banner-2").exists());
 }
@@ -387,15 +463,10 @@ async fn the_picture_used_longest_ago_goes_when_the_cache_is_full() {
 #[tokio::test]
 async fn a_damaged_file_is_fetched_again_and_replaced() {
     let world = knowing_the_show().await;
-    serves(&world, "/covers/7-large.png", picture()).await;
-    let asked = route("cover/7/large");
+    serves(&world, "/covers/7-extra.png", picture()).await;
+    let asked = route("cover/7/160");
     world.catalog.image(asked).await.unwrap();
-    let row = world
-        .database
-        .image("cover:7:large")
-        .await
-        .unwrap()
-        .unwrap();
+    let row = world.database.image("cover:7").await.unwrap().unwrap();
     let file = world.folder.path().join("images").join(&row.file);
     std::fs::write(&file, "cut off").unwrap();
 
@@ -409,8 +480,8 @@ async fn a_damaged_file_is_fetched_again_and_replaced() {
 #[tokio::test]
 async fn the_start_removes_old_shows_and_files_that_nothing_names() {
     let world = knowing_the_show().await;
-    serves(&world, "/covers/7-large.png", picture()).await;
-    world.catalog.image(route("cover/7/large")).await.unwrap();
+    serves(&world, "/covers/7-extra.png", picture()).await;
+    world.catalog.image(route("cover/7/160")).await.unwrap();
     let left = world.folder.path().join("images").join("aa");
     std::fs::create_dir_all(&left).unwrap();
     std::fs::write(left.join("moonreel-Left01"), "half").unwrap();
@@ -464,39 +535,26 @@ async fn the_answer_about_a_flagged_show_does_not_wait_for_its_picture() {
     world.database.put_show(&old, 1).await.unwrap();
     let mut adult = media(SHOW.0);
     adult["isAdult"] = json!(true);
-    world.answers(json!({ "Page": { "media": [adult] } })).await;
-    let result = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge {
-                token: "token".into(),
-            },
-        },
-        title: "Old".into(),
-        anilist_id: Some(SHOW),
-        local_id: None,
-        mal_id: None,
-    };
+    world.answers(json!({ "Media": adult })).await;
 
     world.catalog.set_http(client(pictures));
-    let download = world.catalog.image(route("cover/7/large"));
-    let search = async {
+    let download = world.catalog.image(route("cover/7/160"));
+    let refresh = async {
         arrived.await.unwrap();
         // The download has its client already.
         world.catalog.set_http(client(*world.server.address()));
-        let results = [result];
-        let matched = world.catalog.match_results(&results).await;
+        let refreshed = world.catalog.refresh_show(SHOW).await;
         release.send(()).unwrap();
-        matched
+        refreshed
     };
-    let (picture, matched) = tokio::join!(download, search);
+    let (picture, refreshed) = tokio::join!(download, refresh);
 
     // It is, only if nobody waited for it: a download that is waited for runs out of time.
     assert_eq!(picture.unwrap().bytes, PNG);
-    assert_eq!(matched.results[0].outcome, MatchOutcome::Hidden);
+    refreshed.unwrap();
     assert_eq!(world.database.show(SHOW).await.unwrap(), None);
     // It was kept after the show was gone, and goes all the same.
-    let row = async || world.database.image("cover:7:large").await.unwrap();
+    let row = async || world.database.image("cover:7").await.unwrap();
     while row().await.is_some() || files(&world) > 0 {
         tokio::task::yield_now().await;
     }
@@ -506,16 +564,13 @@ async fn the_answer_about_a_flagged_show_does_not_wait_for_its_picture() {
 async fn cleared_pictures_are_asked_for_again() {
     let world = knowing_the_show().await;
     serves(&world, "/covers/7-extra.png", picture()).await;
-    let asked = route("cover/7/extra_large");
+    let asked = route("cover/7/160");
     world.catalog.image(asked).await.unwrap();
 
     world.catalog.clear_images().await.unwrap();
 
     assert_eq!(files(&world), 0);
-    assert_eq!(
-        world.database.image("cover:7:extra_large").await.unwrap(),
-        None
-    );
+    assert_eq!(world.database.image("cover:7").await.unwrap(), None);
     // The show stays.
     assert!(world.database.show(SHOW).await.unwrap().is_some());
     world.catalog.image(asked).await.unwrap();
@@ -532,7 +587,7 @@ async fn clearing_what_was_fetched_keeps_the_shows_of_the_library() {
             "season": { "media": [] }
         }))
         .await;
-    world.catalog.refresh_home().await.unwrap();
+    refresh_lists(&world).await;
     world
         .database
         .set_library_status(SHOW, LibraryStatus::Watching, unix_now())
@@ -543,6 +598,37 @@ async fn clearing_what_was_fetched_keeps_the_shows_of_the_library() {
 
     assert!(world.database.show(SHOW).await.unwrap().is_some());
     assert_eq!(world.database.show(AnilistId(2)).await.unwrap(), None);
-    let home = world.catalog.home().await.unwrap();
-    assert!(home.trending.stale && home.trending.fetched_at.is_none());
+    let [trending, _] = lists(&world).await;
+    assert!(trending.stale && trending.fetched_at.is_none());
+}
+
+#[tokio::test]
+async fn a_part_of_the_episodes_does_not_stand_for_all_of_them() {
+    let world = World::new().await;
+    let of_the_show =
+        json!({ "data": [{ "relationships": { "item": { "data": { "id": "9" } } } }] });
+    let answer = ResponseTemplate::new(200).set_body_json(of_the_show);
+    serves(&world, "/mappings", answer).await;
+    let page = |offset: &str, body: Option<Value>| {
+        let answer = match body {
+            Some(body) => ResponseTemplate::new(200).set_body_json(body),
+            None => ResponseTemplate::new(503),
+        };
+        Mock::given(path("/anime/9/episodes"))
+            .and(query_param("page[offset]", offset))
+            .respond_with(answer)
+    };
+    let of_an_episode = json!({ "attributes": { "number": 1, "canonicalTitle": "One" } });
+    let first = json!({ "data": [of_an_episode], "links": { "next": "more" } });
+    page("0", Some(first)).mount(&world.server).await;
+    let gone = page("20", None).mount_as_scoped(&world.server).await;
+
+    assert_eq!(world.catalog.episode_metadata(SHOW).await.unwrap(), []);
+
+    // It is asked for again, and not in seven days.
+    drop(gone);
+    let last = json!({ "data": [] });
+    page("20", Some(last)).mount(&world.server).await;
+    let episodes = world.catalog.episode_metadata(SHOW).await.unwrap();
+    assert_eq!(episodes[0].title.as_deref(), Some("One"));
 }

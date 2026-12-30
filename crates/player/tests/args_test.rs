@@ -3,7 +3,6 @@
 
 use std::path::Path;
 
-use moonreel_common::ids::StreamLink;
 use moonreel_player::LocalFile;
 use moonreel_player::args::{
     MpvOptions, custom_command_line, mpv_command_line, mpv_options, mpv_play_command_line,
@@ -14,21 +13,17 @@ use moonreel_tools::process::Arg;
 use moonreel_tools::version::Version;
 use serde_json::{Value, json};
 
-fn link() -> StreamLink {
-    StreamLink {
-        quality: "1080p".into(),
-        server: "a".into(),
-        url: "https://example.invalid/master.m3u8".into(),
-        referer: None,
-        origin: None,
-        hls: false,
-        audio_url: None,
-        subtitle_url: None,
+const PATH: &str = "/videos/Big Show/Big Show 2.5.mkv";
+
+fn file() -> LocalFile {
+    LocalFile {
+        path: PATH.into(),
+        ..LocalFile::default()
     }
 }
 
-fn media(link: &StreamLink) -> Media {
-    Media::of("Big Show Episode 2.5".into(), link)
+fn media(file: &LocalFile) -> Media {
+    Media::of("Big Show Episode 2.5".into(), file)
 }
 
 /// The value of a property that is written before every load.
@@ -40,11 +35,9 @@ fn value(options: &MpvOptions, name: &str) -> Option<Value> {
 }
 
 #[test]
-fn a_plain_link_takes_back_what_the_last_one_set() {
-    let options = mpv_options(&media(&link()));
-    for name in ["referrer", "http-header-fields", "audio-files", "sub-files"] {
-        assert_eq!(value(&options, name), None, "{name}");
-    }
+fn a_file_alone_takes_back_what_the_last_one_set() {
+    let options = mpv_options(&media(&file()));
+    assert_eq!(value(&options, "sub-files"), None);
     let expected = [
         ("force-media-title", json!("Big Show Episode 2.5")),
         ("start", json!("none")),
@@ -53,6 +46,8 @@ fn a_plain_link_takes_back_what_the_last_one_set() {
         ("sid", json!("auto")),
         ("sub-visibility", json!(true)),
         ("sub-scale", json!(1.0)),
+        ("sub-delay", json!(0.0)),
+        ("audio-delay", json!(0.0)),
         ("volume", json!(100)),
         ("mute", json!(false)),
         ("speed", json!(1.0)),
@@ -61,62 +56,29 @@ fn a_plain_link_takes_back_what_the_last_one_set() {
     for (name, expected) in &expected {
         assert_eq!(value(&options, name).as_ref(), Some(expected), "{name}");
     }
-    assert_eq!(options.properties.len(), 4 + expected.len());
-    assert_eq!(options.load, []);
+    assert_eq!(options.properties.len(), 1 + expected.len());
+    // The player must not look for subtitle files itself.
+    assert_eq!(options.load, [("sub-auto", "no")]);
 }
 
 #[test]
-fn addresses_reach_the_player_whole() {
+fn the_subtitle_files_reach_the_player_whole() {
     let awkward = [
-        "https://example.invalid/a b.m3u8",
-        "https://example.invalid/it's \"quoted\"",
-        "https://example.invalid/100%25/%7Epath",
-        "https://example.invalid:8443/a:b;c,d",
-        "https://example.invalid/?x=1&y=$(id)`id`",
+        "/videos/a b.ass",
+        "/videos/it's \"quoted\".srt",
+        "/videos/100%25/%7Epath.vtt",
+        "/videos/a:b;c,d.ass",
+        "/videos/x=1&y=$(id)`id`.srt",
     ];
-    for address in awkward {
-        let text = || Some(address.to_owned());
-        let options = mpv_options(&media(&StreamLink {
-            referer: text(),
-            origin: text(),
-            audio_url: text(),
-            subtitle_url: text(),
-            ..link()
+    for path in awkward {
+        let options = mpv_options(&media(&LocalFile {
+            sidecar: Some(path.into()),
+            extra_sidecars: vec![format!("{path}.2")],
+            ..file()
         }));
-        assert_eq!(value(&options, "referrer"), Some(json!(address)));
-        assert_eq!(value(&options, "audio-files"), Some(json!([address])));
-        assert_eq!(value(&options, "sub-files"), Some(json!([address])));
-        assert_eq!(
-            value(&options, "http-header-fields"),
-            Some(json!([format!("Origin: {address}")]))
-        );
-    }
-}
-
-#[test]
-fn hls_is_forced_only_without_a_subtitle_file() {
-    let subtitle = Some("https://example.invalid/subs.vtt".to_owned());
-    let rows = [
-        (false, None, false),
-        (true, None, true),
-        (true, subtitle.clone(), false),
-        (false, subtitle, false),
-    ];
-    for (hls, subtitle_url, forced) in rows {
-        let options = mpv_options(&media(&StreamLink {
-            hls,
-            subtitle_url,
-            ..link()
-        }));
-        let expected: &[_] = if forced {
-            &[("demuxer-lavf-format", "hls")]
-        } else {
-            &[]
-        };
-        assert_eq!(options.load, expected);
-        // Never as a property, not even to take it back.
-        let names = options.properties.iter().map(|(name, _)| *name);
-        assert!(!names.into_iter().any(|name| name == "demuxer-lavf-format"));
+        // A list stays a list. Joined into one text, a path with a separator in it would break.
+        let both = json!([path, format!("{path}.2")]);
+        assert_eq!(value(&options, "sub-files"), Some(both));
     }
 }
 
@@ -130,7 +92,7 @@ fn the_state_of_the_session_goes_with_the_file() {
         speed: 1.5,
         subtitles_visible: false,
         subtitle_scale: 0.75,
-        ..media(&link())
+        ..media(&file())
     });
     let expected = [
         ("start", json!("734.25")),
@@ -201,56 +163,52 @@ fn an_mpv_is_not_given_an_option_it_does_not_know() {
     for (version, expected) in cases {
         let line = words(&mpv_command_line(&[], version, Path::new("/run/a.sock")));
         assert_eq!(line.contains(&autocreate), expected, "{version:?}");
-        let line = words(&mpv_play_command_line(&[], version, &media(&link())));
+        let line = words(&mpv_play_command_line(&[], version, &media(&file())));
         assert_eq!(line.contains(&autocreate), expected, "{version:?}");
     }
 }
 
-// Command lines. A stream's values are text from elsewhere: none may become a second argument,
+// Command lines. A path and a title are text from elsewhere: none may become a second argument,
 // an option or a placeholder.
 
-const URL: &str = "https://example.invalid/a b/%20,x:y/'\"q\".m3u8?t=1&u={referer}";
+const AWKWARD: &str = "/videos/a b/%20,x:y/'\"q\" #1 {referer}.mkv";
+const SUBTITLES: &str = "/videos/a b/sub title, 1:2 #cut.en.ass";
 
-fn awkward() -> StreamLink {
-    StreamLink {
-        url: URL.into(),
-        referer: Some("https://example.invalid/r %,:'\"".into()),
-        origin: Some("https://example.invalid".into()),
-        hls: true,
-        audio_url: Some("https://example.invalid/audio,1:2.m3u8".into()),
-        subtitle_url: Some("https://example.invalid/sub title.vtt#cut".into()),
-        ..link()
+fn awkward() -> LocalFile {
+    LocalFile {
+        path: AWKWARD.into(),
+        sidecar: Some(SUBTITLES.into()),
+        ..LocalFile::default()
     }
 }
 
 fn words(args: &[Arg]) -> Vec<String> {
     let word = |arg: &Arg| match arg {
         Arg::Plain(value) => value.to_string_lossy().into_owned(),
-        Arg::Query(value) | Arg::Title(value) | Arg::User(value) | Arg::Stream(value) => {
-            value.clone()
-        }
+        Arg::User(value) => value.clone(),
     };
     args.iter().map(word).collect()
 }
 
-fn of_show(link: &StreamLink) -> Media {
+fn of_show(file: &LocalFile) -> Media {
     Media {
         show: "-Big \"Show\" {url}".into(),
         episode: "2.5".into(),
-        ..media(link)
+        ..media(file)
     }
 }
 
 const OWN_INSTANCE: [&str; 2] = ["--no-one-instance", "--play-and-exit"];
 
 #[test]
-fn vlc_is_told_the_stream_the_referrer_and_the_other_files() {
+fn vlc_is_told_the_file_and_only_its_own_subtitles() {
     let cases = [
         (
-            media(&link()),
+            media(&file()),
             vec![
                 "--meta-title=Big Show Episode 2.5",
-                "https://example.invalid/master.m3u8",
+                "--no-sub-autodetect-file",
+                PATH,
             ],
         ),
         (
@@ -259,23 +217,12 @@ fn vlc_is_told_the_stream_the_referrer_and_the_other_files() {
                 ..media(&awkward())
             },
             vec![
-                "--http-referrer=https://example.invalid/r %,:'\"",
                 "--meta-title=Big Show Episode 2.5",
                 "--start-time=61.5",
-                URL,
-                ":input-slave=https://example.invalid/sub title.vtt\
-                 #https://example.invalid/audio,1:2.m3u8",
-            ],
-        ),
-        (
-            media(&StreamLink {
-                audio_url: Some("https://example.invalid/audio.m3u8".into()),
-                ..link()
-            }),
-            vec![
-                "--meta-title=Big Show Episode 2.5",
-                "https://example.invalid/master.m3u8",
-                ":input-slave=https://example.invalid/audio.m3u8",
+                "--no-sub-autodetect-file",
+                // Not as an input slave, which VLC would split at the `#`.
+                "--sub-file=/videos/a b/sub title, 1:2 #cut.en.ass",
+                AWKWARD,
             ],
         ),
     ];
@@ -287,16 +234,16 @@ fn vlc_is_told_the_stream_the_referrer_and_the_other_files() {
 
 #[test]
 fn syncplay_passes_on_what_follows_the_dashes_to_its_player() {
-    let plain = words(&syncplay_command_line(&media(&link())));
+    let plain = words(&syncplay_command_line(&media(&file())));
     assert_eq!(
         plain,
         [
-            "https://example.invalid/master.m3u8",
+            PATH,
             "--",
+            "--sub-auto=no",
             "--force-media-title=Big Show Episode 2.5",
         ]
     );
-    // A forced format would apply to the subtitle file too.
     let full = Media {
         start: 90.0,
         ..media(&awkward())
@@ -304,22 +251,14 @@ fn syncplay_passes_on_what_follows_the_dashes_to_its_player() {
     assert_eq!(
         words(&syncplay_command_line(&full)),
         [
-            URL,
+            AWKWARD,
             "--",
-            "--referrer=https://example.invalid/r %,:'\"",
-            "--http-header-fields=Origin: https://example.invalid",
-            "--audio-file=https://example.invalid/audio,1:2.m3u8",
-            "--sub-file=https://example.invalid/sub title.vtt#cut",
+            "--sub-auto=no",
+            "--sub-file=/videos/a b/sub title, 1:2 #cut.en.ass",
             "--force-media-title=Big Show Episode 2.5",
             "--start=90",
         ]
     );
-    let hls = StreamLink {
-        hls: true,
-        ..link()
-    };
-    let hls = words(&syncplay_command_line(&media(&hls)));
-    assert_eq!(hls[2], "--demuxer-lavf-format=hls");
 }
 
 #[test]
@@ -327,9 +266,8 @@ fn each_placeholder_stays_inside_its_argument() {
     let template: Vec<String> = [
         "/opt/my player/{url}",
         "{url}",
-        "--referrer={referer}",
-        "{title}|{episode}|{origin}",
-        "{audio}",
+        "--sub={subtitle}",
+        "{title}|{episode}",
         "{subtitle}",
         "{unknown} {url {title}",
         "",
@@ -345,11 +283,10 @@ fn each_placeholder_stays_inside_its_argument() {
     assert_eq!(
         words(&args),
         [
-            URL,
-            "--referrer=https://example.invalid/r %,:'\"",
-            "-Big \"Show\" {url}|2.5|https://example.invalid",
-            "https://example.invalid/audio,1:2.m3u8",
-            "https://example.invalid/sub title.vtt#cut",
+            AWKWARD,
+            "--sub=/videos/a b/sub title, 1:2 #cut.en.ass",
+            "-Big \"Show\" {url}|2.5",
+            SUBTITLES,
             "{unknown} {url -Big \"Show\" {url}",
             "",
             "100%",
@@ -359,17 +296,33 @@ fn each_placeholder_stays_inside_its_argument() {
 
 #[test]
 fn an_argument_that_is_only_an_empty_placeholder_is_left_out() {
-    let template: Vec<String> = ["cast", "{referer}", "--sub={subtitle}", "{audio}", "{url}"]
+    let template: Vec<String> = ["cast", "{subtitle}", "--sub={subtitle}", "{url}"]
         .map(String::from)
         .into();
 
-    let (_, args) = custom_command_line(&template, &media(&link())).unwrap();
+    let (_, args) = custom_command_line(&template, &media(&file())).unwrap();
 
-    assert_eq!(
-        words(&args),
-        ["--sub=", "https://example.invalid/master.m3u8"]
-    );
-    assert_eq!(custom_command_line(&[], &media(&link())), None);
+    assert_eq!(words(&args), ["--sub=", PATH]);
+    assert_eq!(custom_command_line(&[], &media(&file())), None);
+}
+
+/// A command written for version 0.1 may name what only a stream had.
+#[test]
+fn the_placeholders_of_a_stream_are_empty() {
+    let template: Vec<String> = [
+        "cast",
+        "{referer}",
+        "{origin}",
+        "{audio}",
+        "--referrer={referer}",
+        "{url}",
+    ]
+    .map(String::from)
+    .into();
+
+    let (_, args) = custom_command_line(&template, &media(&awkward())).unwrap();
+
+    assert_eq!(words(&args), ["--referrer=", AWKWARD]);
 }
 
 #[test]
@@ -389,10 +342,7 @@ fn mpv_without_a_socket_gets_the_file_on_its_command_line() {
         "--keep-open=no",
         "--script-opts-append=autoload-disabled=yes",
         "--no-terminal",
-        "--referrer=https://example.invalid/r %,:'\"",
-        "--http-header-fields-append=Origin: https://example.invalid",
-        "--audio-files-append=https://example.invalid/audio,1:2.m3u8",
-        "--sub-files-append=https://example.invalid/sub title.vtt#cut",
+        "--sub-files-append=/videos/a b/sub title, 1:2 #cut.en.ass",
         "--force-media-title=Big Show Episode 2.5",
         "--start=30",
         "--resume-playback=no",
@@ -400,52 +350,16 @@ fn mpv_without_a_socket_gets_the_file_on_its_command_line() {
         "--sid=auto",
         "--sub-visibility=no",
         "--sub-scale=1.0",
+        "--sub-delay=0.0",
+        "--audio-delay=0.0",
         "--volume=100",
         "--mute=no",
         "--speed=1.0",
         "--pause=no",
+        "--sub-auto=no",
+        // What follows is a file, however it begins.
         "--",
-        URL,
+        AWKWARD,
     ];
     assert_eq!(words, expected);
-}
-
-#[test]
-fn a_downloaded_file_brings_only_its_own_subtitles() {
-    const PATH: &str = "/videos/It's 100% #1, a: ü.mp4";
-    const SUBTITLES: &str = "/videos/It's 100% #1, a: ü.en.vtt";
-    let file = LocalFile {
-        path: PATH.into(),
-        sidecar: Some(SUBTITLES.into()),
-        ..LocalFile::default()
-    };
-    let media = Media::of_file("Big Show Episode 1".into(), &file);
-
-    let options = mpv_options(&media);
-    assert_eq!(value(&options, "sub-files"), Some(json!([SUBTITLES])));
-    for name in ["referrer", "http-header-fields", "audio-files"] {
-        assert_eq!(value(&options, name), None, "{name}");
-    }
-    assert_eq!(options.load, [("sub-auto", "no")]);
-    let alone = words(&mpv_play_command_line(&[], None, &media));
-    assert!(alone.contains(&"--sub-auto=no".into()));
-    assert!(alone.ends_with(&["--".into(), PATH.into()]));
-
-    let subtitles = format!("--sub-file={SUBTITLES}");
-    let title = "Big Show Episode 1";
-    let vlc = words(&vlc_command_line(&media));
-    let own = [
-        &format!("--meta-title={title}"),
-        "--no-sub-autodetect-file",
-        &subtitles,
-        PATH,
-    ];
-    assert!(vlc.ends_with(&own.map(String::from)), "{vlc:?}");
-    let syncplay = words(&syncplay_command_line(&media));
-    let forced = format!("--force-media-title={title}");
-    assert_eq!(syncplay, [PATH, "--", "--sub-auto=no", &subtitles, &forced]);
-
-    let template = ["play", "{url}", "{subtitle}", "{referer}"].map(String::from);
-    let (_, custom) = custom_command_line(&template, &media).unwrap();
-    assert_eq!(words(&custom), [PATH, SUBTITLES]);
 }

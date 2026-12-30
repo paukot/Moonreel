@@ -10,10 +10,12 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use moonreel_catalog::CatalogError;
-use moonreel_catalog::anilist::{AnilistClient, Limiter, Priority};
+use moonreel_catalog::anilist::{
+    AnilistClient, DiscoverQuery, Limiter, ListQuery, Priority, ShowSet,
+};
 use moonreel_common::error::{CommandError, ErrorParam};
 use moonreel_common::http::{Connection, HttpClient};
-use moonreel_common::ids::AnilistId;
+use moonreel_common::ids::{AnilistId, MalId};
 use serde_json::{Value, json};
 use wiremock::matchers::method;
 use wiremock::{Mock, ResponseTemplate};
@@ -97,6 +99,38 @@ async fn an_adult_entry_is_nothing() {
 }
 
 #[tokio::test]
+async fn shows_are_asked_by_their_myanimelist_ids_fifty_to_a_request() {
+    let world = World::new().await;
+    let mut known = media(1);
+    known["idMal"] = json!(101);
+    let mut adult = media(2);
+    adult["idMal"] = json!(102);
+    adult["isAdult"] = json!(true);
+    world
+        .answers(json!({ "Page": { "media": [known, adult] } }))
+        .await;
+    let ids: Vec<_> = (101..=160).map(MalId).collect();
+
+    let found = client(&world)
+        .by_mal_ids(&ids, Priority::Background)
+        .await
+        .unwrap();
+
+    let kept: Vec<_> = found
+        .iter()
+        .map(|show| (show.mal_id, show.anilist_id))
+        .collect();
+    assert_eq!(kept, [(Some(MalId(101)), AnilistId(1)); 2]);
+    let sent = world.queries().await;
+    let lengths: Vec<_> = sent
+        .iter()
+        .map(|query| query["variables"]["ids"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(lengths, [50, 10]);
+    assert!(text(&sent[0]).contains("media(idMal_in: $ids, type: ANIME)"));
+}
+
+#[tokio::test]
 async fn ids_go_fifty_to_a_request_and_adult_ones_are_dropped() {
     let world = World::new().await;
     let mut adult = media(2);
@@ -153,33 +187,56 @@ async fn ten_titles_share_a_request_and_go_in_as_variables() {
 }
 
 #[tokio::test]
-async fn the_home_lists_come_in_one_request_and_only_those_asked_for() {
+async fn named_lists_come_in_one_request_and_only_those_asked_for() {
     let world = World::new().await;
     world
-        .answers(json!({ "trending": { "media": [media(1)] }, "season": { "media": [] } }))
+        .answers(json!({
+            "trending": { "media": [media(1)] },
+            "season": { "media": [] },
+            "genre2": { "media": [media(2)] }
+        }))
         .await;
     let client = client(&world);
+    let season = ListQuery::Season {
+        name: "FALL",
+        year: 2026,
+    };
+    let genre = ListQuery::Genre("Drama".into());
 
-    let both = client
-        .home(true, Some(("FALL", 2026)), Priority::Visible)
+    let lists = client
+        .lists(&[ListQuery::Trending, season, genre], Priority::Visible)
         .await
         .unwrap();
-    client.home(true, None, Priority::Visible).await.unwrap();
+    client
+        .lists(&[ListQuery::Trending], Priority::Visible)
+        .await
+        .unwrap();
 
-    assert_eq!(both.trending.unwrap().len(), 1);
-    assert_eq!(both.season.unwrap().len(), 0);
+    let sizes: Vec<_> = lists.iter().map(Vec::len).collect();
+    assert_eq!(sizes, [1, 0, 1]);
     let sent = world.queries().await;
     assert_eq!(
         sent[0]["variables"],
-        json!({ "season": "FALL", "year": 2026 })
+        json!({ "season": "FALL", "seasonYear": 2026, "genre2": "Drama" })
     );
     assert!(text(&sent[0]).contains("trending: Page(perPage: 20)"));
     assert!(text(&sent[0]).contains("sort: TRENDING_DESC, isAdult: false"));
     assert!(text(&sent[0]).contains("season: Page(perPage: 50)"));
     assert!(text(&sent[0]).contains("sort: POPULARITY_DESC, isAdult: false"));
+    assert!(text(&sent[0]).contains("genre: $genre2"));
     // A declared variable that nothing uses would be an error.
-    assert!(!text(&sent[1]).contains("$season"));
-    assert!(!text(&sent[1]).contains("season:"));
+    assert!(text(&sent[1]).starts_with("query { trending:"));
+}
+
+#[tokio::test]
+async fn a_list_that_was_asked_for_and_is_not_there_is_a_bad_answer() {
+    let world = World::new().await;
+    world.answers(json!({ "trending": null })).await;
+
+    let asked = [ListQuery::Popular];
+    let lists = client(&world).lists(&asked, Priority::Visible).await;
+
+    assert!(matches!(lists, Err(CatalogError::BadResponse(_))));
 }
 
 #[tokio::test]
@@ -396,41 +453,269 @@ async fn the_first_answer_after_a_failure_is_told_once_and_a_failure_never() {
     assert!(!woken(&client).await);
 }
 
+/// A page of the filtered catalog without shows.
+fn no_page() -> Value {
+    json!({ "Page": {
+        "pageInfo": { "currentPage": 1, "hasNextPage": false, "total": 0 },
+        "media": []
+    } })
+}
+
 #[tokio::test]
-async fn discover_omits_null_filter_variables() {
+async fn discover_leaves_out_the_filters_that_are_not_set() {
     let world = World::new().await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": {
-                "Page": {
-                    "pageInfo": { "currentPage": 1, "hasNextPage": false, "total": 0 },
-                    "media": []
-                }
-            }
-        })))
-        .expect(1)
-        .mount(&world.server)
-        .await;
-    let client = client(&world);
-
-    let filter = moonreel_catalog::anilist::DiscoverQuery {
-        search: Some("frieren".into()),
-        genre: None,
-        season: None,
-        year: None,
-        format: None,
-        status: None,
+    world.answers(no_page()).await;
+    let filter = DiscoverQuery {
+        search: Some(" frieren ".into()),
         sort: Some("trending".into()),
-        page: Some(1),
+        ..Default::default()
     };
-    client.discover(&filter, Priority::Visible).await.unwrap();
 
-    let requests = world.server.received_requests().await.unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
-    let vars = body["variables"].as_object().unwrap();
-    assert_eq!(vars.get("search"), Some(&json!("frieren")));
-    assert_eq!(vars.get("sort"), Some(&json!(["SEARCH_MATCH"])));
-    for omitted in ["genre", "season", "seasonYear", "format", "status"] {
-        assert!(!vars.contains_key(omitted), "must omit null {omitted}");
-    }
+    let page = client(&world)
+        .discover(&filter, &ShowSet::All, Priority::Visible)
+        .await
+        .unwrap();
+
+    assert!(!page.has_next_page);
+    let sent = &world.queries().await[0];
+    assert_eq!(
+        sent["variables"],
+        json!({ "page": 1, "perPage": 50, "sort": ["SEARCH_MATCH"], "search": "frieren" })
+    );
+    assert!(
+        text(sent).contains("media(type: ANIME, isAdult: false, sort: $sort, search: $search)")
+    );
+}
+
+#[tokio::test]
+async fn discover_sends_every_filter_with_both_ends_of_a_range_in_it() {
+    let world = World::new().await;
+    world.answers(no_page()).await;
+    let words = |word: &str| vec![word.to_owned()];
+    let filter = DiscoverQuery {
+        genres: vec!["Drama".into(), "Mystery".into()],
+        tags: words("Ships"),
+        without_tags: words("Gore"),
+        season: Some("FALL".into()),
+        year: Some(2026),
+        year_from: Some(2020),
+        year_to: Some(2026),
+        formats: words("TV"),
+        statuses: words("FINISHED"),
+        sources: words("MANGA"),
+        country: Some("JP".into()),
+        score_from: Some(70),
+        score_to: Some(100),
+        // Nothing is below it, and AniList knows no number before 0.
+        episodes_from: Some(0),
+        episodes_to: Some(13),
+        minutes_from: Some(20),
+        minutes_to: Some(30),
+        sort: Some("newest".into()),
+        page: Some(3),
+        ..Default::default()
+    };
+
+    client(&world)
+        .discover(
+            &filter,
+            &ShowSet::These(vec![AnilistId(4)]),
+            Priority::Visible,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        world.queries().await[0]["variables"],
+        json!({
+            "page": 3,
+            "perPage": 50,
+            "sort": ["START_DATE_DESC"],
+            "genre_in": ["Drama", "Mystery"],
+            "tag_in": ["Ships"],
+            "tag_not_in": ["Gore"],
+            "season": "FALL",
+            "seasonYear": 2026,
+            "startDate_greater": 20_199_999,
+            "startDate_lesser": 20_270_000,
+            "format_in": ["TV"],
+            "status_in": ["FINISHED"],
+            "source_in": ["MANGA"],
+            "countryOfOrigin": "JP",
+            "averageScore_greater": 69,
+            "averageScore_lesser": 101,
+            "episodes_lesser": 14,
+            "duration_greater": 19,
+            "duration_lesser": 31,
+            "id_in": [4]
+        })
+    );
+}
+
+#[tokio::test]
+async fn the_shows_of_a_studio_are_filtered_here() {
+    let world = World::new().await;
+    let show = |id: u32, changes: Value| {
+        let mut show = media(id);
+        show["type"] = json!("ANIME");
+        show["source"] = json!("MANGA");
+        show["countryOfOrigin"] = json!("JP");
+        show["startDate"] = json!({ "year": 2026, "month": 10, "day": 1 });
+        show["tags"] = json!([{ "name": "Ships", "rank": 90 }]);
+        for (name, value) in changes.as_object().unwrap() {
+            show[name] = value.clone();
+        }
+        show
+    };
+    let shows = [
+        show(1, json!({})),
+        show(2, json!({ "genres": ["Comedy"] })),
+        show(
+            3,
+            json!({ "tags": [{ "name": "Ships" }, { "name": "Gore" }] }),
+        ),
+        show(4, json!({ "averageScore": null })),
+        show(
+            5,
+            json!({ "startDate": { "year": 2019, "month": null, "day": null } }),
+        ),
+        show(6, json!({ "source": "ORIGINAL" })),
+        show(7, json!({ "countryOfOrigin": "CN" })),
+        show(8, json!({ "episodes": 26 })),
+        show(9, json!({ "format": "MOVIE" })),
+        show(10, json!({ "type": "MANGA" })),
+        show(11, json!({ "isAdult": true })),
+        show(12, json!({ "tags": [] })),
+    ];
+    world
+        .answers(json!({ "Studio": {
+            "id": 3, "name": "Studio", "isAnimationStudio": true,
+            "media": {
+                "pageInfo": { "currentPage": 2, "hasNextPage": true, "total": 60 },
+                "nodes": shows
+            }
+        } }))
+        .await;
+    let filter = DiscoverQuery {
+        search: Some("lightHOUSE".into()),
+        genres: vec!["Drama".into()],
+        tags: vec!["Ships".into()],
+        without_tags: vec!["Gore".into()],
+        year_from: Some(2020),
+        formats: vec!["TV".into()],
+        sources: vec!["MANGA".into()],
+        country: Some("JP".into()),
+        score_from: Some(50),
+        episodes_to: Some(12),
+        studio: Some(3),
+        sort: Some("score".into()),
+        page: Some(2),
+        ..Default::default()
+    };
+
+    let page = client(&world)
+        .discover(&filter, &ShowSet::All, Priority::Visible)
+        .await
+        .unwrap();
+
+    let ids: Vec<_> = page.shows.iter().map(|show| show.anilist_id.0).collect();
+    assert_eq!(ids, [1]);
+    assert_eq!((page.current_page, page.has_next_page), (2, true));
+    // What only the filter needed is not kept: the show's page asks for all of it.
+    assert!(page.shows[0].extra.tags.is_empty());
+    let sent = &world.queries().await[0];
+    assert_eq!(
+        sent["variables"],
+        json!({ "id": 3, "page": 2, "sort": ["SCORE_DESC"] })
+    );
+}
+
+#[tokio::test]
+async fn a_show_brings_its_numbers_links_and_reviews() {
+    let world = World::new().await;
+    let mut show = media(7);
+    show["description"] = json!("Night. ".repeat(60));
+    show["studios"] = json!({ "edges": [
+        { "isMain": true, "node": { "id": 3, "name": "Studio" } },
+        { "isMain": false, "node": { "id": 4, "name": "Producer" } }
+    ] });
+    show["characters"] = json!({ "edges": [{
+        "role": "MAIN",
+        "node": { "id": 11, "name": { "full": "Keeper" }, "image": { "medium": "k" } },
+        "voiceActors": [{
+            "id": 12, "name": { "full": "Voice" }, "languageV2": "Japanese", "image": null
+        }]
+    }] });
+    show["staff"] = json!({ "edges": [{
+        "role": "Director", "node": { "id": 13, "name": { "full": "Someone" }, "image": null }
+    }] });
+    show["relations"] = json!({ "edges": [{ "relationType": "SEQUEL", "node": {
+        "id": 8, "type": "ANIME", "format": "TV", "isAdult": false,
+        "title": { "romaji": "Next", "english": null },
+        "coverImage": { "large": "cover", "color": "#123456" }
+    } }] });
+    show["rankings"] = json!([{
+        "rank": 3, "type": "RATED", "format": "TV", "year": 2026, "season": null, "allTime": false
+    }]);
+    show["stats"] = json!({
+        "scoreDistribution": [{ "score": 80, "amount": 5 }],
+        "statusDistribution": [{ "status": "CURRENT", "amount": 9 }]
+    });
+    let link = |site: &str, url: Value, disabled: bool| {
+        json!({ "site": site, "url": url, "type": "INFO", "language": null,
+                "isDisabled": disabled })
+    };
+    show["externalLinks"] = json!([
+        link("Official", json!("https://example.org"), false),
+        link("Gone", json!("https://example.com"), true),
+        link("Script", json!("javascript:alert(1)"), false),
+        link("Empty", json!(null), false)
+    ]);
+    let review = |id: u32, private: bool| {
+        json!({ "id": id, "summary": "Good", "score": 80, "rating": 4, "ratingAmount": 6,
+                "private": private, "user": { "name": "someone" } })
+    };
+    show["reviews"] = json!({ "nodes": [review(21, false), review(22, true)] });
+    world.answers(json!({ "Media": show })).await;
+
+    let show = client(&world).detail(AnilistId(7), Priority::Visible).await;
+
+    let show = show.unwrap().unwrap();
+    // A page keeps all of the story.
+    assert_eq!(show.synopsis.unwrap().chars().count(), 60 * 7 - 1);
+    assert_eq!(show.relations[0].cover_url.as_deref(), Some("cover"));
+    let extra = show.extra;
+    let ids = [extra.studios[0].id, extra.producers[0].id];
+    assert_eq!(ids, [Some(3), Some(4)]);
+    let character = &extra.characters[0];
+    assert_eq!((character.id, character.va_id), (Some(11), Some(12)));
+    assert_eq!(character.va_lang.as_deref(), Some("Japanese"));
+    assert_eq!(extra.staff[0].id, Some(13));
+    let ranking = &extra.rankings[0];
+    assert_eq!((ranking.rank, ranking.year), (3, Some(2026)));
+    let score = &extra.score_distribution[0];
+    assert_eq!((score.score, score.amount), (80, 5));
+    assert_eq!(extra.status_distribution[0].status, "CURRENT");
+    let links: Vec<_> = extra.external_links.iter().map(|link| &link.site).collect();
+    assert_eq!(links, ["Official"]);
+    let reviews: Vec<_> = extra.reviews.iter().map(|review| review.id).collect();
+    assert_eq!(reviews, [21]);
+    assert_eq!((extra.reviews[0].rating, extra.reviews[0].votes), (4, 6));
+}
+
+#[tokio::test]
+async fn a_list_brings_only_the_start_of_the_story() {
+    let world = World::new().await;
+    let mut show = media(7);
+    show["description"] = json!("Night. ".repeat(60));
+    world
+        .answers(json!({ "trending": { "media": [show] } }))
+        .await;
+
+    let asked = [ListQuery::Trending];
+    let lists = client(&world).lists(&asked, Priority::Visible).await;
+
+    let synopsis = lists.unwrap()[0][0].show.synopsis.clone().unwrap();
+    assert!(synopsis.ends_with("Night.…"), "{synopsis}");
+    assert!(synopsis.chars().count() <= 301);
 }

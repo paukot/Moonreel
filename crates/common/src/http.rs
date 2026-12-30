@@ -8,7 +8,6 @@
     reason = "this module is what the rule points to"
 )]
 
-use std::collections::BTreeSet;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -32,11 +31,26 @@ pub const ALLOWED_HOSTS: &[&str] = &[
 ];
 
 /// The sites Moonreel sends the user's browser to (docs/13, Network endpoints).
-pub(crate) const BROWSER_HOSTS: &[&str] = &["anilist.co", "github.com", "myanimelist.net"];
+pub(crate) const BROWSER_HOSTS: &[&str] = &[
+    "anilist.co",
+    "github.com",
+    "myanimelist.net",
+    "www.dailymotion.com",
+    "www.youtube.com",
+];
 
 /// Anybody can have a page on GitHub, so only these repositories' own pages and what lies below
 /// them are opened there.
-const GITHUB_PAGES: &[&str] = &["/pystardust/ani-cli/", "/paukot/Moonreel/"];
+const GITHUB_PAGES: &[&str] = &["/paukot/Moonreel/"];
+
+/// Of the sites for videos, the page of one video only: a trailer.
+fn is_video(url: &Url) -> bool {
+    match url.host_str() {
+        Some("www.youtube.com") => url.path() == "/watch",
+        Some("www.dailymotion.com") => url.path().starts_with("/video/"),
+        _ => true,
+    }
+}
 
 const MAX_REDIRECTS: usize = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -81,8 +95,6 @@ struct RefusedRedirect(String);
 
 #[derive(Debug, Clone, Default)]
 struct AllowList {
-    /// Besides the fixed list, see [`HttpClient::also_allowing`].
-    more: BTreeSet<String>,
     /// A mock server on this machine, as `host:port`, reached without TLS.
     test_server: Option<String>,
     /// Then nothing else is reached, whatever a list names.
@@ -95,7 +107,7 @@ impl AllowList {
         let listed = !self.is_closed
             && url.scheme() == "https"
             && url.port_or_known_default() == Some(443)
-            && (ALLOWED_HOSTS.contains(&host) || self.more.contains(host));
+            && ALLOWED_HOSTS.contains(&host);
         let is_test_server = self
             .test_server
             .as_deref()
@@ -123,8 +135,20 @@ pub fn browser_link(link: &str) -> Option<String> {
         |page: &str| url.path().starts_with(page) || page.strip_suffix('/') == Some(url.path());
     let is_known =
         url.host_str() != Some("github.com") || GITHUB_PAGES.iter().any(|page| is_below(page));
-    let listed = listed && is_known;
+    let listed = listed && is_known && is_video(&url);
     listed.then(|| url.into())
+}
+
+/// An address that AniList gives for a show, as it is handed to the user's browser: a page of
+/// the open web over TLS, and never one of this machine or its network.
+pub fn outside_link(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok()?;
+    let is_page = url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(is_public_name);
+    is_page.then(|| url.into())
 }
 
 /// A DNS name that is not one of this machine or its network, as a URL holds it.
@@ -172,7 +196,6 @@ impl HttpClient {
         let allowed = AllowList {
             test_server: Some(test_server.into()),
             is_closed: true,
-            ..AllowList::default()
         };
         Self::build("test", None, allowed)
     }
@@ -211,19 +234,6 @@ impl HttpClient {
     /// Whether this client would ask this address.
     pub fn allows(&self, url: &str) -> bool {
         self.checked(url).is_ok()
-    }
-
-    /// This client, which may also reach `hosts`. For the hosts a verified list names, and for
-    /// one download: the client is dropped with it, and no other request gets the hosts. They
-    /// follow the rules of the fixed ones, redirects included. An address of this machine or
-    /// its network is refused as before.
-    pub fn also_allowing(&self, hosts: &BTreeSet<String>) -> Result<Self, HttpError> {
-        let public = hosts.iter().filter(|host| is_public_name(host));
-        let allowed = AllowList {
-            more: public.cloned().collect(),
-            ..self.allowed.clone()
-        };
-        Self::build(&self.app_version, self.proxy.clone(), allowed)
     }
 
     pub fn get(&self, url: &str) -> Result<RequestBuilder, HttpError> {

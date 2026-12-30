@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
 import { ExportDiagnosticsDialog } from './ExportDiagnosticsDialog';
 
-const INTERNAL = ['app.internal', 'engine.internal'];
+const INTERNAL = ['app.internal'];
 
 /** Nothing for an error that has another cause. */
 export function ReportError({ code }: { code: string }) {

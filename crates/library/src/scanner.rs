@@ -9,15 +9,16 @@ use std::time::UNIX_EPOCH;
 
 use moonreel_common::time::unix_now;
 use moonreel_storage::{
-    Database, GroupKind, LibraryRoot, LocalGroup, MediaFileKind, NewLocalGroup, NewLocalMediaFile,
+    Database, GroupKind, LibraryRoot, LocalGroup, LocalMediaFile, MediaFileKind, NewLocalGroup,
+    NewLocalMediaFile,
 };
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::error::LibraryError;
 use crate::parser::{
-    is_extra_dir_name, is_subtitle_extension, is_video_extension, parse_folder_name,
-    parse_video_stem,
+    ParsedFolder, Place, is_extra_dir_name, is_subtitle_extension, is_video_extension,
+    parse_folder_name, parse_video_stem,
 };
 
 /// Live scan progress emitted to the frontend.
@@ -37,7 +38,6 @@ pub struct ScanProgress {
 #[serde(rename_all = "snake_case")]
 pub enum ScanPhase {
     Walking,
-    Indexing,
     Matching,
     Done,
 }
@@ -48,6 +48,7 @@ pub enum ScanPhase {
 pub struct ScanSummary {
     pub roots_scanned: u32,
     pub files_found: u32,
+    pub files_added: u32,
     pub files_added_or_updated: u32,
     pub files_marked_missing: u32,
     pub groups_total: u32,
@@ -82,14 +83,9 @@ pub async fn scan_root(
         .map_err(|err| LibraryError::ScanIo(std::io::Error::other(err.to_string())))??;
 
     let existing_files = database.local_files_for_root(root.id).await?;
-    let existing_by_path: HashMap<String, (i64, u64, i64, bool)> = existing_files
+    let existing_by_path: HashMap<&str, &LocalMediaFile> = existing_files
         .iter()
-        .map(|f| {
-            (
-                f.path.clone(),
-                (f.id, f.size_bytes, f.mtime_unix, f.missing),
-            )
-        })
+        .map(|file| (file.path.as_str(), file))
         .collect();
 
     // Group discovered files by `rel_group_key`.
@@ -113,26 +109,44 @@ pub async fn scan_root(
         let group_spec = build_group_spec(root.id, &rel_key, &files);
         let stored_group = database.upsert_local_group(&group_spec, now).await?;
 
+        let videos = files.iter().filter(|file| !file.in_extras_dir).count();
+
         for file in &files {
             let path_str = file.abs_path.to_string_lossy().into_owned();
             seen_paths.insert(path_str.clone());
             summary.files_found += 1;
 
-            // Incremental check: skip re-parsing/upserting if unchanged and not missing.
-            if let Some(&(_, old_size, old_mtime, was_missing)) = existing_by_path.get(&path_str)
-                && old_size == file.size_bytes
-                && old_mtime == file.mtime_unix
-                && !was_missing
-            {
-                continue;
-            }
+            let current_sidecar = file
+                .sidecar_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned());
 
             let stem = file
                 .abs_path
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
-            let parsed = parse_video_stem(stem, file.in_extras_dir);
+            let place = match file.in_extras_dir {
+                true => Place::Extras,
+                false if videos > 1 => Place::Series,
+                false => Place::Alone,
+            };
+            let parsed = parse_video_stem(stem, place);
+
+            // Nothing is written for a file that is as it was. What its name says can change
+            // without it: with the videos beside it, and with what the parser understands.
+            let old = existing_by_path.get(path_str.as_str());
+            if old.is_some_and(|old| {
+                old.size_bytes == file.size_bytes
+                    && old.mtime_unix == file.mtime_unix
+                    && !old.missing
+                    && old.sidecar_path == current_sidecar
+                    && old.file_episode == parsed.episode
+                    && old.kind == parsed.kind
+            }) {
+                continue;
+            }
+
             let new_file = NewLocalMediaFile {
                 group_id: stored_group.id,
                 anilist_id: stored_group.anilist_id,
@@ -142,16 +156,14 @@ pub async fn scan_root(
                 episode: parsed.episode,
                 kind: parsed.kind,
                 variant: parsed.variant,
-                sidecar_path: file
-                    .sidecar_path
-                    .as_ref()
-                    .map(|p| p.to_string_lossy().into_owned()),
+                sidecar_path: current_sidecar,
                 resolution: parsed.resolution,
                 audio_tags: parsed.audio_tags,
                 video_codec: parsed.video_codec,
                 release_group: parsed.release_group,
             };
             database.upsert_local_file(&new_file, now).await?;
+            summary.files_added += u32::from(old.is_none());
             summary.files_added_or_updated += 1;
         }
 
@@ -159,9 +171,9 @@ pub async fn scan_root(
     }
 
     // Mark any previously indexed files under this root that vanished from disk as missing.
-    for (path, (file_id, _, _, was_missing)) in existing_by_path {
-        if !seen_paths.contains(&path) && !was_missing {
-            database.mark_local_file_missing(file_id, true).await?;
+    for file in &existing_files {
+        if !seen_paths.contains(&file.path) && !file.missing {
+            database.mark_local_file_missing(file.id, true).await?;
             summary.files_marked_missing += 1;
         }
     }
@@ -181,7 +193,7 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or(rel_key);
-        let parsed = parse_video_stem(stem, false);
+        let parsed = parse_video_stem(stem, Place::Alone);
         let inferred_kind = match parsed.kind {
             MediaFileKind::Movie => GroupKind::Movie,
             MediaFileKind::Ova => GroupKind::Ova,
@@ -203,7 +215,17 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
         .first()
         .and_then(|f| f.group_dir_name.as_deref())
         .unwrap_or(rel_key);
-    let parsed = parse_folder_name(dir_name);
+    let mut parsed = parse_folder_name(dir_name);
+    if !parsed.names_show
+        && let Some(show) = show_above(rel_key)
+    {
+        parsed.title = show.title;
+        // `Show S01+Movies` does not say that the films are its first season.
+        if parsed.inferred_kind != GroupKind::Movie {
+            parsed.season = parsed.season.or(show.season);
+        }
+        parsed.year = parsed.year.or(show.year);
+    }
     NewLocalGroup {
         root_id,
         rel_path: rel_key.to_owned(),
@@ -215,14 +237,34 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
     }
 }
 
+/// The nearest folder above that names a show, within the library folder.
+fn show_above(rel_key: &str) -> Option<ParsedFolder> {
+    Path::new(rel_key)
+        .ancestors()
+        .skip(1)
+        .filter_map(|folder| folder.file_name()?.to_str())
+        .map(parse_folder_name)
+        .find(|folder| folder.names_show)
+}
+
 /// Pure read-only directory walk. Never writes, renames or modifies anything.
+/// Follows symlinks safely with canonical-path cycle detection.
 fn walk_read_only(root: &Path) -> Result<Vec<DiscoveredFile>, std::io::Error> {
     let mut results = Vec::new();
-    walk_dir(root, root, &mut results)?;
+    let mut visited_dirs = HashSet::new();
+    if let Ok(canonical) = std::fs::canonicalize(root) {
+        visited_dirs.insert(canonical);
+    }
+    walk_dir(root, root, &mut visited_dirs, &mut results)?;
     Ok(results)
 }
 
-fn walk_dir(root: &Path, dir: &Path, out: &mut Vec<DiscoveredFile>) -> Result<(), std::io::Error> {
+fn walk_dir(
+    root: &Path,
+    dir: &Path,
+    visited_dirs: &mut HashSet<PathBuf>,
+    out: &mut Vec<DiscoveredFile>,
+) -> Result<(), std::io::Error> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(err) => {
@@ -248,15 +290,32 @@ fn walk_dir(root: &Path, dir: &Path, out: &mut Vec<DiscoveredFile>) -> Result<()
         {
             continue;
         }
-        if file_type.is_dir() {
+        let is_symlink = file_type.is_symlink();
+        let resolved_meta = if is_symlink {
+            std::fs::metadata(&path).ok()
+        } else {
+            None
+        };
+        let is_dir = file_type.is_dir() || resolved_meta.as_ref().is_some_and(|m| m.is_dir());
+        let is_file = file_type.is_file() || resolved_meta.as_ref().is_some_and(|m| m.is_file());
+
+        if is_dir {
+            if let Ok(canonical) = std::fs::canonicalize(&path) {
+                if !visited_dirs.insert(canonical) {
+                    continue;
+                }
+            } else if is_symlink {
+                continue;
+            }
             subdirs.push(path);
-        } else if file_type.is_file() {
+        } else if is_file {
             let ext = path
                 .extension()
                 .and_then(|e| e.to_str())
                 .unwrap_or_default();
             if is_video_extension(ext) {
-                if let Ok(meta) = entry.metadata() {
+                let meta = resolved_meta.or_else(|| entry.metadata().ok());
+                if let Some(meta) = meta {
                     let mtime = meta
                         .modified()
                         .ok()
@@ -315,7 +374,7 @@ fn walk_dir(root: &Path, dir: &Path, out: &mut Vec<DiscoveredFile>) -> Result<()
     }
 
     for subdir in subdirs {
-        walk_dir(root, &subdir, out)?;
+        walk_dir(root, &subdir, visited_dirs, out)?;
     }
     Ok(())
 }

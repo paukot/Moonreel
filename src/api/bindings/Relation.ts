@@ -5,4 +5,4 @@ export type Relation = { anilist_id: AnilistId,
 /**
  * AniList's word, such as `SEQUEL` or `SIDE_STORY`.
  */
-relation: string, title_romaji: string | null, title_english: string | null, format: string | null, };
+relation: string, title_romaji: string | null, title_english: string | null, format: string | null, cover_url: string | null, cover_color: string | null, };

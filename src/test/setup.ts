@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { cleanup } from '@testing-library/react';
+import type { FlatNamespace } from 'i18next';
 import { afterEach, vi } from 'vitest';
 import { useBannerStore } from '../app/bannerStore';
 import { useConnectionStore } from '../app/connection';
-import { startI18n } from '../app/i18n';
+import { loadWords, startI18n } from '../app/i18n';
+import { useBarStore } from '../components/barStore';
 import { useRailStore } from '../components/railStore';
-import { useHomeStore } from '../features/home/home';
+import { usePreviewStore } from '../components/ui/previewStore';
+import { useListStore } from '../features/library/listStore';
 import { useLibraryStore } from '../features/library/store';
 import { usePlayerStore } from '../features/player/store';
 import { useShowStore } from '../features/show/store';
@@ -13,6 +16,9 @@ import { useShowStore } from '../features/show/store';
 // The tests of scripts/ run without a page, and have nothing to translate.
 if (typeof document !== 'undefined') {
   await startI18n('en');
+  // All words, since a component is also drawn without the screen that would load them.
+  const files = Object.keys(import.meta.glob(['../locales/en/*.json', '!../locales/en/_notes.json']));
+  await loadWords(files.map((file) => file.replace(/^.*\/|\.json$/g, '') as FlatNamespace));
 }
 
 // jsdom has no media queries. Nothing matches, as on a system left at its defaults.
@@ -25,6 +31,12 @@ if (typeof window !== 'undefined') {
     unobserve() {}
     disconnect() {}
   };
+  // Nor is anything seen to come into view.
+  window.IntersectionObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
 }
 
 // Testing Library only unmounts by itself when Vitest exposes its globals.
@@ -40,7 +52,9 @@ afterEach(() => {
   useBannerStore.setState(useBannerStore.getInitialState(), true);
   useShowStore.setState(useShowStore.getInitialState(), true);
   useConnectionStore.setState(useConnectionStore.getInitialState(), true);
-  useHomeStore.setState(useHomeStore.getInitialState(), true);
+  useBarStore.setState(useBarStore.getInitialState(), true);
   useRailStore.setState(useRailStore.getInitialState(), true);
+  usePreviewStore.setState(usePreviewStore.getInitialState(), true);
+  useListStore.setState(useListStore.getInitialState(), true);
   useLibraryStore.setState(useLibraryStore.getInitialState(), true);
 });

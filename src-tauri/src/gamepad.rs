@@ -14,7 +14,7 @@ use moonreel_player::{PlayerCommand, PlayerState};
 use moonreel_storage::settings::{AutoOnOff, Backend};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::events::{GAMEPAD_EVENT, GamepadAction, GamepadEvent};
+use crate::events::{GAMEPAD_EVENT, GamepadAction, GamepadEvent, GamepadMake};
 use crate::state::AppState;
 
 /// Stick dead zone from docs/14-i18n-and-accessibility.md.
@@ -34,6 +34,16 @@ pub fn is_steam_gaming_mode() -> bool {
 
 pub(crate) fn is_steam_gaming_mode_from(mut get: impl FnMut(&str) -> Option<String>) -> bool {
     get("SteamDeck").as_deref() == Some("1") || get("SteamGamepadUI").as_deref() == Some("1")
+}
+
+/// By the USB vendor. What is not known has the Xbox names, which most others print too.
+pub(crate) fn make_of(vendor: Option<u16>) -> GamepadMake {
+    match vendor {
+        Some(0x054c) => GamepadMake::Playstation,
+        Some(0x057e) => GamepadMake::Nintendo,
+        Some(0x28de) => GamepadMake::Steamdeck,
+        _ => GamepadMake::Xbox,
+    }
 }
 
 /// Maps a `gilrs::Button` to a logical [`GamepadAction`].
@@ -145,9 +155,17 @@ fn poll_loop(app: &AppHandle) {
     let mut repeats = RepeatTracker::default();
     let mut active_axes: HashMap<Axis, GamepadAction> = HashMap::new();
 
+    // Of the controller used last: a held direction repeats without an event of its own.
+    let mut make = GamepadMake::Xbox;
+
+    let state = app.state::<crate::state::AppState>();
     loop {
-        while let Some(Event { event, .. }) = gilrs.next_event() {
+        if state.end().is_ending() {
+            return;
+        }
+        while let Some(Event { id, event, .. }) = gilrs.next_event() {
             let now = Instant::now();
+            make = make_of(gilrs.gamepad(id).vendor_id());
             match event {
                 EventType::ButtonPressed(button, _) => {
                     if let Some(action) = map_button(button) {
@@ -156,6 +174,7 @@ fn poll_loop(app: &AppHandle) {
                             app,
                             GamepadEvent {
                                 action,
+                                make,
                                 pressed: true,
                                 repeat: false,
                             },
@@ -169,6 +188,7 @@ fn poll_loop(app: &AppHandle) {
                             app,
                             GamepadEvent {
                                 action,
+                                make,
                                 pressed: false,
                                 repeat: false,
                             },
@@ -190,6 +210,7 @@ fn poll_loop(app: &AppHandle) {
                                 app,
                                 GamepadEvent {
                                     action: prev,
+                                    make,
                                     pressed: false,
                                     repeat: false,
                                 },
@@ -202,6 +223,7 @@ fn poll_loop(app: &AppHandle) {
                                 app,
                                 GamepadEvent {
                                     action: next,
+                                    make,
                                     pressed: true,
                                     repeat: false,
                                 },
@@ -221,6 +243,7 @@ fn poll_loop(app: &AppHandle) {
                 app,
                 GamepadEvent {
                     action,
+                    make,
                     pressed: true,
                     repeat: true,
                 },

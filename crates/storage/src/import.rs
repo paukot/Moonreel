@@ -14,22 +14,21 @@ use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 use ts_rs::TS;
 
+use crate::collections;
 use crate::export::{FORMAT, FileEntry, LARGEST_FILE, LibraryFile, VERSION};
 use crate::identity::brought_by_import;
-use crate::library::{self, LibraryEntry, LibraryStatus};
+use crate::library::{
+    self, HIGHEST_PRIORITY, LONGEST_NAME, LONGEST_NOTES, LibraryEntry, LibraryStatus,
+    MOST_EPISODES, MOST_REWATCHES, sorted,
+};
 use crate::progress::merge_progress;
 use crate::settings::Backend;
 use crate::sources::mode_name;
 use crate::{Database, StorageError};
 
-/// The most episodes of one show that are believed.
-const MOST_EPISODES: u32 = 100_000;
-const MOST_REWATCHES: u32 = 1_000_000;
-/// In bytes. Far above what anyone writes, and far below the file.
-const LONGEST_NOTES: usize = 1024 * 1024;
 const LONGEST_TITLE: usize = 4 * 1024;
 const LONGEST_EPISODE: usize = 64;
-const LONGEST_NAME: usize = 64;
+const LONGEST_BACKEND: usize = 64;
 /// Some 115 days.
 const MOST_SECONDS: f64 = 1e7;
 /// The year 2100 in Unix seconds.
@@ -77,7 +76,7 @@ impl LibraryFile {
             Some(version) if version > u64::from(VERSION) => {
                 return Err(StorageError::ImportNewer { found: version });
             }
-            Some(version) if version == u64::from(VERSION) => {}
+            Some(1..) => {}
             _ => return Err(invalid("no version that is known")),
         }
         let file: Self =
@@ -97,9 +96,13 @@ impl LibraryFile {
             check(entry.rewatches <= MOST_REWATCHES, "a rewatch count")?;
             let notes = entry.notes.as_deref().unwrap_or_default();
             check(notes.len() <= LONGEST_NOTES, "the length of notes")?;
+            check(entry.priority <= HIGHEST_PRIORITY, "a priority")?;
+            list_names(&entry.tags)?;
+            list_names(&entry.collections)?;
             entry.added_at.map_or(Ok(()), time)?;
             entry.updated_at.map_or(Ok(()), time)?;
         }
+        list_names(&self.collections)?;
         for named in &self.shows {
             show(named.anilist_id)?;
             names(named.mal_id, named.title.as_deref())?;
@@ -119,7 +122,7 @@ impl LibraryFile {
             time(sitting.started_at)?;
             sitting.ended_at.map_or(Ok(()), time)?;
             let backend = sitting.backend.as_deref().unwrap_or_default();
-            check(backend.len() <= LONGEST_NAME, "the name of a player")?;
+            check(backend.len() <= LONGEST_BACKEND, "the name of a player")?;
         }
         for hidden in &self.hidden {
             show(hidden.anilist_id)?;
@@ -168,6 +171,11 @@ fn names(mal_id: Option<u32>, title: Option<&str>) -> Result<(), StorageError> {
         title.is_none_or(|title| title.len() <= LONGEST_TITLE),
         "the length of a title",
     )
+}
+
+fn list_names(names: &[String]) -> Result<(), StorageError> {
+    let fits = |name: &String| name.len() <= LONGEST_NAME;
+    check(names.iter().all(fits), "the length of a name")
 }
 
 fn episode(number: &str) -> Result<(), StorageError> {
@@ -260,6 +268,9 @@ impl Database {
             &mut brought,
         )
         .await?;
+        for name in sorted(file.collections.clone()) {
+            collections::put(&mut transaction, &name, now).await?;
+        }
         for id in brought {
             brought_by_import(&mut transaction, AnilistId(id)).await?;
         }
@@ -391,11 +402,16 @@ async fn merge_entries(
                     ..new.clone()
                 };
                 if same == *old {
-                    old.updated_at
-                } else {
-                    summary.updated += 1;
-                    now
+                    sqlx::query("UPDATE library_entries SET created_at = ? WHERE anilist_id = ?")
+                        .bind(new.created_at)
+                        .bind(id.0)
+                        .execute(&mut *connection)
+                        .await?;
+                    brought.insert(id.0);
+                    continue;
                 }
+                summary.updated += 1;
+                now
             }
         };
         library::put_entry(connection, id, &new, changed_at).await?;
@@ -418,12 +434,17 @@ fn theirs(entry: &FileEntry, now: i64) -> LibraryEntry {
         finished_on: entry.finished_on.clone(),
         rewatches: entry.rewatches,
         notes: notes.filter(|notes| !notes.trim().is_empty()),
+        private: entry.private,
+        hidden_from_status_lists: entry.hidden_from_status_lists,
+        priority: entry.priority,
+        tags: sorted(entry.tags.clone()),
+        collections: sorted(entry.collections.clone()),
         created_at: entry.added_at.unwrap_or(now).min(now),
         updated_at: entry.updated_at.unwrap_or(now).min(now),
     }
 }
 
-/// Whether the entry is still one as the import of ani-cli's history makes it: watching, never
+/// Whether the entry is still as the history import of version 0.1 made it: watching, never
 /// changed, and with nothing that somebody has said about it.
 fn untouched(entry: &LibraryEntry) -> bool {
     entry.status == LibraryStatus::Watching
@@ -438,8 +459,8 @@ fn untouched(entry: &LibraryEntry) -> bool {
 /// What this computer has stays, the file fills what is missing, and the higher counts and
 /// both notes are kept. The list follows the side that got further, but a `completed` or
 /// `dropped` here is not undone by a `watching` there. At an equal count the file's
-/// `completed` or `dropped` is taken over an entry that is still as the import of ani-cli's
-/// history made it: that history says nothing of either.
+/// `completed` or `dropped` is taken over an entry that is still as that history import made
+/// it: such a history says nothing of either.
 fn combined(ours: LibraryEntry, theirs: LibraryEntry) -> LibraryEntry {
     let settles = |status| matches!(status, LibraryStatus::Completed | LibraryStatus::Dropped);
     let further = theirs.progress > ours.progress

@@ -43,18 +43,10 @@ impl Host {
     }
 
     pub fn start(&self, overrides: &Overrides) -> AppState {
-        let paths = AppPaths::new(
-            self.path("data"),
-            self.path("cache"),
-            self.path("logs"),
-            self.path("videos"),
-        )
-        .for_testing();
+        let paths =
+            AppPaths::new(self.path("data"), self.path("cache"), self.path("logs")).for_testing();
         paths.create().unwrap();
-        let defaults = SettingsDefaults {
-            downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
-            pre_release: true,
-        };
+        let defaults = SettingsDefaults { pre_release: true };
         let logging = Logging::start(paths.logs(), None);
         let mut state = block_on(AppState::open(
             &paths.database(),
@@ -67,7 +59,6 @@ impl Host {
             catalog.set_http(None);
         }
         state.start_updater(overrides);
-        state.start_history(self.path("ani-hsts"));
         let places = Places {
             home: self.path("home"),
             runtime: None,
@@ -80,10 +71,7 @@ impl Host {
 }
 
 fn open(folder: &Path) -> AppState {
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos/Moonreel".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let logging = Logging::start(folder, None);
     let database = folder.join("moonreel.db");
     block_on(AppState::open(&database, defaults, "1.2.3".into(), logging))
@@ -140,7 +128,7 @@ fn without_a_database_the_page_gets_the_defaults_and_the_reason() {
     std::fs::write(folder.path().join("moonreel.db"), "rubbish ".repeat(200)).unwrap();
     let state = open(folder.path());
 
-    let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+    let answer = serde_json::to_value(block_on(bootstrap(&state))).unwrap();
 
     assert_eq!(answer["version"], "1.2.3");
     assert_eq!(answer["settings"]["ui.theme"], "dark");
@@ -157,7 +145,7 @@ fn a_damaged_database_is_replaced_once_and_only_then() {
     std::fs::write(folder.path().join("moonreel.db.bak-1"), "a backup").unwrap();
     let state = open(folder.path());
 
-    let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+    let answer = serde_json::to_value(block_on(bootstrap(&state))).unwrap();
     assert!(answer["backup_date"].as_i64().is_some_and(|date| date > 0));
 
     block_on(replace_damaged(&state, start_fresh)).unwrap();
@@ -176,7 +164,7 @@ fn a_database_that_works_is_never_replaced() {
     assert_eq!(refused.code, "app.internal");
     assert!(folder.path().join("moonreel.db").exists());
     assert_eq!(
-        serde_json::to_value(bootstrap(&state))
+        serde_json::to_value(block_on(bootstrap(&state)))
             .unwrap()
             .get("backup_date"),
         None

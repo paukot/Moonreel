@@ -3,47 +3,48 @@
 // Left column: rounded 16:9 transparent video stage (synced to GtkGLArea via `set_video_rect`),
 // quick action strip (Auto Skip, Auto Next, Lights off, Prev/Next), and Show/Episode Info card.
 // Right column: rich Episodes card (frame thumbs, titles & synopses) + More like this & Related.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  FastForward,
-  Info,
-  Keyboard,
-  LightbulbOff,
-  Maximize,
-  Minimize2,
-  Play,
-  SkipBack,
-  SkipForward,
-} from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, FastForward, Info, Maximize, Minimize2, Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { commands } from '../../api/commands';
-import { bannerUrl, coverUrl } from '../../api/images';
-import { isFullscreen, setFullscreen, toggleFullscreen } from '../../api/window';
+import { coverOf, type PictureSource } from '../../api/images';
 import { settingsQuery, useSettings } from '../../app/queries';
+import { revealFile } from '../../app/openPage';
+import { toastError } from '../../app/toastError';
+import { Picture } from '../../components/Picture';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { cn } from '../../components/ui/cn';
-import { localShowFilesQuery } from '../../features/local/queries';
 import { sendPlayer } from '../../features/player/play';
-import { usePlayerStore } from '../../features/player/store';
+import { PlayerBar } from '../../features/player/PlayerBar';
+import { playsInWindow, usePlayerStore } from '../../features/player/store';
+import { useStageClicks } from '../../features/player/useStageClicks';
+import { Facts } from '../../components/Facts';
 import { cardFacts } from '../../features/show/facts';
-import { catalogQuery, episodeMetadataQuery } from '../../features/show/show';
+import { wantedShow } from '../../features/show/show';
 import { PlayerContextMenu } from './PlayerContextMenu';
+import { PostPlay } from './PostPlay';
+import { useInputModeStore } from '../../nav/inputMode';
+import { focusFirst } from '../../nav/spatial';
+import { QueuePanel } from './QueuePanel';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatsOverlay } from './StatsOverlay';
+import { UpNext } from './UpNext';
+import { useControlsShown } from './useControlsShown';
+import { useFullWindow } from './useFullWindow';
+import { useSeasons } from './useSeasons';
+import { useVideoStageRect } from './useVideoStageRect';
 import { useWatchShortcuts } from './useWatchShortcuts';
 import { WatchControls } from './WatchControls';
-import { WatchEpisodesSidebar, type WatchEpisodeEntry } from './WatchEpisodesSidebar';
+import { WatchEpisodesSidebar } from './WatchEpisodesSidebar';
+import { WatchQuickBar } from './WatchQuickBar';
 import { WatchRecommendations } from './WatchRecommendations';
 
-const HIDE_AFTER_MS = 3000;
-const SINGLE_CLICK_DELAY_MS = 220;
 const STATS_POLL_MS = 2000;
 
 const SKIP_LABEL = {
@@ -54,7 +55,7 @@ const SKIP_LABEL = {
   recap: 'skip.recap',
 } as const;
 
-function safeImg(fn: () => string): string | null {
+function safeImg(fn: () => PictureSource): PictureSource | null {
   try {
     return fn();
   } catch {
@@ -76,8 +77,8 @@ export function WatchScreen() {
   const snapshot = usePlayerStore((state) => state.snapshot);
   const offer = usePlayerStore((state) => state.offer);
 
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const [fullWindow, setFullWindow] = useState(false);
+  const { fullWindow, toggle: handleToggleFullscreen, leave: handleExitFullscreen } = useFullWindow();
+  const clicks = useStageClicks(handleToggleFullscreen);
   const [lightsOff, setLightsOff] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -85,46 +86,25 @@ export function WatchScreen() {
   const [reversed, setReversed] = useState(false);
   const [gridView, setGridView] = useState(false);
 
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const osdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fullWindowRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const controls = useControlsShown(stageRef, snapshot?.state === 'playing' && !snapshot.paused);
 
-  useEffect(() => {
-    fullWindowRef.current = fullWindow;
-  }, [fullWindow]);
-
-  useEffect(() => {
-    return () => {
-      if (clickTimer.current) clearTimeout(clickTimer.current);
+  useEffect(
+    () => () => {
       if (osdTimer.current) clearTimeout(osdTimer.current);
-      if (fullWindowRef.current) {
-        void setFullscreen(false);
-      }
-    };
-  }, []);
+    },
+    [],
+  );
 
   const active = snapshot !== null && snapshot.state !== 'idle';
-  const embedded = active && snapshot.backend === 'embedded';
+  const failed = snapshot?.state === 'error';
+  const embedded = playsInWindow(snapshot);
   const anilistId = snapshot?.anilist_id ?? null;
 
-  const localFiles = useQuery({
-    ...localShowFilesQuery(anilistId ?? 0),
-    enabled: active && anilistId !== null,
-  });
-
-  const catalog = useQuery({
-    ...catalogQuery({ anilist: anilistId ?? 0 }),
-    enabled: active && anilistId !== null,
-  });
-
-  const episodeMeta = useQuery({
-    ...episodeMetadataQuery(anilistId ?? 0),
-    enabled: active && anilistId !== null,
-  });
+  const { catalog, own, episodes, seasons, season, chooseSeason, itemOf, playEpisode } = useSeasons(snapshot);
 
   const toggleSetting = useMutation({
     mutationFn: ({ key, value }: { key: 'playback.auto_skip_intro' | 'playback.auto_next'; value: boolean }) =>
@@ -132,140 +112,39 @@ export function WatchScreen() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
     },
+    onError: toastError,
   });
 
-  const watchedSet = useMemo(() => {
-    const set = new Set<string>();
-    for (const ep of catalog.data?.episodes ?? []) {
-      if (ep.watched) set.add(ep.episode);
-    }
-    return set;
-  }, [catalog.data?.episodes]);
+  const currentFile = useMemo(() => own.find((e) => e.episode === snapshot?.episode) ?? null, [own, snapshot?.episode]);
 
-  const episodes = useMemo<WatchEpisodeEntry[]>(() => {
-    const kitsuMap = new Map((episodeMeta.data ?? []).map((m) => [m.episode, m]));
-    const anilistTitles = new Map((catalog.data?.info?.episode_titles ?? []).map((et) => [et.episode, et.title]));
-    const seen = new Set<string>();
-    const list: WatchEpisodeEntry[] = [];
-    for (const file of localFiles.data ?? []) {
-      if (file.kind === 'extra') continue;
-      const ep = file.episode ?? (file.kind === 'movie' ? '1' : null);
-      if (!ep || seen.has(ep)) continue;
-      seen.add(ep);
-      const meta = kitsuMap.get(ep);
-      list.push({
-        fileId: file.id,
-        episode: ep,
-        fileName: file.path.split('/').pop() ?? file.path,
-        title: meta?.title ?? anilistTitles.get(ep) ?? null,
-        synopsis: meta?.synopsis ?? null,
-        airdate: meta?.airdate ?? null,
-        resolution: file.resolution,
-        codec: file.video_codec,
-        audio: file.audio_tags,
-        watched: watchedSet.has(ep),
-      });
-    }
-    return reversed ? [...list].reverse() : list;
-  }, [catalog.data?.info?.episode_titles, episodeMeta.data, localFiles.data, reversed, watchedSet]);
-
-  const currentFile = useMemo(
-    () => episodes.find((e) => e.episode === snapshot?.episode) ?? null,
-    [episodes, snapshot?.episode],
-  );
-
-  // Sync fullWindow with OS/WM fullscreen changes (e.g. Hyprland Super+F or F11).
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    const syncOsFullscreen = () => {
-      void isFullscreen().then((fs) => {
-        if (alive) setFullWindow(fs);
-      });
-    };
-    window.addEventListener('resize', syncOsFullscreen);
-    return () => {
-      alive = false;
-      window.removeEventListener('resize', syncOsFullscreen);
-    };
-  }, [active]);
-
-  const handleToggleFullscreen = useCallback(() => {
-    setFullWindow((fw) => !fw);
-    void toggleFullscreen();
-  }, []);
-
-  const handleExitFullscreen = useCallback(() => {
-    setFullWindow(false);
-    void setFullscreen(false);
-  }, []);
+  const miniSentRef = useRef(false);
 
   const handleMiniPlayer = useCallback(() => {
-    if (fullWindowRef.current) {
-      setFullWindow(false);
-      void setFullscreen(false);
-    }
+    miniSentRef.current = true;
     void sendPlayer({ set_mini_player: true });
-    void navigate(-1);
+    const historyState = window.history.state as { idx?: number } | null;
+    if (historyState?.idx === 0) {
+      void navigate('/');
+    } else {
+      void navigate(-1);
+    }
   }, [navigate]);
 
-  // Keep the document root transparent over GtkGLArea while on /watch, and shrink to
-  // 320x180 mini-player on leave if still playing.
+  // Expand from mini-player while on /watch, and shrink to 320x180 mini-player on leave if still playing.
+  // `document.documentElement.dataset.videoActive` is owned by `useSessionMirror` so leaving /watch
+  // for the mini-player never flashes an opaque WebView over the GtkGLArea.
   useEffect(() => {
     if (!embedded) return;
-    document.documentElement.dataset.videoActive = 'true';
+    miniSentRef.current = false;
     void sendPlayer({ set_mini_player: false });
     return () => {
-      delete document.documentElement.dataset.videoActive;
-      const current = usePlayerStore.getState().snapshot;
-      if (current && current.backend === 'embedded' && current.state !== 'idle') {
-        void sendPlayer({ set_mini_player: true });
-      }
+      if (miniSentRef.current) return;
+      if (playsInWindow(usePlayerStore.getState().snapshot)) void sendPlayer({ set_mini_player: true });
     };
   }, [embedded]);
 
-  // Sync the native GtkGLArea rectangle to the 16:9 video stage container, clipping cleanly below
-  // the header when scrolled so the video never bleeds over the top navigation bar.
-  useEffect(() => {
-    if (!embedded) return;
-    let mounted = true;
-    const syncRect = () => {
-      if (!mounted) return;
-      if (fullWindow) {
-        void sendPlayer({ set_video_rect: null });
-        return;
-      }
-      const el = stageRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 0;
-      const visibleTop = Math.max(r.top, headerBottom);
-      const visibleHeight = r.bottom - visibleTop;
-      if (r.width > 0 && visibleHeight > 0) {
-        void sendPlayer({
-          set_video_rect: {
-            x: Math.round(r.left),
-            y: Math.round(visibleTop),
-            width: Math.round(r.width),
-            height: Math.round(visibleHeight),
-          },
-        });
-      }
-    };
-    syncRect();
-    const el = stageRef.current;
-    const scroller = scrollerRef.current;
-    const observer = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(syncRect) : null;
-    if (el && observer) observer.observe(el);
-    window.addEventListener('resize', syncRect);
-    scroller?.addEventListener('scroll', syncRect, { passive: true });
-    return () => {
-      mounted = false;
-      observer?.disconnect();
-      window.removeEventListener('resize', syncRect);
-      scroller?.removeEventListener('scroll', syncRect);
-    };
-  }, [embedded, fullWindow]);
+  // Sync the native GtkGLArea rectangle to the 16:9 video stage container.
+  useVideoStageRect({ embedded, fullWindow, stageRef, headerRef, scrollerRef });
 
   // Poll live media stats every 2 s only while the Shift+I stats HUD is open.
   useEffect(() => {
@@ -287,25 +166,11 @@ export function WatchScreen() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [embedded, pauseOnMinimise]);
 
-  const revealControls = useCallback(() => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    setControlsVisible(true);
-    if (snapshot?.state === 'playing') {
-      hideTimer.current = setTimeout(() => setControlsVisible(false), HIDE_AFTER_MS);
-    }
-  }, [snapshot?.state]);
-
-  useEffect(() => {
-    if (snapshot?.state !== 'playing') return;
-    hideTimer.current = setTimeout(() => setControlsVisible(false), HIDE_AFTER_MS);
-    return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-    };
-  }, [snapshot?.state]);
-
   const handleBack = useCallback(() => void navigate(-1), [navigate]);
   const handleToggleStats = useCallback(() => setShowStats((s) => !s), []);
   const handleToggleShortcuts = useCallback(() => setShowShortcuts((s) => !s), []);
+  const handleToggleReversed = useCallback(() => setReversed((r) => !r), []);
+  const handleToggleGridView = useCallback(() => setGridView((g) => !g), []);
   const showOsd = useCallback((text: string) => {
     setOsd(text);
     if (osdTimer.current) clearTimeout(osdTimer.current);
@@ -313,12 +178,11 @@ export function WatchScreen() {
   }, []);
 
   useWatchShortcuts({
-    active,
-    snapshot,
+    active: active && !failed,
     fullWindow,
     seekSmall,
     seekLarge,
-    revealControls,
+    revealControls: controls.byKey,
     onToggleFullscreen: handleToggleFullscreen,
     onExitFullscreen: handleExitFullscreen,
     onBack: handleBack,
@@ -326,6 +190,24 @@ export function WatchScreen() {
     onToggleShortcuts: handleToggleShortcuts,
     onOsd: showOsd,
   });
+
+  const steered = active && !failed && !snapshot.ending;
+  useEffect(() => {
+    if (!steered) return;
+    useInputModeStore.setState({ player: 'steers' });
+    return () => useInputModeStore.setState({ player: 'none' });
+  }, [steered]);
+  // The controls are on screen by now, and one of them has the focus to go on from.
+  const browsed = useInputModeStore((state) => state.player === 'browses');
+  useEffect(() => {
+    if (browsed) focusFirst();
+  }, [browsed]);
+  // The control that had the focus went with the player.
+  useEffect(() => {
+    if (failed && document.activeElement === document.body) focusFirst();
+  }, [failed]);
+
+  if (snapshot?.ending) return <PostPlay snapshot={snapshot} onBack={handleBack} />;
 
   if (!active) {
     return (
@@ -343,49 +225,14 @@ export function WatchScreen() {
   }
 
   const paused = snapshot.paused || snapshot.state === 'paused';
-  const showChrome = controlsVisible || paused || snapshot.state !== 'playing';
+  const showChrome = controls.shown || browsed;
   const skipKey = snapshot.skip_offer ? SKIP_LABEL[snapshot.skip_offer.kind] : null;
-  const info = catalog.data?.info;
-  const poster = anilistId !== null ? safeImg(() => coverUrl(anilistId, 'large')) : null;
-  const thumb = anilistId !== null ? safeImg(() => bannerUrl(anilistId)) : null;
-  const facts = info ? cardFacts(info).join(' · ') : '';
+  const info = catalog?.info;
+  const poster = anilistId !== null ? safeImg(() => coverOf(anilistId)) : null;
+  const episodeName = t('overlay.episode', { episode: snapshot.episode });
 
-  const stageOverlay = (
+  const steering = (
     <>
-      {osd && (
-        <div
-          aria-live="polite"
-          className="pointer-events-none absolute top-4 right-4 z-30 rounded-lg bg-scrim/90 px-3 py-1.5 text-label font-medium text-on-video shadow-raised"
-        >
-          {osd}
-        </div>
-      )}
-      {fullWindow && (
-        <header
-          className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-scrim to-transparent px-6 py-4 text-on-video transition-opacity ${
-            showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={handleExitFullscreen} />
-            <div className="min-w-0">
-              <ScreenHeading>{snapshot.title}</ScreenHeading>
-              <p className="truncate text-caption text-text-secondary">
-                {currentFile?.title
-                  ? `${t('overlay.episode', { episode: snapshot.episode })} · ${currentFile.title}`
-                  : t('overlay.episode', { episode: snapshot.episode })}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {snapshot.capabilities.mini_player && (
-              <IconButton label={t('overlay.mini_player')} icon={<Minimize2 />} onClick={handleMiniPlayer} />
-            )}
-            <IconButton label={t('overlay.fullscreen')} icon={<Maximize />} onClick={handleExitFullscreen} />
-          </div>
-        </header>
-      )}
-
       {/* Center click target + instant right-click context menu + stats HUD + play button */}
       <ContextMenu
         instant
@@ -407,7 +254,7 @@ export function WatchScreen() {
               if (anilistId !== null) void navigate(`/show/${anilistId}`);
             }}
             onRevealFile={() => {
-              if (currentFile) void commands.local_reveal_file(currentFile.fileId);
+              if (currentFile) revealFile(currentFile.fileId);
             }}
           />
         }
@@ -417,35 +264,20 @@ export function WatchScreen() {
           className="relative flex flex-1 items-center justify-center"
           onDoubleClick={(e) => {
             e.stopPropagation();
-            if (clickTimer.current) {
-              clearTimeout(clickTimer.current);
-              clickTimer.current = null;
-            }
-            handleToggleFullscreen();
+            clicks.onDoubleClick();
           }}
           onClick={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
-            if (e.detail > 1) {
-              if (clickTimer.current) {
-                clearTimeout(clickTimer.current);
-                clickTimer.current = null;
-              }
-              return;
-            }
-            revealControls();
-            if (clickTimer.current) clearTimeout(clickTimer.current);
-            clickTimer.current = setTimeout(() => {
-              clickTimer.current = null;
-              void sendPlayer('toggle_pause');
-            }, SINGLE_CLICK_DELAY_MS);
+            controls.byPointer();
+            clicks.onClick(e);
           }}
         >
           {showStats && <StatsOverlay snapshot={snapshot} fileName={currentFile?.fileName} />}
           {paused && (
             <span
               aria-hidden="true"
-              className="shadow-lg flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas transition-transform hover:scale-105"
+              className="flex size-16 items-center justify-center rounded-md bg-text/90 text-canvas shadow-raised"
             >
               <Play className="ms-1 size-7 fill-current" />
             </span>
@@ -462,20 +294,7 @@ export function WatchScreen() {
             </Button>
           </div>
         )}
-        {offer && (
-          <div
-            role="status"
-            className="shadow-lg pointer-events-auto flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3 text-text"
-          >
-            <span className="text-label">{t('bar.next_in', { episode: offer.episode, seconds: offer.seconds })}</span>
-            <Button variant="primary" onClick={() => void sendPlayer('next')}>
-              {t('bar.play_now')}
-            </Button>
-            <Button variant="ghost" onClick={() => void sendPlayer('cancel_auto_next')}>
-              {t('common:cancel')}
-            </Button>
-          </div>
-        )}
+        {offer && <UpNext offer={offer} show={wantedShow(anilistId, null)} episodes={own} />}
       </div>
 
       <WatchControls
@@ -488,27 +307,94 @@ export function WatchScreen() {
     </>
   );
 
+  const stageOverlay = (
+    <>
+      {osd && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute top-4 right-4 z-30 rounded-md bg-scrim/90 px-3 py-1.5 text-label font-medium text-on-video shadow-raised"
+        >
+          {osd}
+        </div>
+      )}
+      {fullWindow && (
+        <header
+          data-player-bar=""
+          className={`flex items-center justify-between gap-4 bg-linear-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-[opacity,visibility] duration-(--duration-fast) ${
+            showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <IconButton
+              variant="on-video"
+              label={t('overlay.back')}
+              icon={<ArrowLeft />}
+              onClick={handleExitFullscreen}
+            />
+            <div className="min-w-0">
+              <ScreenHeading>
+                <span className="line-clamp-1">{snapshot.title}</span>
+              </ScreenHeading>
+              <p className="truncate text-caption text-on-video/80">
+                <Facts facts={[episodeName, ...(currentFile?.title ? [currentFile.title] : [])]} />
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {!failed && snapshot.capabilities.mini_player && (
+              <IconButton
+                variant="on-video"
+                label={t('overlay.mini_player')}
+                icon={<Minimize2 />}
+                onClick={handleMiniPlayer}
+              />
+            )}
+            <IconButton
+              variant="on-video"
+              label={t('overlay.fullscreen')}
+              icon={<Maximize />}
+              onClick={handleExitFullscreen}
+            />
+          </div>
+        </header>
+      )}
+
+      {failed ? (
+        <div className="flex flex-1 flex-col justify-end">
+          <PlayerBar />
+        </div>
+      ) : (
+        steering
+      )}
+    </>
+  );
+
   if (fullWindow) {
     return (
-      <main
-        ref={stageRef}
-        onMouseMove={revealControls}
-        onClick={revealControls}
-        className={cn(
-          'relative flex h-dvh flex-col justify-between select-none',
-          embedded ? 'bg-transparent' : 'bg-video',
-          showChrome ? '' : 'cursor-none',
-        )}
-      >
-        {stageOverlay}
-      </main>
+      <>
+        <main
+          ref={stageRef}
+          onMouseMove={controls.byPointer}
+          onClick={controls.byPointer}
+          className={cn(
+            'relative flex h-dvh flex-col justify-between select-none',
+            embedded ? 'bg-transparent' : 'bg-video',
+            showChrome ? '' : 'cursor-none',
+          )}
+        >
+          {stageOverlay}
+        </main>
+        <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
+      </>
     );
   }
 
-  const dim = lightsOff ? 'opacity-20 hover:opacity-100 transition-opacity duration-base' : 'transition-opacity';
+  const dim = lightsOff
+    ? 'opacity-20 hover:opacity-100 transition-opacity duration-(--duration-base)'
+    : 'transition-opacity duration-(--duration-base)';
 
   return (
-    <div ref={scrollerRef} className="h-dvh overflow-y-auto bg-transparent select-none">
+    <div ref={scrollerRef} className="@container h-dvh overflow-y-auto bg-transparent select-none">
       <header
         ref={headerRef}
         className={cn('sticky top-0 z-10 flex items-center justify-between gap-4 bg-canvas px-5 py-3', dim)}
@@ -516,20 +402,22 @@ export function WatchScreen() {
         <div className="flex min-w-0 items-center gap-3">
           <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={handleBack} />
           <div className="min-w-0">
-            <ScreenHeading>{snapshot.title}</ScreenHeading>
+            <ScreenHeading>
+              <span className="line-clamp-1">{snapshot.title}</span>
+            </ScreenHeading>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[2400px] flex-col gap-4 bg-transparent p-4 lg:flex-row lg:items-start 2xl:gap-6 2xl:p-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <section className="rounded-2xl overflow-hidden border border-border/70 bg-transparent">
+      <main className="mx-auto flex w-full max-w-600 flex-col gap-4 bg-transparent p-4 @md:flex-row @md:items-start @lg:gap-6 @lg:p-6">
+        <div data-nav-group="episode" className="flex min-w-0 flex-1 flex-col gap-4">
+          <section className="overflow-hidden rounded-md bg-transparent light:border light:border-border">
             <div
               ref={stageRef}
-              onMouseMove={revealControls}
-              onClick={revealControls}
+              onMouseMove={controls.byPointer}
+              onClick={controls.byPointer}
               className={cn(
-                'relative flex aspect-video w-full flex-col justify-between overflow-hidden',
+                'relative isolate flex aspect-video w-full flex-col justify-between overflow-hidden',
                 embedded ? 'bg-transparent' : 'bg-video',
                 showChrome ? '' : 'cursor-none',
               )}
@@ -537,104 +425,42 @@ export function WatchScreen() {
               {stageOverlay}
             </div>
 
-            <div
-              className={cn(
-                'flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-surface-2 px-4 py-2.5 text-caption',
-                dim,
-              )}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toggleSetting.mutate({ key: 'playback.auto_skip_intro', value: !autoSkip })}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
-                    autoSkip
-                      ? 'bg-accent-subtle text-accent'
-                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
-                  )}
-                >
-                  <FastForward className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.auto_skip')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleSetting.mutate({ key: 'playback.auto_next', value: !autoNext })}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
-                    autoNext
-                      ? 'bg-accent-subtle text-accent'
-                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
-                  )}
-                >
-                  <SkipForward className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.auto_next')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLightsOff((off) => !off)}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
-                    lightsOff
-                      ? 'bg-accent-subtle text-accent'
-                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
-                  )}
-                >
-                  <LightbulbOff className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.lights_off')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleShortcuts}
-                  className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text"
-                >
-                  <Keyboard className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.shortcuts')}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!snapshot.has_previous}
-                  onClick={() => void sendPlayer('previous')}
-                  className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <SkipBack className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.prev_short')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!snapshot.has_next}
-                  onClick={() => void sendPlayer('next')}
-                  className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <span>{t('overlay.next_short')}</span>
-                  <SkipForward className="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
+            <WatchQuickBar
+              autoSkip={autoSkip}
+              autoNext={autoNext}
+              lightsOff={lightsOff}
+              hasPrevious={snapshot.has_previous}
+              hasNext={snapshot.has_next}
+              dimClassName={dim}
+              onToggleAutoSkip={() => toggleSetting.mutate({ key: 'playback.auto_skip_intro', value: !autoSkip })}
+              onToggleAutoNext={() => toggleSetting.mutate({ key: 'playback.auto_next', value: !autoNext })}
+              onToggleLightsOff={() => setLightsOff((off) => !off)}
+              onToggleShortcuts={handleToggleShortcuts}
+            />
           </section>
 
           {/* Show & Current Episode Info Card */}
           <section
-            className={cn('rounded-2xl flex flex-wrap items-start gap-4 border border-border/70 bg-surface-2 p-4', dim)}
+            className={cn(
+              'flex flex-wrap items-start gap-4 rounded-md bg-surface-2 p-4 light:border light:border-border',
+              dim,
+            )}
           >
             {poster && (
-              <img
-                src={poster}
-                alt={snapshot.title}
-                className="h-24 w-16 shrink-0 rounded-lg bg-surface-3 object-cover 2xl:h-30 2xl:w-20"
-              />
+              <span className="block h-24 w-16 shrink-0 overflow-hidden rounded-md bg-surface-3 @lg:h-30 @lg:w-20">
+                <Picture image={poster} width={{ base: 16, '2xl': 20 }} alt={snapshot.title} className="size-full" />
+              </span>
             )}
             <div className="flex min-w-48 flex-1 flex-col gap-1">
               <h2 className="text-title text-text">
-                {currentFile?.title
-                  ? `${t('overlay.episode', { episode: snapshot.episode })} · ${currentFile.title}`
-                  : t('overlay.episode', { episode: snapshot.episode })}
+                <Facts facts={[episodeName, ...(currentFile?.title ? [currentFile.title] : [])]} />
               </h2>
               <p className="text-body font-medium text-text-secondary">{snapshot.title}</p>
-              {facts && <p className="text-caption text-text-muted">{facts}</p>}
+              {info && (
+                <p className="text-caption text-text-muted">
+                  <Facts facts={cardFacts(info)} />
+                </p>
+              )}
               {currentFile?.synopsis && (
                 <p className="mt-1 line-clamp-3 text-body text-text-secondary">{currentFile.synopsis}</p>
               )}
@@ -645,8 +471,12 @@ export function WatchScreen() {
                   </Button>
                 )}
                 {currentFile?.resolution && (
-                  <span className="rounded-full bg-surface-3 px-2.5 py-1 text-caption text-text-secondary">
-                    {[currentFile.resolution, currentFile.codec, currentFile.audio].filter(Boolean).join(' · ')}
+                  <span className="rounded-sm bg-surface-3 px-2.5 py-1 text-caption text-text-secondary">
+                    <Facts
+                      facts={[currentFile.resolution, currentFile.codec, currentFile.audio].filter(
+                        (fact) => fact !== null,
+                      )}
+                    />
                   </span>
                 )}
               </div>
@@ -654,15 +484,23 @@ export function WatchScreen() {
           </section>
         </div>
 
-        <aside className={cn('flex w-full shrink-0 flex-col gap-4 min-[2000px]:w-120 lg:w-96 2xl:w-108', dim)}>
+        <aside
+          data-nav-group="lists"
+          className={cn('flex w-full shrink-0 flex-col gap-4 @md:w-96 @lg:w-108 @xl:w-120', dim)}
+        >
+          <QueuePanel queue={snapshot.queue} />
           <WatchEpisodesSidebar
             episodes={episodes}
-            currentEpisode={snapshot.episode}
-            fallbackThumb={thumb ?? poster}
+            seasons={seasons}
+            season={season}
+            onSeason={chooseSeason}
+            onPlay={playEpisode}
+            itemOf={itemOf}
+            currentEpisode={season === anilistId ? snapshot.episode : null}
             reversed={reversed}
             gridView={gridView}
-            onToggleReversed={() => setReversed((r) => !r)}
-            onToggleGridView={() => setGridView((g) => !g)}
+            onToggleReversed={handleToggleReversed}
+            onToggleGridView={handleToggleGridView}
           />
           <WatchRecommendations recommendations={info?.recommendations ?? []} relations={info?.relations ?? []} />
         </aside>

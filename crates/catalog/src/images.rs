@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Posters and banners, fetched once and kept in the cache folder
-//! (docs/03-architecture.md, Images). The page names a picture by the show's ID and a size:
-//! which address that stands for, and where the file lies, is known here only.
+//! Every picture the page shows, fetched or made once and kept in the cache folder in its own
+//! size and in the widths it was asked for (docs/03-architecture.md, Images). The page names a
+//! picture by the show's or the file's ID and a width: which address that stands for, and where
+//! the file lies, is known here only.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,50 +19,105 @@ use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_storage::{CachedImage, Database, Picture};
 use sha2::{Digest, Sha256};
-use tokio::sync::{Mutex as AsyncMutex, RwLock};
+use tokio::sync::{Mutex as AsyncMutex, RwLock, Semaphore};
 
 use crate::CatalogError;
+use crate::shrink::shrunk;
 
 /// Far above any poster or banner.
 const LARGEST_IMAGE: u64 = 8 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
 /// A hit marks its picture as used no more often than this, to spare the database.
 const MARKED_AS_USED_EVERY: i64 = 3600;
+/// The first look at a long list asks for all of its posters at once.
+const SHRUNK_AT_ONCE: usize = 4;
+/// The one host besides the addresses of a show that pictures are asked of.
+const ANILIST_FILES: &str = "https://s4.anilist.co/";
 
-/// What a request of the image protocol asks for.
+/// The widths a picture is handed out in, in pixels. The page picks one by the room it has.
+const COVER_WIDTHS: &[u32] = &[160, 240, 320, 480];
+const BANNER_WIDTHS: &[u32] = &[960, 1920];
+const FRAME_WIDTHS: &[u32] = &[320, 640];
+
+/// One of `widths`, written as it is here: `parse` alone would take a sign or a zero in front.
+fn width(text: &str, widths: &[u32]) -> Option<u32> {
+    widths
+        .iter()
+        .copied()
+        .find(|width| width.to_string() == text)
+}
+
+const fn widths(picture: Picture) -> &'static [u32] {
+    match picture {
+        Picture::Cover => COVER_WIDTHS,
+        Picture::Banner => BANNER_WIDTHS,
+    }
+}
+
+/// The name of a show's picture in the cache. A width follows it after a colon.
+fn key(picture: Picture, id: AnilistId) -> String {
+    match picture {
+        Picture::Cover => format!("cover:{}", id.0),
+        Picture::Banner => format!("banner:{}", id.0),
+    }
+}
+
+/// Splits `<kind>/<id>/<width>`, with nothing before, between or after.
+fn parts(route: &str) -> Option<(&str, &str, &str)> {
+    let (kind, rest) = route.split_once('/')?;
+    let (id, width) = rest.split_once('/')?;
+    // `parse` alone would take a sign.
+    let is_id = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit());
+    is_id.then_some((kind, id, width))
+}
+
+/// A picture of a show, as a request of the image protocol asks for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageRoute {
     id: AnilistId,
     picture: Picture,
+    width: u32,
 }
 
 impl ImageRoute {
-    /// `cover/<id>/large`, `cover/<id>/extra_large` or `banner/<id>`. Nothing else is taken.
+    /// `cover/<id>/<width>` or `banner/<id>/<width>`. Nothing else is taken.
     pub fn parse(route: &str) -> Option<Self> {
-        let mut parts = route.split('/');
-        let kind = parts.next()?;
-        let id = parts.next()?;
-        // `parse` alone would take a sign.
-        if !id.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        let id = AnilistId(id.parse().ok()?);
-        let picture = match (kind, parts.next()) {
-            ("cover", Some("large")) => Picture::Cover,
-            ("cover", Some("extra_large")) => Picture::CoverExtraLarge,
-            ("banner", None) => Picture::Banner,
+        let (kind, id, wanted) = parts(route)?;
+        let picture = match kind {
+            "cover" => Picture::Cover,
+            "banner" => Picture::Banner,
             _ => return None,
         };
-        parts.next().is_none().then_some(Self { id, picture })
+        Some(Self {
+            id: AnilistId(id.parse().ok()?),
+            picture,
+            width: width(wanted, widths(picture))?,
+        })
     }
+}
 
-    fn key(self) -> String {
-        let id = self.id.0;
-        match self.picture {
-            Picture::Cover => format!("cover:{id}:large"),
-            Picture::CoverExtraLarge => format!("cover:{id}:extra_large"),
-            Picture::Banner => format!("banner:{id}"),
+/// A frame of a local video, as a request of the image protocol asks for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameRoute {
+    /// The file's ID in the database.
+    pub file: i64,
+    width: u32,
+}
+
+impl FrameRoute {
+    /// The widest that is asked for: a frame is made in this width.
+    pub const WIDEST: u32 = 640;
+
+    /// `episode-thumb/<file id>/<width>`.
+    pub fn parse(route: &str) -> Option<Self> {
+        let (kind, file, wanted) = parts(route)?;
+        if kind != "episode-thumb" {
+            return None;
         }
+        Some(Self {
+            file: file.parse().ok()?,
+            width: width(wanted, FRAME_WIDTHS)?,
+        })
     }
 }
 
@@ -76,7 +133,8 @@ pub(crate) struct ImageCache {
     settings: Arc<SettingsStore>,
     connection: Connection,
     folder: PathBuf,
-    /// One download at a time for each picture.
+    shrinking: Semaphore,
+    /// One download at a time for each picture, whatever its width.
     downloads: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
     /// Held for reading while a file is written, so that a sweep does not take it for one that
     /// nothing names.
@@ -95,104 +153,141 @@ impl ImageCache {
             settings,
             connection,
             folder,
+            shrinking: Semaphore::new(SHRUNK_AT_ONCE),
             downloads: Mutex::default(),
             writing: RwLock::default(),
         }
     }
 
     pub(crate) async fn get(&self, route: ImageRoute) -> Result<Image, CatalogError> {
-        let url = self.database.picture_url(route.id, route.picture).await?;
-        let url = url.ok_or_else(|| failed("there is no address for it"))?;
-        let key = route.key();
-        if let Some(image) = self.kept(&key, &url).await? {
-            return Ok(image);
-        }
-        let download = self.download_of(&key);
-        let result = {
-            let _one = download.lock().await;
-            // Read again: while this one waited, another request may have fetched the picture,
-            // or the show may have been removed with all that was stored of it.
-            let now = self.database.picture_url(route.id, route.picture).await?;
-            if now.as_ref() != Some(&url) {
-                Err(failed("its address is gone or has changed"))
-            } else {
-                match self.kept(&key, &url).await? {
-                    Some(image) => Ok(image),
-                    None => self.fetch(&key, &url).await,
-                }
-            }
-        };
-        self.done_with(&key, &download);
-        result
+        self.of_show(route.id, route.picture, Some(route.width))
+            .await
     }
 
     /// The file of a show's cover, which is fetched first when it is not there.
     pub(crate) async fn poster(&self, id: AnilistId) -> Result<PathBuf, CatalogError> {
-        let route = ImageRoute {
-            id,
-            picture: Picture::Cover,
-        };
-        self.get(route).await?;
-        let row = self.database.image(&route.key()).await?;
+        self.of_show(id, Picture::Cover, None).await?;
+        let row = self.database.image(&key(Picture::Cover, id)).await?;
         let row = row.ok_or_else(|| failed("it was not kept"))?;
         Ok(self.folder.join(row.file))
     }
 
-    /// Fetches and caches an `https://s4.anilist.co/` portrait or recommendation cover on disk.
+    async fn of_show(
+        &self,
+        id: AnilistId,
+        picture: Picture,
+        width: Option<u32>,
+    ) -> Result<Image, CatalogError> {
+        let url = self.database.picture_url(id, picture).await?;
+        let url = url.ok_or_else(|| failed("there is no address for it"))?;
+        let download = async {
+            // Read again: while this one waited, the show may have been removed with all that
+            // was stored of it.
+            let now = self.database.picture_url(id, picture).await?;
+            if now.as_ref() != Some(&url) {
+                return Err(failed("its address is gone or has changed"));
+            }
+            self.download(&url).await
+        };
+        self.picture(&key(picture, id), &url, width, download).await
+    }
+
+    /// A portrait or the cover of a recommendation, by its address at AniList's file server.
     pub(crate) async fn anilist_asset(&self, url: &str) -> Result<Image, CatalogError> {
-        if !url.starts_with("https://s4.anilist.co/") {
+        if !url.starts_with(ANILIST_FILES) {
             return Err(CatalogError::NotFound);
         }
-        let digest = hex::encode(Sha256::digest(url.as_bytes()));
-        let dir = self.folder.join("assets");
-        let path = dir.join(&digest);
-        if let Ok(bytes) = tokio::fs::read(&path).await
-            && let Some(mime) = sniff(&bytes)
-        {
-            return Ok(Image { bytes, mime });
-        }
-        let client = self
-            .connection
-            .client()
-            .ok_or_else(|| CatalogError::Network("no connection".into()))?;
-        let response = client
-            .get(url)
-            .map_err(|e: HttpError| CatalogError::Network(e.to_string()))?
-            .timeout(DOWNLOAD_TIMEOUT)
-            .send()
+        let key = format!("asset:{}", hex::encode(Sha256::digest(url)));
+        self.picture(&key, url, None, self.download(url)).await
+    }
+
+    /// A frame of a local video. `version` changes with the file, and `make` takes the frame.
+    pub(crate) async fn frame(
+        &self,
+        route: FrameRoute,
+        version: &str,
+        make: impl Future<Output = Option<Vec<u8>>>,
+    ) -> Result<Image, CatalogError> {
+        let key = format!("frame:{}", route.file);
+        let made = async { make.await.ok_or_else(|| failed("no frame could be taken")) };
+        self.picture(&key, &format!("{key}:{version}"), Some(route.width), made)
             .await
-            .map_err(|e| CatalogError::Network(e.to_string()))?;
-        if !response.status().is_success() {
-            return Err(CatalogError::NotFound);
+    }
+
+    /// The picture `key` in `width`, or in its own size. What `url` names is had from `original`,
+    /// unless it is here.
+    async fn picture(
+        &self,
+        key: &str,
+        url: &str,
+        width: Option<u32>,
+        original: impl Future<Output = Result<Vec<u8>, CatalogError>>,
+    ) -> Result<Image, CatalogError> {
+        let sized = width.map_or_else(|| key.to_owned(), |width| format!("{key}:{width}"));
+        if let Some(image) = self.kept(&sized, url).await? {
+            return Ok(image);
         }
-        let bytes = response
-            .bytes()
+        let download = self.download_of(key);
+        let result = {
+            let _one = download.lock().await;
+            self.make(key, &sized, url, width, original).await
+        };
+        self.done_with(key, &download);
+        result
+    }
+
+    /// The caller holds the lock of `key`.
+    async fn make(
+        &self,
+        key: &str,
+        sized: &str,
+        url: &str,
+        width: Option<u32>,
+        original: impl Future<Output = Result<Vec<u8>, CatalogError>>,
+    ) -> Result<Image, CatalogError> {
+        // Another request may have made it while this one waited.
+        if let Some(image) = self.kept(sized, url).await? {
+            return Ok(image);
+        }
+        let whole = match self.kept(key, url).await? {
+            Some(image) => image,
+            None => self.store(key, url, url, original.await?).await?,
+        };
+        let Some(width) = width else {
+            return Ok(whole);
+        };
+        let (whole, smaller) = {
+            let _turn = self.shrinking.acquire().await;
+            tokio::task::spawn_blocking(move || {
+                let smaller = shrunk(&whole.bytes, width);
+                (whole, smaller)
+            })
             .await
-            .map_err(|e| CatalogError::Network(e.to_string()))?;
-        if bytes.len() as u64 > LARGEST_IMAGE {
-            return Err(CatalogError::NotFound);
+            .map_err(|error| failed(error.to_string()))?
+        };
+        match smaller {
+            Some(bytes) => {
+                self.store(sized, url, &format!("{url} {width}"), bytes)
+                    .await
+            }
+            None => Ok(whole),
         }
-        let bytes = bytes.to_vec();
-        let mime = sniff(&bytes).ok_or(CatalogError::NotFound)?;
-        let _ = tokio::fs::create_dir_all(&dir).await;
-        let _ = tokio::fs::write(&path, &bytes).await;
-        Ok(Image { bytes, mime })
     }
 
     /// Removes the pictures of a show, with their rows. One that is being downloaded goes when
     /// the download ends, which the caller does not wait for.
     pub(crate) async fn forget(self: &Arc<Self>, id: AnilistId) -> Result<(), CatalogError> {
-        for picture in [Picture::Cover, Picture::CoverExtraLarge, Picture::Banner] {
-            let key = ImageRoute { id, picture }.key();
+        for picture in [Picture::Cover, Picture::Banner] {
+            let key = key(picture, id);
             let download = self.download_of(&key);
             if let Ok(_free) = download.try_lock() {
-                self.remove(&key).await?;
+                self.remove(&key, widths(picture)).await?;
             } else {
                 let (images, download, key) = (self.clone(), download.clone(), key.clone());
                 tokio::spawn(async move {
                     let removed = {
                         let _ended = download.lock().await;
-                        images.remove(&key).await
+                        images.remove(&key, widths(picture)).await
                     };
                     if let Err(error) = removed {
                         tracing::warn!(%error, "a picture of a removed show stays");
@@ -205,10 +300,14 @@ impl ImageCache {
         Ok(())
     }
 
-    async fn remove(&self, key: &str) -> Result<(), CatalogError> {
-        if let Some(row) = self.database.image(key).await? {
-            self.database.remove_image(key).await?;
-            self.remove_unnamed(&row.file).await?;
+    /// In its own size and in every width.
+    async fn remove(&self, key: &str, widths: &[u32]) -> Result<(), CatalogError> {
+        let sized = widths.iter().map(|width| format!("{key}:{width}"));
+        for key in std::iter::once(key.to_owned()).chain(sized) {
+            if let Some(row) = self.database.image(&key).await? {
+                self.database.remove_image(&key).await?;
+                self.remove_unnamed(&row.file).await?;
+            }
         }
         Ok(())
     }
@@ -253,11 +352,18 @@ impl ImageCache {
         Ok(Some(Image { bytes, mime }))
     }
 
-    async fn fetch(&self, key: &str, url: &str) -> Result<Image, CatalogError> {
-        let bytes = self.download(url).await?;
+    /// Keeps `bytes`, unless they are no picture. `content` names them: it is another one for
+    /// each address and width.
+    async fn store(
+        &self,
+        key: &str,
+        url: &str,
+        content: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Image, CatalogError> {
         let mime = sniff(&bytes).ok_or_else(|| failed("the answer is not a picture"))?;
         // A picture that cannot be kept is still shown.
-        if let Err(error) = self.keep(key, url, &bytes).await {
+        if let Err(error) = self.keep(key, url, content, &bytes).await {
             tracing::warn!(%error, "a picture was not cached");
         }
         Ok(Image { bytes, mime })
@@ -298,13 +404,19 @@ impl ImageCache {
         Ok(bytes)
     }
 
-    async fn keep(&self, key: &str, url: &str, bytes: &[u8]) -> Result<(), CatalogError> {
+    async fn keep(
+        &self,
+        key: &str,
+        url: &str,
+        content: &str,
+        bytes: &[u8],
+    ) -> Result<(), CatalogError> {
         let _writing = self.writing.read().await;
-        let name = hex::encode(Sha256::digest(url));
+        let name = hex::encode(Sha256::digest(content));
         let file = format!("{}/{name}", &name[..2]);
         let target = self.folder.join(&file);
-        let content = bytes.to_vec();
-        tokio::task::spawn_blocking(move || write_new(&target, &content))
+        let written = bytes.to_vec();
+        tokio::task::spawn_blocking(move || write_new(&target, &written))
             .await
             .map_err(|error| failed(error.to_string()))?
             .map_err(|error| failed(error.to_string()))?;

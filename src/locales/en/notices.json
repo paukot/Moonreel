@@ -1,23 +1,17 @@
 {
   "toast": {
-    "catalog": {
-      "matched": {
-        "title": "Match corrected",
-        "body": "Matched to {{title}}."
-      }
-    },
     "player": {
       "progress_not_saved": {
         "title": "Progress not saved",
         "body": "Progress cannot be saved for this show."
       },
-      "quality_fallback": {
-        "title": "Another quality",
-        "body": "{{wanted}}p is not available. Playing {{playing}}."
-      },
       "backend_start_failed": {
         "title": "Player did not start",
         "body": "{{backend}} did not start. Using {{used}} instead."
+      },
+      "queue_full": {
+        "title": "The queue is full",
+        "body": "It holds {{most}} episodes."
       },
       "range_ended": {
         "title": "Range ended",
@@ -27,28 +21,10 @@
         "title": "Screenshot saved",
         "body": "Saved {{file}} to Pictures/Moonreel."
       }
-    },
-    "updates": {
-      "engine_updated": {
-        "title": "Engine updated",
-        "body": "Moonreel now uses ani-cli {{version}}."
-      },
-      "pack_withdrawn": {
-        "title": "Engine replaced",
-        "body": "ani-cli {{version}} was withdrawn. Moonreel uses another version now."
-      },
-      "pin_removed": {
-        "title": "Version no longer kept",
-        "body": "ani-cli {{version}} can no longer be used, so Moonreel chooses the version again."
-      }
     }
   },
-  "engine_available": {
-    "title": "Engine update available",
-    "body": "A checked version of ani-cli, {{version}}, can be installed.",
-    "open": "Show"
-  },
   "app_update": {
+    "notify_title": "Update available",
     "available": "Moonreel {{version}} is available.",
     "downloading": "Moonreel {{version}} is being downloaded. Moonreel restarts when it is done.",
     "installed": "Moonreel {{version}} is installed and runs from the next start on.",
@@ -63,38 +39,11 @@
     "ask": "Install Moonreel {{version}} now?",
     "restart": "Restart now",
     "ask_restart": "Restart Moonreel now?",
-    "stops_downloads_one": "{{count}} download will stop and go on after the restart.",
-    "stops_downloads_other": "{{count}} downloads will stop and go on after the restart.",
     "stops_playback": "Playback will stop."
   },
-  "health": {
-    "changed": "The source may have changed: playing fails for several shows.",
-    "check": "Check for engine update",
-    "check_failed": "The source may have changed, and the check for an engine update did not work.",
-    "check_again": "Check again",
-    "update": "The source may have changed. A newer checked engine is ready.",
-    "install": "Update engine",
-    "pinned": "The source may have changed. There is a newer checked engine, but Moonreel keeps the version you pinned.",
-    "unpin": "Unpin and update",
-    "needs_app": "The source may have changed. The newer engine needs a newer Moonreel.",
-    "untested": "The untested engine has problems: playing fails for several shows.",
-    "leave_untested": "Use the checked engine",
-    "nothing_newer": "The source may have changed, and there is no checked update yet.",
-    "try_newest": "Try newest ani-cli (untested)",
-    "nothing_works": "The source may have changed. There is no checked update yet, and the newest ani-cli did not work either.",
-    "open": "Open engine page",
-    "page": "Engine page"
-  },
-  "untested": {
-    "chip": "Untested engine",
-    "used_title": "Untested engine in use",
-    "used": "The test of ani-cli {{version}} passed. Moonreel uses it now.",
-    "kept_title": "Engine not changed",
-    "none_title": "Still no engine",
-    "failed": "ani-cli {{version}} did not work.",
-    "unclear": "ani-cli {{version}} could not be tested.",
-    "not_passed": "ani-cli {{version}} was installed, but it did not pass its test.",
-    "not_tested": "ani-cli {{version}} was installed, but it could not be tested.",
-    "not_used": "ani-cli {{version}} was installed, but Moonreel could not use it."
+  "signed_in": "Signed in to {{service}}.",
+  "rate": {
+    "finished": "You finished {{title}}.",
+    "action": "Rate it"
   }
 }

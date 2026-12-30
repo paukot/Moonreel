@@ -7,14 +7,14 @@ use std::net::TcpListener;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{HistoryEvent, LibraryFile, LibraryStatus, Position};
+use moonreel_storage::{HistoryEvent, LibraryFile, LibraryRules, LibraryStatus, Position};
 use serde_json::json;
 use tokio::sync::mpsc::unbounded_channel;
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use common::{World, fallback_result, media, stored_show};
-use moonreel_catalog::{Catalog, MatchOutcome};
+use common::{World, media, stored_show};
+use moonreel_catalog::{Catalog, RowId};
 
 async fn sat(world: &World, id: u32, number: &str, started_at: i64) {
     let event = HistoryEvent {
@@ -58,6 +58,64 @@ async fn a_page_names_each_show_and_says_whether_another_follows() {
 }
 
 #[tokio::test]
+async fn a_sitting_has_its_file_and_where_the_episode_stands_now() {
+    let world = World::new().await;
+    world.on_disk(AnilistId(7), "1", 10).await;
+    let one = EpisodeNumber("1".into());
+    let position = Position {
+        seconds: 300.0,
+        duration: Some(1440.0),
+        mode: Mode::Sub,
+    };
+    let kept = world
+        .database
+        .put_position(AnilistId(7), &one, position, 100);
+    kept.await.unwrap();
+    sat(&world, 7, "1", 100).await;
+    sat(&world, 7, "2", 200).await;
+
+    let items = world.catalog.history(None, 5).await.unwrap().items;
+
+    assert_eq!((items[0].file_id, items[0].position), (None, 0.0));
+    assert!(items[1].file_id.is_some());
+    assert_eq!(
+        (items[1].position, items[1].duration, items[1].watched),
+        (300.0, Some(1440.0), false)
+    );
+}
+
+#[tokio::test]
+async fn a_show_on_disk_says_where_its_files_are_and_how_much_was_watched() {
+    let world = World::new().await;
+    let database = &world.database;
+    world.on_disk(AnilistId(7), "1", 10).await;
+    world.on_disk(AnilistId(7), "2", 20).await;
+    world.on_disk(AnilistId(8), "1", 30).await;
+    let listed = database.set_library_status(AnilistId(8), LibraryStatus::Watching, 50);
+    listed.await.unwrap();
+    let first = [EpisodeNumber("1".into())];
+    let rules = LibraryRules {
+        auto_add: true,
+        auto_complete: true,
+    };
+    let marked = database.set_watched(AnilistId(8), &first, true, rules, 60);
+    marked.await.unwrap();
+
+    let shows = world.catalog.local_shows().await.unwrap();
+
+    let ids: Vec<u32> = shows
+        .iter()
+        .map(|show| show.card.show.anilist_id.0)
+        .collect();
+    assert_eq!(ids, [8, 7]);
+    assert_eq!((shows[0].watched, shows[1].watched), (1, 0));
+    let folder = shows[1].makeup.folders.as_slice();
+    assert_eq!((folder.len(), folder[0].bytes), (1, 2));
+    let roots = database.library_roots().await.unwrap();
+    assert_eq!((roots[0].files, roots[0].bytes), (3, 3));
+}
+
+#[tokio::test]
 async fn a_list_names_each_show_and_the_episode_to_go_on_with() {
     let world = World::new().await;
     let database = &world.database;
@@ -85,13 +143,10 @@ async fn a_list_names_each_show_and_the_episode_to_go_on_with() {
     // No list of the source says that it has an episode.
     assert_eq!((&item.next, item.started, item.new), (&None, false, false));
 
-    let source = fallback_result("paper", 0, "Paper Harbour");
-    let stored = database.replace_source(AnilistId(7), &source, None, 10);
-    assert!(stored.await.unwrap());
+    world
+        .run("INSERT INTO source_episodes VALUES (7, 'made-up', 'any', '[\"1\"]', 10)")
+        .await;
     let number = EpisodeNumber("1".into());
-    let episodes = std::slice::from_ref(&number);
-    let stored = database.put_source_episodes(AnilistId(7), &source.source_ref, None, episodes, 10);
-    assert!(stored.await.unwrap());
     let position = Position {
         seconds: 30.0,
         duration: Some(100.0),
@@ -285,11 +340,11 @@ async fn imported_from_a_file(world: &World) {
     world.database.import_library(&file, now).await.unwrap();
 }
 
-/// The shows that the Watching list, the two rails of Home that are this computer's, and the
-/// history show.
+/// The shows that the Watching list, Continue watching, the planned ones and the history show.
 async fn shown(catalog: &Catalog) -> (u32, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>) {
     let list = catalog.library(LibraryStatus::Watching).await.unwrap();
-    let home = catalog.local_home().await.unwrap();
+    let continued = &catalog.rows(&[RowId::Continue]).await.unwrap()[0];
+    let planned = catalog.library(LibraryStatus::Planning).await.unwrap();
     let history = catalog.history(None, 10).await.unwrap();
     (
         list.counts.watching,
@@ -297,11 +352,16 @@ async fn shown(catalog: &Catalog) -> (u32, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32
             .iter()
             .map(|item| item.show.anilist_id.0)
             .collect(),
-        home.continue_watching
+        continued
+            .shows
             .iter()
             .map(|card| card.show.anilist_id.0)
             .collect(),
-        home.planned.iter().map(|show| show.anilist_id.0).collect(),
+        planned
+            .entries
+            .iter()
+            .map(|item| item.show.anilist_id.0)
+            .collect(),
         history
             .items
             .iter()
@@ -342,12 +402,6 @@ async fn a_flagged_show_is_in_no_list_and_what_the_user_has_of_it_stays() {
     // A later run that cannot ask still knows.
     let later = world.restarted();
     assert_eq!(shown(&later).await, nothing_of_them);
-    world.server.reset().await;
-    world.answers_with(ResponseTemplate::new(500)).await;
-    let mut result = fallback_result("show", 0, "Show 2");
-    result.anilist_id = Some(AnilistId(2));
-    let matched = later.match_results(&[result]).await;
-    assert_eq!(matched.results[0].outcome, MatchOutcome::Hidden);
 
     // And it comes back once AniList no longer flags it.
     world.server.reset().await;

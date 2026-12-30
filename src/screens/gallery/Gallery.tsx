@@ -2,35 +2,41 @@
 // Every primitive and composed component in its states, for review against DESIGN.md.
 // Development builds only. Hover, press and focus are seen by using them.
 import i18next from 'i18next';
-import { EllipsisVertical, Info, Play, Plus, Trash2 } from 'lucide-react';
+import { EllipsisVertical, Info, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
-import { catalogFixture } from '../../api/mocks/catalog';
+import { catalogFixture, homeShowFixture } from '../../api/mocks/catalog';
+import { libraryEntry } from '../../api/mocks/library';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { LoadError } from '../../components/LoadError';
 import { ResumePrompt } from '../../components/ResumePrompt';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
-import { Rail } from '../../components/Rail';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
+import { ChipGroup, RemovableChip } from '../../components/ui/Chip';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
+import { Drawer } from '../../components/ui/Drawer';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
-import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { Menu, MenuItem, MenuLink, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { Pagination } from '../../components/ui/Pagination';
 import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { RadioGroup } from '../../components/ui/RadioGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { Slider } from '../../components/ui/Slider';
-import { SearchField } from '../../components/ui/SearchField';
+import { RangeSlider, Slider } from '../../components/ui/Slider';
+import { Palette } from '../../components/ui/Palette';
 import { Segmented } from '../../components/ui/Segmented';
 import { Select } from '../../components/ui/Select';
+import { StatBar } from '../../components/ui/StatBar';
 import { Switch } from '../../components/ui/Switch';
 import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
@@ -39,21 +45,22 @@ import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { ListRow } from '../../components/ui/ListRow';
-import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
-import { WideCard, WideCardSkeleton } from '../../components/WideCard';
 import { WhatsNew } from '../../components/WhatsNew';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import art from './art.svg';
+import { Cards } from './Cards';
 import { DATA } from './data';
 import { PlayerBars } from './PlayerBars';
+import { ListEditor } from '../../features/library/ListEditor';
+import { RESULT } from '../../features/search/result';
 import { useRootAttribute } from './useRootAttribute';
 
 /** A show that no data is kept of, so that saving in the real app changes nothing. */
 const NOBODY = { anilist: 0 };
 
-/** "Score and dates" on a made-up entry. */
-function ScoreDates({ title }: { title: string }) {
+/** The list editor on a made-up entry. */
+function ListEntry({ title }: { title: string }) {
   const { t } = useTranslation('library');
   const [open, setOpen] = useState(false);
   const [openings, setOpenings] = useState(0);
@@ -65,23 +72,24 @@ function ScoreDates({ title }: { title: string }) {
           setOpen(true);
         }}
       >
-        {t('menu.score')}
+        {t('editor.title')}
       </Button>
-      <ScoreDatesDialog
+      <ListEditor
         key={openings}
-        title={title}
-        entry={{
-          status: 'watching',
-          progress: 7,
-          score: 75,
-          started_on: '2026-09-30',
-          finished_on: null,
-          rewatches: 1,
-          notes: title,
+        edited={{
+          show: homeShowFixture(31),
+          entry: libraryEntry('watching', 7, {
+            score: 75,
+            started_on: '2026-09-30',
+            rewatches: 1,
+            notes: title,
+            collections: [title],
+          }),
+          advanced_scores: { Story: 80, Music: 72.5 },
         }}
         open={open}
         onOpenChange={setOpen}
-        onSave={() => Promise.resolve(undefined)}
+        onRemove={() => setOpen(false)}
       />
     </>
   );
@@ -110,7 +118,6 @@ function WrongShow() {
         onClose={() => setOpen(false)}
         show={NOBODY}
         catalog={{ ...catalogFixture({ anilist: 1 }), anilist_id: NOBODY.anilist }}
-        onNewAddress={() => {}}
         returnFocus={() => opener.current}
       />
     </>
@@ -120,7 +127,7 @@ function WrongShow() {
 const GALLERY = 'Gallery';
 const VARIANTS = ['primary', 'secondary', 'ghost', 'danger'] as const;
 const LEVELS = ['info', 'success', 'warning', 'danger'] as const;
-const RAIL = Array.from({ length: 12 }, (_, at) => at);
+const CHIPS = ['one', 'two', 'three', 'four', 'five'];
 
 function Section({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -172,8 +179,18 @@ export function Gallery() {
   const [asked, setAsked] = useState(false);
   const [status, setStatus] = useState<LibraryStatus | undefined>('watching');
   const [tab, setTab] = useState('one');
+  const [page, setPage] = useState(6);
   const [typed, setTyped] = useState('');
+  const [palette, setPalette] = useState(false);
+  const [stretch, setStretch] = useState<[number, number]>([20, 60]);
+  const [chips, setChips] = useState(['one', 'three']);
+  const [chip, setChip] = useState<string[]>([]);
   const data = DATA[set];
+  const chipOptions = CHIPS.map((value, at) => ({
+    value,
+    label: [data.short, data.badge, data.label][at % 3]!,
+    disabled: value === 'five',
+  }));
 
   useRootAttribute('theme', theme);
   useRootAttribute('input', size === 'controller' ? 'controller' : undefined);
@@ -225,7 +242,7 @@ export function Gallery() {
         <IconButton label={data.short} icon={<Plus />} />
         <IconButton label={data.short} icon={<Plus />} disabled />
         <IconButton label={data.short} icon={<Plus />} loading />
-        <div className="flex gap-2 rounded-md bg-video p-3">
+        <div className="flex gap-2 rounded-sm bg-video p-3">
           <IconButton label={data.short} icon={<Play />} variant="on-video" />
           <IconButton label={data.short} icon={<Play />} variant="on-video" loading />
         </div>
@@ -267,7 +284,7 @@ export function Gallery() {
       </Section>
 
       <Section name="Setting group">
-        <div className="w-full max-w-3xl">
+        <div className="w-full max-w-192">
           <SettingGroup title={data.short} note={data.sentence}>
             <SettingRow label={data.title} help={data.sentence}>
               {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
@@ -306,6 +323,52 @@ export function Gallery() {
         </Dialog>
       </Section>
 
+      <Section name="Drawer">
+        <Drawer
+          title={data.label}
+          trigger={<Button>{data.short}</Button>}
+          actions={<Button onClick={() => setChips([])}>{data.short}</Button>}
+        >
+          <ChipGroup label={data.short} options={chipOptions} value={chips} onChange={setChips} multiple />
+          <Checkbox label={data.label} checked={ticked} onChange={setTicked} />
+          <Input label={data.short} defaultValue={data.title} />
+          <ChipGroup label={data.title} options={chipOptions} value={chip} onChange={setChip} />
+        </Drawer>
+      </Section>
+
+      <Section name="Chip">
+        <ChipGroup label={data.short} options={chipOptions} value={chip} onChange={setChip} />
+        <ChipGroup label={data.label} options={chipOptions} value={chips} onChange={setChips} multiple />
+        {chips.map((value) => (
+          <RemovableChip
+            key={value}
+            removeLabel={`Remove ${value}`}
+            onRemove={() => setChips(chips.filter((other) => other !== value))}
+          >
+            {value === 'one' ? data.title : data.badge}
+          </RemovableChip>
+        ))}
+      </Section>
+
+      <Section name="Avatar">
+        {(['sm', 'md', 'lg'] as const).map((avatarSize) => (
+          <div key={avatarSize} className="flex items-center gap-3">
+            <Avatar size={avatarSize} name={data.title} image={art} />
+            <Avatar size={avatarSize} name={data.badge} />
+            <Avatar size={avatarSize} />
+          </div>
+        ))}
+      </Section>
+
+      <Section name="Stat bar">
+        <div className="flex w-full max-w-112 flex-col gap-3">
+          <StatBar label={data.badge} value={1204} max={1204} text={data.facts} />
+          <StatBar label={data.title} value={460} max={1204} text="460" mark={data.short} />
+          <StatBar label={data.short} value={3} max={1204} text="3" />
+          <StatBar label={data.short} value={0} max={0} text="0" />
+        </div>
+      </Section>
+
       <Section name="Menu">
         <Menu trigger={<Button>{data.short}</Button>}>
           <MenuItem icon={<Play />}>{data.label}</MenuItem>
@@ -316,6 +379,12 @@ export function Gallery() {
             <MenuRadioItem value="1080p">{data.title}</MenuRadioItem>
             <MenuRadioItem value="720p">{data.short}</MenuRadioItem>
           </MenuRadioGroup>
+          <MenuLink render={<Link to="/dev/gallery" />} icon={<Info />} current>
+            {data.label}
+          </MenuLink>
+          <MenuLink render={<Link to="/" />} icon={<Info />}>
+            {data.short}
+          </MenuLink>
         </Menu>
       </Section>
 
@@ -356,16 +425,32 @@ export function Gallery() {
           value={tab === 'one' ? 'one' : null}
           onChange={setTab}
         />
-        <Slider label={data.short} value={volume} max={100} buffered={70} onCommit={setVolume} className="w-60" />
+        <Slider label={data.short} value={volume} max={100} onCommit={setVolume} className="w-60" />
+        <div className="w-60">
+          <RangeSlider
+            label={data.short}
+            thumbs={[data.badge, data.title]}
+            value={stretch}
+            min={0}
+            max={100}
+            text={(from, to) => `${from}–${to}`}
+            onCommit={(from, to) => setStretch([from, to])}
+          />
+        </div>
         <Popover label={data.short} trigger={<Button>{data.short}</Button>}>
           <Checkbox label={data.title} checked={ticked} onChange={setTicked} />
           <p>{data.sentence}</p>
         </Popover>
       </Section>
 
+      <Section name="Pagination">
+        <Pagination label={data.short} page={page} pages={12} onPage={setPage} />
+        <Pagination label={data.badge} page={Math.min(page, 3)} pages={3} onPage={setPage} />
+      </Section>
+
       <Section name="Load error, resume prompt">
-        <LoadError error={{ code: 'engine.network', retryable: true }} onAction={() => {}} />
-        <LoadError error={{ code: 'engine.unheard_of', retryable: false }} action={data.label} onAction={() => {}} />
+        <LoadError error={{ code: 'catalog.network', retryable: true }} onAction={() => {}} />
+        <LoadError error={{ code: 'catalog.unheard_of', retryable: false }} action={data.label} onAction={() => {}} />
         <Button onClick={() => setAsked(true)}>{data.short}</Button>
         {asked && (
           <ResumePrompt
@@ -434,63 +519,38 @@ export function Gallery() {
         </div>
       </Section>
 
-      {(['default', 'large'] as const).map((cardSize) => (
-        <Section key={cardSize} name={`Poster card ${cardSize}`}>
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={art} />
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={art} progress={0.6} />
-          <PosterCard
-            size={cardSize}
-            title={data.title}
-            image={art}
-            badge={{ icon: <Info className="size-4" />, label: data.badge }}
-          />
-          <PosterCard
-            size={cardSize}
-            title={data.title}
-            image={art}
-            badge={{
-              icon: <Info className="size-4" />,
-              label: data.badge,
-              action: { name: data.label, onClick: () => {} },
-            }}
-          />
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} />
-          <PosterCardSkeleton size={cardSize} />
-        </Section>
-      ))}
-
-      <Section name="Wide card">
-        <WideCard title={data.title} facts={data.facts} image={art} onClick={() => {}} />
-        <WideCard title={data.title} facts={data.facts} image={art} progress={0.6} onClick={() => {}} />
-        <WideCard title={data.title} facts={data.facts} onClick={() => {}} />
-        <WideCardSkeleton />
+      <Section name="Poster card">
+        <PosterCard title={data.title} facts={data.facts} image={{ src: art }} />
+        <PosterCard title={data.title} facts={data.facts} image={{ src: art }} progress={0.6} />
+        <PosterCard
+          title={data.title}
+          image={{ src: art }}
+          badge={{ icon: <Info className="size-4" />, label: data.badge }}
+        />
+        <PosterCard
+          title={data.title}
+          image={{ src: art }}
+          badge={{
+            icon: <Info className="size-4" />,
+            label: data.badge,
+            action: { name: data.label, onClick: () => {} },
+          }}
+        />
+        <PosterCard title={data.title} facts={data.facts} />
+        <PosterCardSkeleton />
       </Section>
 
-      <Section name="Rail">
-        <div className="flex w-full min-w-0 flex-col gap-6">
-          <Rail id="gallery" title={data.title} to="/dev/gallery" items={RAIL} keyOf={String}>
-            {() => <PosterCard title={data.title} facts={data.facts} image={art} />}
-          </Rail>
-          <Rail id="gallery-empty" title={data.short} items={[]} keyOf={String} empty={data.sentence}>
-            {() => null}
-          </Rail>
-        </div>
-      </Section>
+      <Cards data={data} section={(name, children) => <Section name={name}>{children}</Section>} />
 
       <Section name="Wrong show dialog">
         <WrongShow />
       </Section>
 
       <Section name="Episode row">
-        <div className="w-full max-w-3xl">
+        <div className="w-full max-w-192">
           <EpisodeRow number={data.number} title={data.episodeTitle} />
           <EpisodeRow number={data.number} title={data.episodeTitle} watched />
-          <EpisodeRow number={data.number} title={data.episodeTitle} facts={data.episodeFacts} progress={0.5} />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="queued" />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="downloading" />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="downloaded" incomplete />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="queued" incomplete />
-          <EpisodeRow number={data.number} title={data.episodeTitle} watched download="downloaded" />
+          <EpisodeRow number={data.number} title={data.episodeTitle} facts={[data.episodeFacts]} progress={0.5} />
           <EpisodeRow number={data.number} />
           <EpisodeRow
             number={data.number}
@@ -504,6 +564,17 @@ export function Gallery() {
             onClick={() => setTicked(!ticked)}
           />
           <EpisodeRow number={data.number} selected={false} />
+          <EpisodeRow
+            roomy
+            framed
+            number={data.number}
+            title={data.episodeTitle}
+            synopsis={data.synopsis}
+            facts={[data.episodeFacts]}
+            length={data.episodeFacts}
+            progress={0.5}
+          />
+          <EpisodeRow roomy framed absent number={data.number} title={data.episodeTitle} />
         </div>
       </Section>
 
@@ -511,15 +582,10 @@ export function Gallery() {
         <WatchlistButton title={data.title} entry={null} onStatus={setStatus} onRemove={() => setStatus(undefined)} />
         <WatchlistButton
           title={data.title}
-          entry={
-            status
-              ? { status, progress: 7, score: null, started_on: null, finished_on: null, rewatches: 0, notes: null }
-              : null
-          }
+          entry={status ? { status } : null}
           onStatus={setStatus}
           onRemove={() => setStatus(undefined)}
         />
-        <WatchlistButton title={data.title} entry={null} busy onStatus={setStatus} onRemove={() => {}} />
       </Section>
 
       <Section name="Tabs">
@@ -573,7 +639,7 @@ export function Gallery() {
       </Section>
 
       <Section name="Score and dates dialog">
-        <ScoreDates title={data.title} />
+        <ListEntry title={data.title} />
       </Section>
 
       <Section name="What's new">
@@ -587,19 +653,29 @@ export function Gallery() {
         />
       </Section>
 
-      <Section name="Search field">
-        <div className="w-full max-w-md">
-          <SearchField
-            id="gallery-search"
-            label={data.short}
-            placeholder={data.short}
-            value={typed}
-            onValueChange={setTyped}
-            suggestions={[data.title, data.episodeTitle, data.short]}
-            suggestionsLabel={data.badge}
-            onPick={setTyped}
-          />
-        </div>
+      <Section name="Palette">
+        <Button onClick={() => setPalette(true)}>{data.short}</Button>
+        <Palette
+          open={palette}
+          onOpenChange={setPalette}
+          title={data.short}
+          field={
+            <Input
+              label={data.short}
+              hideLabel
+              icon={<Search />}
+              placeholder={data.short}
+              value={typed}
+              onValueChange={setTyped}
+            />
+          }
+        >
+          {[data.title, data.episodeTitle, data.short].map((words) => (
+            <button key={words} type="button" data-result="" onClick={() => setPalette(false)} className={RESULT}>
+              {words}
+            </button>
+          ))}
+        </Palette>
       </Section>
     </div>
   );

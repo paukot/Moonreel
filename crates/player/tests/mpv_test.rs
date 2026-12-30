@@ -143,11 +143,6 @@ fn media(what: &str) -> Media {
         show: "Big Show".into(),
         episode: "2".into(),
         url: format!("https://example.invalid/{what}"),
-        is_file: false,
-        referer: Some("https://referer.invalid/".into()),
-        origin: None,
-        hls: true,
-        audio_url: None,
         subtitle_url: None,
         extra_subtitles: Vec::new(),
         start: 5.0,
@@ -157,6 +152,8 @@ fn media(what: &str) -> Media {
         speed: 1.0,
         subtitles_visible: true,
         subtitle_scale: 1.0,
+        subtitle_delay: 0.0,
+        audio_delay: 0.0,
     }
 }
 
@@ -219,7 +216,6 @@ async fn what_happens_in_mpv_is_told() {
                 PortEvent::Speed(1.5),
                 PortEvent::SubtitlesVisible(false),
                 PortEvent::Buffering(true),
-                PortEvent::BufferedUntil(20.5),
             ],
         ),
     ];
@@ -397,6 +393,7 @@ async fn the_countdown_takes_its_key_only_while_it_runs() {
     let offer = NextOffer {
         episode: EpisodeNumber("2.5".into()),
         seconds: 1,
+        queued: None,
     };
     let countdown = PortCommand::Countdown(Some(offer));
     setup.mpv.command(countdown).await.unwrap();
@@ -556,7 +553,7 @@ async fn a_file_ends_before_the_next_is_prepared_when_mpv_resets_options() {
     some(&mut events, 3).await;
     setup.told();
 
-    // Another quality: nothing has unloaded the file.
+    // Another file: nothing has unloaded the file.
     let mut events = setup.load("plays").await;
 
     let told = setup.told();
@@ -708,7 +705,6 @@ async fn a_real_mpv_plays_what_the_fake_one_pretends_to() {
         // Data, whatever it looks like.
         title: "--quit ${path} \"; quit".into(),
         url: clip.to_str().unwrap().into(),
-        hls: false,
         ..media("")
     };
 
@@ -742,7 +738,7 @@ async fn a_real_mpv_plays_what_the_fake_one_pretends_to() {
 /// Run by hand, like the one above.
 #[tokio::test]
 #[ignore = "needs mpv and ffmpeg"]
-async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
+async fn a_real_mpv_loads_again_at_another_place_whatever_the_user_has_set() {
     let clip = TempDir::new().unwrap();
     let file = clip.path().join("clip.mp4");
     make_clip(&file);
@@ -761,7 +757,6 @@ async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
         setup.settings.lock().unwrap().extra_args = extra_args;
         let local = Media {
             url: file.to_str().unwrap().into(),
-            hls: false,
             ..media("")
         };
         let mut first = setup.mpv.load(local.clone()).await.unwrap();
@@ -826,7 +821,7 @@ async fn a_real_mpv_plays_a_downloaded_file_with_its_own_subtitles_only() {
     };
     let plays = |event: &PortEvent| matches!(event, PortEvent::Position(at) if *at > 0.0);
     for expected in [vec![sidecar], vec![]] {
-        let media = Media::of_file("Show Episode 1".into(), &file);
+        let media = Media::of("Show Episode 1".into(), &file);
         let mut events = setup.mpv.load(media).await.unwrap();
         Followed::default().until(&mut events, plays).await;
         assert_eq!(subtitle_files(&setup).await, expected);
@@ -869,7 +864,7 @@ async fn a_real_mpv_plays_no_other_file_of_the_folder() {
         };
         let media = Media {
             start: 38.0,
-            ..Media::of_file("Show Episode 2".into(), &file)
+            ..Media::of("Show Episode 2".into(), &file)
         };
 
         let mut events = setup.mpv.load(media).await.unwrap();

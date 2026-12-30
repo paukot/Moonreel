@@ -3,7 +3,7 @@
   "bar": {
     "label": "Now playing",
     "resolving": "Finding the episode…",
-    "loading": "Loading the stream…",
+    "loading": "Loading the episode…",
     "playing_in": "Playing in {{player}}",
     "seek": "Seek",
     "position": "{{position}} of {{duration}}",
@@ -14,18 +14,12 @@
     "next": "Next episode",
     "stop": "Stop",
     "next_in": "Next: Episode {{episode}} in {{seconds}}",
+    "next_show_in": "Next: {{show}}, episode {{episode}} in {{seconds}}",
     "play_now": "Play now",
-    "play_sub": "Play sub",
-    "play_dub": "Play dub",
-    "search_again": "Search again",
     "range": "Range {{from}}–{{to}}",
     "mark_watched": "Mark Episode {{episode}} as watched?",
     "yes": "Yes",
-    "no": "No",
-    "play_downloaded_sub": "Play downloaded sub",
-    "play_downloaded_dub": "Play downloaded dub",
-    "stream": "Stream instead",
-    "show_downloads": "Show downloads"
+    "no": "No"
   },
   "more": {
     "label": "More controls",
@@ -33,11 +27,11 @@
     "mute": "Mute",
     "unmute": "Unmute",
     "subtitles": "Subtitles",
-    "no_subtitles": "No subtitles for this stream",
-    "quality": "Quality",
+    "no_subtitles": "This file has no subtitles",
     "speed": "Speed",
     "times": "{{speed}}×",
-    "episodes": "Episodes"
+    "episodes": "Episodes",
+    "season": "Season"
   },
   "skip": {
     "intro": "Skip intro",
@@ -46,6 +40,35 @@
     "offered_intro": "The intro can be skipped.",
     "offered_outro": "The outro can be skipped.",
     "offered_recap": "The recap can be skipped."
+  },
+  "up_next": {
+    "label": "Up next",
+    "starts_in_one": "Starts in {{count}} second",
+    "starts_in_other": "Starts in {{count}} seconds"
+  },
+  "queue": {
+    "title": "Queue",
+    "clear": "Clear",
+    "remove": "Remove {{show}}, episode {{episode}}, from the queue",
+    "play_next": "Play next",
+    "add": "Add to queue",
+    "is_next": "{{show}}, episode {{episode}}, plays next.",
+    "is_added": "{{show}}, episode {{episode}}, is in the queue."
+  },
+  "sleep": {
+    "label": "Sleep timer",
+    "is_on": "Sleep timer: {{when}}",
+    "off": "Off",
+    "episode": "After this episode",
+    "minutes": "{{minutes}} min",
+    "left": "{{minutes}} min left"
+  },
+  "after": {
+    "watched": "You watched Episode {{episode}}.",
+    "asleep": "The sleep timer stopped Episode {{episode}}.",
+    "go_on": "Go on watching",
+    "next_season": "Next season",
+    "rate": "Rate it"
   },
   "marks": {
     "intro": "Intro from {{start}} to {{end}}.",
@@ -74,7 +97,7 @@
   "range_play": {
     "menu": "Play a range…",
     "switch": "Not available in {{player}}. Switch to {{other}}.",
-    "needs_mpv": "Range play needs mpv.",
+    "needs_mpv": "Needs mpv.",
     "title": "Play a range",
     "from": "First episode",
     "to": "Last episode",
@@ -118,7 +141,7 @@
     "loop_file": "Loop episode",
     "ab_loop": "A-B loop",
     "chapters": "Chapters",
-    "chapter_item": "{{time}} · {{title}}",
+    "chapter_item": "{{time}}  {{title}}",
     "audio": "Audio",
     "audio_track": "Audio track",
     "track_off": "Disabled",
@@ -170,22 +193,59 @@
     "hwdec_sw": "Software",
     "dropped_frames": "Dropped frames",
     "speed": "Speed",
-    "av_delay": "Sync delay",
-    "delay_value": "A: {{audio}} ms · S: {{sub}} ms"
+    "audio_delay": "Audio delay",
+    "subtitle_delay": "Subtitle delay",
+    "delay_value": "{{ms}} ms"
+  },
+  "timeline": {
+    "intro": "Intro",
+    "outro": "Outro",
+    "recap": "Recap"
+  },
+  "osd": {
+    "subtitles_off": "Subtitles: Off",
+    "subtitles_on": "Subtitles: On",
+    "audio_off": "Audio: Off",
+    "loop_on": "Loop: On",
+    "loop_off": "Loop: Off",
+    "deinterlace_on": "Deinterlace: On",
+    "deinterlace_off": "Deinterlace: Off",
+    "screenshot": "Screenshot saved",
+    "muted": "Muted",
+    "unmuted": "Unmuted"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
+    "group_playback": "Playback",
+    "group_seeking": "Seeking",
+    "group_audio_subs": "Audio & subtitles",
+    "group_video": "Video & view",
     "play_pause": "Play / Pause",
-    "seek_small": "Seek backward / forward",
-    "seek_large": "Large seek backward / forward",
+    "stop": "Stop playback",
+    "speed_fine": "Speed −0.1× / +0.1×",
+    "speed_step": "Speed slower / faster",
+    "speed_reset": "Reset speed (1×)",
+    "next_prev_episode": "Next / previous episode",
+    "frame_step": "Next / previous frame",
+    "loop": "Toggle loop episode",
+    "show_time": "Show time & duration",
+    "seek_tiny": "Very short jump (±3 s)",
+    "seek_small": "Short jump",
+    "seek_medium": "Medium jump (±1 min)",
+    "seek_long": "Long jump (±5 min)",
+    "chapters": "Next / previous chapter",
     "volume": "Volume up / down",
     "mute": "Mute / Unmute",
+    "audio_track": "Cycle audio track",
+    "audio_delay": "Audio delay −50 ms / +50 ms",
+    "subtitle_track": "Cycle subtitle track",
     "subtitles": "Toggle subtitles",
-    "sub_delay": "Subtitle delay −100 ms / +100 ms",
+    "sub_delay": "Subtitle delay −50 ms / +50 ms",
     "fullscreen": "Toggle fullscreen",
-    "next_episode": "Next episode",
-    "chapters": "Next / previous chapter",
-    "frame_step": "Previous / next frame",
+    "aspect_ratio": "Cycle aspect ratio",
+    "zoom": "Cycle / reset zoom",
+    "deinterlace": "Toggle deinterlace",
+    "screenshot": "Take screenshot",
     "stats": "Toggle media info overlay",
     "help": "Show this shortcuts list"
   }

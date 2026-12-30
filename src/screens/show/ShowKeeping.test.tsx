@@ -15,7 +15,6 @@ import { expectAccessible } from '../../test/axe';
 
 afterEach(() => {
   clearMocks();
-  vi.useRealTimers();
 });
 
 const title = (name: string) => screen.findByRole('heading', { level: 1, name });
@@ -54,7 +53,7 @@ it('marks an episode, and the row and the watchlist button follow', async () => 
   openApp('/show/1');
   await title('The Lantern Keeper');
   expect((await row(1)).textContent).not.toContain('Watched');
-  expect(screen.getByRole('button', { name: 'Add to watchlist' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Add to My List' })).toBeTruthy();
 
   await user.click(within(await row(1)).getByRole('button', { name: 'Options for episode 2' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Mark as watched' }));
@@ -146,7 +145,8 @@ it('gives the focus to a row in view when the one it was on has been scrolled aw
   await act(async () => rowButton(await row(0)).focus());
   await user.click(screen.getByRole('button', { name: 'Not now' }));
 
-  expect(document.activeElement).toBe(rowButton(await row(3)));
+  // The last of them, which is not on this computer and has its menu.
+  expect(document.activeElement?.closest('[role="listitem"]')).toBe(await row(4));
   spy.mockRestore();
 });
 
@@ -162,7 +162,8 @@ it('does not count a row behind the bars as one in view', async () => {
   await act(async () => rowButton(await row(0)).focus());
   await user.click(screen.getByRole('button', { name: 'Not now' }));
 
-  expect(document.activeElement).toBe(rowButton(await row(3)));
+  // The last of them, which is not on this computer and has its menu.
+  expect(document.activeElement?.closest('[role="listitem"]')).toBe(await row(4));
   spy.mockRestore();
 });
 
@@ -263,15 +264,15 @@ it('puts a show on a list, and takes it off after asking', async () => {
   openApp('/show/1');
   await title('The Lantern Keeper');
 
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
   await user.click(await screen.findByRole('button', { name: 'Planning' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Remove from watchlist' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Remove from watchlist?' });
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove from My List' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Remove from My List?' });
   await expectAccessible(dialog);
-  await user.click(within(dialog).getByRole('button', { name: 'Remove from watchlist' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Remove from My List' }));
 
-  expect(await screen.findByRole('button', { name: 'Add to watchlist' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Add to My List' })).toBeTruthy();
   // What was watched stays.
   expect((await row(0)).textContent).toContain('Watched');
 });
@@ -282,15 +283,17 @@ it('forgets the marks too where that was ticked', async () => {
   const user = userEvent.setup();
   openApp('/show/1');
   await title('The Lantern Keeper');
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
 
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Remove from watchlist' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove from My List' }));
   await user.click(screen.getByRole('checkbox', { name: 'Also forget watched episodes and resume positions' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove from watchlist' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove from My List' }));
 
-  await waitFor(() => expect(remove).toHaveBeenCalledWith({ anilistId: 1, options: { forget_progress: true } }));
+  await waitFor(() =>
+    expect(remove).toHaveBeenCalledWith({ anilistId: 1, options: { forget_progress: true, also_on_trackers: false } }),
+  );
 });
 
 it('changes the score from the watchlist button, which has the focus again', async () => {
@@ -298,12 +301,12 @@ it('changes the score from the watchlist button, which has the focus again', asy
   const user = userEvent.setup();
   openApp('/show/1');
   await title('The Lantern Keeper');
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
 
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit list entry…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Edit list entry' });
   within(dialog).getByRole('slider', { name: 'Score' }).focus();
   await user.keyboard('{End}');
   await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -312,21 +315,21 @@ it('changes the score from the watchlist button, which has the focus again', asy
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Watching' })));
   // Opened anew, it shows what was saved.
   await user.click(screen.getByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit list entry…' }));
   expect((await screen.findByRole('dialog')).textContent).toContain('10 out of 10');
 });
 
-it('opens "Wrong show?" after the score dialog without their taking one place', async () => {
+it('opens "Wrong show?" after the list editor without their taking one place', async () => {
   const said = vi.spyOn(console, 'error');
   installMocks();
   const user = userEvent.setup();
   openApp('/show/4');
   await title('Harbour Lights');
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit list entry…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Edit list entry' });
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -337,44 +340,20 @@ it('opens "Wrong show?" after the score dialog without their taking one place', 
   said.mockRestore();
 });
 
-it('identifies a show without an ID before it keeps anything, and takes its new address', async () => {
-  let answer: (id: number) => void = () => {};
-  const identify = vi.fn(() => new Promise<number>((resolve) => (answer = resolve)));
-  installMocks({ catalog_identify: identify });
-  const user = userEvent.setup();
-  const router = openApp('/search?q=paper');
-  await screen.findByRole('list', { name: 'Results' });
-  await router.navigate('/show/local/7');
-  await title('Paper Harbour');
-  await expectAccessible();
-
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
-  await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
-  expect(await screen.findByRole('button', { name: 'Identifying…' })).toBeTruthy();
-  answer(5);
-
-  expect(await screen.findByRole('button', { name: 'Planning' })).toBeTruthy();
-  expect(router.state.location.pathname).toBe('/show/5');
-  expect(identify).toHaveBeenCalledWith({ localId: 7 });
-  // The page without the ID is not in the history.
-  await router.navigate(-1);
-  expect(router.state.location.pathname).toBe('/search');
-});
-
-it('says why a show could not be identified, and keeps nothing', async () => {
-  const { answers } = scenario(['identify-fails']);
+it('asks for the match of a show without an ID, and keeps nothing', async () => {
   const set = vi.fn(() => null);
-  installMocks({ ...answers, library_set_entry: set });
+  installMocks({ library_set_entry: set });
   const user = userEvent.setup();
   openApp('/show/local/7');
   await title('Paper Harbour');
+  // What it needs first, before anything that can be done with it.
+  expect(screen.getByRole('button', { name: 'Match to AniList' })).toBeTruthy();
+  await expectAccessible();
 
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
 
-  // A toast is drawn, and said by a live region too.
-  expect((await screen.findAllByText('Show not identified')).length).toBeGreaterThan(0);
-  expect(screen.getByRole('button', { name: 'Add to watchlist' })).toBeTruthy();
+  expect(await screen.findByRole('dialog', { name: 'Is this the right show?' })).toBeTruthy();
   expect(set).not.toHaveBeenCalled();
 });
 
@@ -394,14 +373,6 @@ it('says when a show that has not aired starts, in the place of the list', async
   await expectAccessible();
 });
 
-it('says when it starts also where the source does not list it yet', async () => {
-  installMocks({ engine_episodes: () => Promise.reject({ code: 'engine.result_shifted', retryable: false }) });
-  openApp('/show/3');
-
-  expect(await screen.findByText(/^Starts on .*5/)).toBeTruthy();
-  expect(screen.queryByText('Not available from the current source.')).toBeNull();
-});
-
 it('says what is known of a show, and leads to those beside it', async () => {
   installMocks();
   const user = userEvent.setup();
@@ -409,10 +380,11 @@ it('says what is known of a show, and leads to those beside it', async () => {
   await title('The Lantern Keeper');
 
   const header = document.querySelector<HTMLElement>('main header')!;
-  expect(within(header).getByText('Finished').closest('ul')!.textContent).toBe('TV2026Finished4 episodes24 min★ 8.1');
+  expect(within(header).getByText('Finished').closest('ul')!.textContent).toBe('TV2026Finished4 episodes24 min★ 81%');
   expect(within(header).getByText('灯台守').getAttribute('lang')).toBe('ja');
   expect(screen.getByText(/^A keeper stays with the light/)).toBeTruthy();
-  await user.click(screen.getByRole('link', { name: /Second Watch/ }));
+  await user.click(screen.getByRole('button', { name: 'Other seasons' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Second Watch/ }));
 
   await title('The Lantern Keeper: Second Watch');
   expect(router.state.location.pathname).toBe('/show/2');
@@ -468,7 +440,7 @@ it('cuts a long list into ranges, and jumps to an episode in another', async () 
   openApp('/show/1');
   await rows();
   const tab = (name: string) => screen.getByRole('tab', { name });
-  expect(screen.getAllByRole('tab')).toHaveLength(11);
+  expect(within(screen.getByRole('tablist', { name: 'Episode range' })).getAllByRole('tab')).toHaveLength(11);
   expect(tab('1–100').getAttribute('aria-selected')).toBe('true');
 
   await user.click(tab('101–200'));

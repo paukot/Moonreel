@@ -14,10 +14,10 @@
   "list": "List",
   "filter": "Filter by title",
   "empty_tab": "Nothing here yet",
-  "count_one": "{{count}} show",
-  "count_other": "{{count}} shows",
-  "no_match": "No show on this list matches that title.",
-  "clear_filter": "Clear filter",
+  "count_one": "{{count, number}} show",
+  "count_other": "{{count, number}} shows",
+  "no_match": "No show on this list matches.",
+  "clear_filter": "Clear filters",
   "progress": "{{watched, number}} / {{total, number}}",
   "progress_unknown": "{{watched, number}} / ?",
   "new_episode": "New episode",
@@ -26,26 +26,26 @@
     "score": "Score",
     "progress": "Progress",
     "started": "Started",
-    "finished": "Finished"
+    "finished": "Finished",
+    "format": "Format"
   },
   "cell": {
     "score": "Score: {{value}}",
     "progress": "Progress: {{value}}",
     "started": "Started: {{value}}",
-    "finished": "Finished: {{value}}"
+    "finished": "Finished: {{value}}",
+    "format": "Format: {{value}}"
   },
   "none": "—",
   "menu": {
     "open_menu": "Options for {{title}}",
     "play_next": "Play next episode",
     "open": "Open show",
-    "status": "Change status",
-    "score": "Score and dates…"
+    "status": "Change status"
   },
   "score": {
-    "title": "Score and dates",
     "score": "Score",
-    "value": "{{score}} out of 10",
+    "value": "{{score}} out of {{most, number}}",
     "none": "No score",
     "started": "Started",
     "finished": "Finished",
@@ -54,6 +54,70 @@
     "notes_hint": "Kept only on this computer.",
     "wrong_date": "Write a full date, or clear the field.",
     "wrong_count": "Write a whole number from 0 to {{most}}.",
-    "save": "Save"
+    "save": "Save",
+    "of": "{{score}}/{{most, number}}",
+    "stars_one": "{{count, number}} star of 5",
+    "stars_other": "{{count, number}} stars of 5",
+    "face_bad": "Bad",
+    "face_fine": "Fine",
+    "face_good": "Good"
+  },
+  "table": "Table",
+  "plus_one": "Mark episode {{episode}} of {{title}} as watched",
+  "plus": "+1",
+  "select": {
+    "start": "Select",
+    "done": "Done",
+    "all": "Select all",
+    "none": "Select none",
+    "bar": "Selected shows",
+    "count_one": "{{count, number}} selected",
+    "count_other": "{{count, number}} selected",
+    "move": "Move to",
+    "remove_title_one": "Remove {{count, number}} show from My List?",
+    "remove_title_other": "Remove {{count, number}} shows from My List?",
+    "remove_body": "Watched episodes and resume positions are kept, and so are the entries on connected trackers.",
+    "removed_one": "{{count, number}} show removed.",
+    "removed_other": "{{count, number}} shows removed."
+  },
+  "on_disk": "On disk",
+  "editor": {
+    "title": "Edit list entry",
+    "status": "Status",
+    "progress": "Episodes watched",
+    "of_one": "Of {{count, number}} episode",
+    "of_other": "Of {{count, number}} episodes",
+    "one_more": "One more episode",
+    "advanced": "Parts of the score on AniList:",
+    "part": "{{name}} {{value, number}}",
+    "notes_sent": "Sent to {{services}}.",
+    "collections": "Collections",
+    "new_collection": "New collection",
+    "add": "Add",
+    "private": "Private: only you see it on AniList",
+    "hidden": "Hide from the status lists on AniList",
+    "priority": "Priority",
+    "priority_low": "Low",
+    "priority_medium": "Medium",
+    "priority_high": "High",
+    "tags": "Tags",
+    "tags_hint": "Separate them with commas."
+  },
+  "again": {
+    "title": "Watch again?",
+    "body": "You have completed this show. Watching it again starts from the first episode and counts as a rewatch.",
+    "only": "Just this episode",
+    "yes": "Watch again"
+  },
+  "collections": {
+    "new": "New collection",
+    "name": "Name",
+    "create": "Create",
+    "delete": "Delete collection",
+    "delete_title": "Delete the collection {{name}}?",
+    "delete_body": "The shows in it stay on your lists.",
+    "delete_anilist": "The shows in it stay on your lists. The custom list of that name on AniList is deleted too.",
+    "deleted": "Collection deleted.",
+    "empty": "No show is in this collection. Add shows with “Edit list entry…” in their menus."
   }
 }

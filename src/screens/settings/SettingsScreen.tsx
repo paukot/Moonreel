@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The frame of the settings: a sticky sidebar with icons and quick filter on the left,
-// and the active page with its header and cards on the right (docs/02, Settings).
+// and the active page with its header and cards on the right (docs/02, Settings). In a narrow
+// window a select above the page takes the place of the sidebar.
 import {
+  ArrowDownToLine,
   FolderHeart,
   Info,
   MonitorPlay,
@@ -14,15 +16,16 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, NavLink, useParams } from 'react-router';
-import { useSettings } from '../../app/queries';
+import { Navigate, NavLink, useNavigate, useParams } from 'react-router';
+import { useBootstrap, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Input } from '../../components/ui/Input';
+import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { cn } from '../../components/ui/cn';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
+import { stageOf } from '../../features/updates/state';
 import { AboutPage } from './AboutPage';
 import { AdvancedPage } from './AdvancedPage';
 import { GeneralPage } from './GeneralPage';
@@ -32,14 +35,7 @@ import { PlayersPage } from './PlayersPage';
 import { PrivacyPage } from './PrivacyPage';
 import { ResetPage } from './ResetPage';
 import { TrackersPage } from './TrackersPage';
-
-/** Retired routes redirected cleanly to their new home. */
-const REDIRECTS: Readonly<Record<string, string>> = {
-  tools: 'players',
-  notifications: 'library',
-  downloads: 'library',
-  engine: 'players',
-};
+import { UpdatesPage } from './UpdatesPage';
 
 /** The 8 focused settings pages, grouped into 3 categories. */
 const GROUPS = [
@@ -121,10 +117,19 @@ const GROUPS = [
         resets: 'advanced',
       },
       {
+        page: 'updates',
+        label: 'updates.title',
+        subtitle: 'updates.subtitle',
+        keywords: 'updates automatic check version release channel beta stable download install',
+        Icon: ArrowDownToLine,
+        Content: UpdatesPage,
+        resets: null,
+      },
+      {
         page: 'about',
         label: 'about.title',
         subtitle: 'about.subtitle',
-        keywords: 'version updates changelog licences third-party report issue',
+        keywords: 'version changelog licence source report issue disclaimer',
         Icon: Info,
         Content: AboutPage,
         resets: null,
@@ -138,11 +143,18 @@ const PAGES = GROUPS.flatMap((one) => [...one.pages]);
 export function SettingsScreen() {
   const { t } = useTranslation(['settings', 'nav']);
   const { page } = useParams();
+  const navigate = useNavigate();
   const settings = useSettings();
+  const bootstrap = useBootstrap();
+  const appUpdate = bootstrap.data?.app_update;
+  const hasNewUpdate =
+    Boolean(appUpdate) &&
+    appUpdate !== null &&
+    appUpdate !== undefined &&
+    ((stageOf(appUpdate) === 'offer' && !appUpdate.offer?.skipped) || stageOf(appUpdate) === 'installed');
   const [resets, setResets] = useState(0);
   const [filter, setFilter] = useState('');
   const error = useHeldError(settings);
-  const holding = useFocusAfter(() => document.getElementById('settings-page'));
 
   const filteredGroups = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -158,10 +170,6 @@ export function SettingsScreen() {
     })).filter((group) => group.pages.length > 0);
   }, [filter, t]);
 
-  if (page && page in REDIRECTS) {
-    return <Navigate to={`/settings/${REDIRECTS[page]}`} replace />;
-  }
-
   const open = PAGES.find((one) => one.page === page);
   if (!open) return <Navigate to={`/settings/${PAGES[0].page}`} replace />;
 
@@ -170,8 +178,25 @@ export function SettingsScreen() {
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeading>{t('nav:settings')}</ScreenHeading>
+      {/* Where the list has no room beside the page. */}
+      <div className="@md:hidden">
+        <span id="settings-pages" className="sr-only">
+          {t('pages')}
+        </span>
+        <Select
+          aria-labelledby="settings-pages"
+          value={open.page}
+          options={PAGES.map((one) => ({ value: one.page, label: t(one.label) }))}
+          onChange={(next) =>
+            void navigate(`/settings/${next}`, { replace: true, state: { heading: 'settings-page' } })
+          }
+        />
+      </div>
       <div className="flex items-start gap-8">
-        <aside className="sticky top-6 flex w-56 shrink-0 flex-col gap-4">
+        <aside
+          data-nav-group="pages"
+          className="sticky top-0 -m-1 hidden max-h-[calc(100dvh-var(--page-top))] w-58 shrink-0 fade-edges flex-col gap-4 overflow-y-auto p-1 @md:flex"
+        >
           <Input
             label={t('filter_placeholder')}
             hideLabel
@@ -184,10 +209,7 @@ export function SettingsScreen() {
           <nav aria-label={t('pages')} className="flex flex-col gap-5">
             {filteredGroups.map(({ group, pages }) => (
               <div key={group} className="flex flex-col gap-1">
-                <p
-                  id={`settings-${group}`}
-                  className="px-3 text-caption font-semibold tracking-wider text-text-muted uppercase"
-                >
+                <p id={`settings-${group}`} className="px-3 text-caption font-semibold text-text-muted">
                   {t(group)}
                 </p>
                 <ul aria-labelledby={`settings-${group}`} className="flex flex-col gap-0.5">
@@ -201,7 +223,7 @@ export function SettingsScreen() {
                           state={{ heading: 'settings-page' }}
                           className={({ isActive }) =>
                             cn(
-                              'flex min-h-9 items-center gap-2.5 rounded-lg px-3 py-1.5 text-label wrap-anywhere transition-colors controller:min-h-12',
+                              'flex min-h-9 items-center gap-2.5 rounded-md px-3 py-1.5 text-label wrap-anywhere transition-colors duration-(--duration-fast) controller:min-h-12',
                               isActive
                                 ? 'bg-accent-subtle font-medium text-accent'
                                 : 'text-text-secondary hover:bg-surface-3 hover:text-text',
@@ -209,7 +231,13 @@ export function SettingsScreen() {
                           }
                         >
                           <Icon aria-hidden="true" className="size-4 shrink-0" />
-                          <span>{t(one.label)}</span>
+                          <span className="flex-1">{t(one.label)}</span>
+                          {one.page === 'updates' && hasNewUpdate && (
+                            <span
+                              aria-label={t('updates.badge_available')}
+                              className="size-2 shrink-0 rounded-full bg-accent"
+                            />
+                          )}
                         </NavLink>
                       </li>
                     );
@@ -220,13 +248,17 @@ export function SettingsScreen() {
             {filteredGroups.length === 0 && <p className="px-3 text-caption text-text-muted">{t('filter_empty')}</p>}
           </nav>
         </aside>
-        <section aria-labelledby="settings-page" className="flex max-w-3xl min-w-0 flex-1 flex-col gap-6">
-          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+        <section
+          data-nav-group="page"
+          aria-labelledby="settings-page"
+          className="flex max-w-192 min-w-0 flex-1 flex-col gap-6 wrap-anywhere"
+        >
+          <header className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent-subtle text-accent">
                 <PageIcon aria-hidden="true" className="size-5" />
               </div>
-              <div className="flex flex-col gap-0.5">
+              <div className="flex min-w-0 flex-col gap-0.5">
                 <h2 id="settings-page" tabIndex={-1} className="rounded-sm text-title wrap-anywhere">
                   {t(open.label)}
                 </h2>
@@ -242,11 +274,9 @@ export function SettingsScreen() {
               <open.Content key={resets} />
             </div>
           ) : error ? (
-            <div {...holding}>
-              <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
-            </div>
+            <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
           ) : (
-            <Skeleton className="h-64 w-full rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-md" />
           )}
         </section>
       </div>

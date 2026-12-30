@@ -21,8 +21,8 @@ afterEach(() => {
 const AVAILABLE = 'Moonreel 0.2.0 is available.';
 
 async function open(names: ScenarioName[], more: { answers?: Answers; path?: string } = {}) {
-  const { answers, player, pictures, app, update } = scenario(names);
-  installMocks({ ...answers, ...more.answers }, player, pictures, app, undefined, undefined, update);
+  const { answers, player, pictures, update } = scenario(names);
+  installMocks({ ...answers, ...more.answers }, player, pictures, undefined, undefined, update);
   openApp(more.path ?? '/history');
   await screen.findByRole('heading', { level: 1 });
   return userEvent.setup();
@@ -30,6 +30,8 @@ async function open(names: ScenarioName[], more: { answers?: Answers; path?: str
 
 const press = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click(await screen.findByRole('button', { name }));
+/** The history has bars of its own. */
+const bar = () => screen.getByRole('progressbar', { name: 'Download of the new version' });
 const tell = (update: Omit<AppUpdate, 'answered'>) =>
   act(() => emit('moonreel://updates/app', { ...update, answered: true }));
 
@@ -41,7 +43,7 @@ it('offers a new version, downloads it and can stop that', async () => {
   await press(user, 'Install and restart');
 
   await screen.findByText(/^Moonreel 0\.2\.0 is being downloaded/);
-  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
+  expect(bar().getAttribute('aria-valuenow')).toBe('40');
   await press(user, 'Cancel');
   await screen.findByText(AVAILABLE);
 });
@@ -49,21 +51,20 @@ it('offers a new version, downloads it and can stop that', async () => {
 it.each([
   // The buttons of the banner stand at its end, those of the page at their start.
   ['/history', Node.DOCUMENT_POSITION_FOLLOWING],
-  ['/settings/about', Node.DOCUMENT_POSITION_PRECEDING],
+  ['/settings/updates', Node.DOCUMENT_POSITION_PRECEDING],
 ])('has no Cancel where Install was at %s', async (path, position) => {
   await open(['update'], { path });
 
   await tell({ state: { kind: 'downloading', received: 0 }, offer: appOfferFixture });
 
   const cancel = await screen.findByRole('button', { name: 'Cancel' });
-  expect(cancel.compareDocumentPosition(screen.getByRole('progressbar'))).toBe(position);
+  expect(cancel.compareDocumentPosition(bar())).toBe(position);
 });
 
-it('asks before it stops downloads and playback, and does nothing without a yes', async () => {
+it('asks before it stops playback, and does nothing without a yes', async () => {
   const user = await open(['update-busy']);
   await press(user, 'Install and restart');
   const dialog = within(await screen.findByRole('dialog', { name: 'Install Moonreel 0.2.0 now?' }));
-  dialog.getByText('2 downloads will stop and go on after the restart.');
   dialog.getByText('Playback will stop.');
   const cancel = dialog.getByRole('button', { name: 'Cancel' });
   await waitFor(() => expect(document.activeElement).toBe(cancel));
@@ -83,7 +84,7 @@ it('restarts into an installed version only after a yes', async () => {
 
   await press(user, 'Restart now');
   const dialog = within(await screen.findByRole('dialog', { name: 'Restart Moonreel now?' }));
-  dialog.getByText('1 download will stop and go on after the restart.');
+  dialog.getByText('Playback will stop.');
   await user.click(dialog.getByRole('button', { name: 'Restart now' }));
 
   await screen.findByText('Moonreel restarts with version 0.2.0.');
@@ -113,7 +114,7 @@ it('stays away after "Later" until there is something else to tell', async () =>
   expect(screen.queryByText(AVAILABLE)).toBeNull();
 
   await tell({ state: { kind: 'idle' }, offer: { ...appOfferFixture, version: '0.3.0' } });
-  await screen.findByText('Moonreel 0.3.0 is available.');
+  await screen.findAllByText('Moonreel 0.3.0 is available.');
 });
 
 it('stays away through an installation that was cancelled', async () => {
@@ -182,7 +183,7 @@ it.each<[ScenarioName, RegExp, string[]]>([
   ).toEqual([...buttons, 'Dismiss']);
 });
 
-it.each<[ScenarioName[], string?]>([[['update-off']], [[]], [['update'], '/settings/about']])(
+it.each<[ScenarioName[], string?]>([[['update-off']], [[]], [['update'], '/settings/updates']])(
   'shows no banner at %j %s',
   async (names, path) => {
     await open(names, { path });

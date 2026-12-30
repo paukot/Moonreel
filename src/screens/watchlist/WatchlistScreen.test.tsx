@@ -31,7 +31,10 @@ const card = async (title: string, name?: string) => within(await list(name)).ge
 const tab = (name: RegExp) => screen.getByRole('tab', { name });
 const menu = async (title: string) => {
   fireEvent.contextMenu(await card(title));
-  return screen.findByRole('menu');
+  const opened = await screen.findByRole('menu');
+  // A key pressed earlier goes to the card.
+  await waitFor(() => expect(opened.contains(document.activeElement)).toBe(true));
+  return opened;
 };
 const sortBy = async (user: ReturnType<typeof userEvent.setup>, order: string) => {
   await user.click(screen.getByRole('button', { name: /^Sort:/ }));
@@ -39,17 +42,20 @@ const sortBy = async (user: ReturnType<typeof userEvent.setup>, order: string) =
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 };
 
-it('shows the five lists with their sizes, and the shows being watched', async () => {
+it('shows the lists and the collections with their sizes, and the shows being watched', async () => {
   open();
 
   await list();
-  expect(screen.getByRole('heading', { level: 1, name: 'Watchlist' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: 'My List' })).toBeTruthy();
   expect(screen.getAllByRole('tab').map((one) => one.textContent)).toEqual([
     'Watching 3',
     'Planning 1',
     'Completed 2',
+    'Rewatching 0',
     'Paused 1',
     'Dropped 1',
+    'Rainy days 2',
+    'With the family 0',
   ]);
   const shown = await items();
   expect(shown.map((item) => item.textContent)).toEqual([
@@ -60,6 +66,18 @@ it('shows the five lists with their sizes, and the shows being watched', async (
   // A share is drawn only where the length is known.
   expect(shown.map((item) => within(item).queryByRole('progressbar') !== null)).toEqual([true, false, true]);
   await expectAccessible();
+});
+
+it('draws only what is near the view of a list of 1,840 shows', async () => {
+  open('large');
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(tab(/^Completed 1,?840$/));
+
+  const drawn = await items('Completed');
+  expect(drawn[0].getAttribute('aria-setsize')).toBe('1840');
+  expect(drawn.length).toBeLessThan(100);
 });
 
 it('changes the list by its tab, and by Ctrl+Tab in both directions', async () => {
@@ -73,14 +91,17 @@ it('changes the list by its tab, and by Ctrl+Tab in both directions', async () =
     expect.stringContaining('Winter Ferry'),
   ]);
 
-  await user.keyboard('{Control>}{Tab}{/Control}');
+  await user.keyboard('{Control>}{Tab}{Tab}{/Control}');
   expect(await titles('Paused')).toEqual([expect.stringContaining('Glass Orchard')]);
   expect(document.activeElement).toBe(tab(/^Paused/));
-  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{/Shift}{/Control}');
+  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{Tab}{/Shift}{/Control}');
   expect(await titles('Planning')).toEqual([expect.stringContaining('Paper Harbour')]);
   // Around the end.
-  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{/Shift}{/Control}');
-  expect(await list('Dropped')).toBeTruthy();
+  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{Tab}{/Shift}{/Control}');
+  expect(await titles('Rainy days')).toEqual([
+    expect.stringContaining('Lamp and Ledger'),
+    expect.stringContaining('Winter Ferry'),
+  ]);
 });
 
 it('leaves Ctrl+Tab to an input method that composes', async () => {
@@ -99,11 +120,65 @@ it('shows the title of a row as a tooltip on focus, since the row may cut it', a
   await list();
   await user.click(screen.getByRole('radio', { name: 'List' }));
   await user.click(screen.getByRole('textbox', { name: 'Filter by title' }));
+  await user.tab();
   expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(1);
 
   await user.tab();
+  await user.tab();
 
   expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(2);
+});
+
+it('marks the next episode of a show in the table, and says how far it is then', async () => {
+  const marked = vi.spyOn(commands, 'progress_set');
+  open();
+  const user = userEvent.setup();
+  await list();
+  await user.click(screen.getByRole('radio', { name: 'Table' }));
+  await expectAccessible();
+
+  await user.click(await screen.findByRole('button', { name: 'Mark episode 8 of Lamp and Ledger as watched' }));
+
+  expect(marked).toHaveBeenCalledWith(31, ['8'], true);
+  expect(await screen.findByRole('button', { name: 'Mark episode 9 of Lamp and Ledger as watched' })).toBeTruthy();
+});
+
+it('moves the shows that were chosen to another list at once', async () => {
+  const moved = vi.spyOn(commands, 'library_set_statuses');
+  open();
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(screen.getByRole('button', { name: 'Select' }));
+  const bar = await screen.findByRole('group', { name: 'Selected shows' });
+  expect(within(bar).getByRole<HTMLButtonElement>('button', { name: 'Move to' }).disabled).toBe(true);
+  await user.click(screen.getByRole('checkbox', { name: /Lamp and Ledger/ }));
+  await user.click(screen.getByRole('checkbox', { name: /Salt Road/ }));
+  expect(within(bar).getByRole('status').textContent).toBe('2 selected');
+  await expectAccessible();
+  await user.click(within(bar).getByRole('button', { name: 'Move to' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Paused' }));
+
+  await waitFor(() => expect(tab(/^Paused/).textContent).toBe('Paused 3'));
+  expect(moved).toHaveBeenCalledWith(expect.arrayContaining([31, 32]), 'paused');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+it('asks before it takes the chosen shows off the list', async () => {
+  const removed = vi.spyOn(commands, 'library_remove_many');
+  open();
+  const user = userEvent.setup();
+  await list();
+  await user.click(screen.getByRole('button', { name: 'Select' }));
+  await user.click(await screen.findByRole('button', { name: 'Select all' }));
+
+  await user.click(screen.getByRole('button', { name: 'Remove' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Remove 3 shows from My List?' });
+  expect(removed).not.toHaveBeenCalled();
+  await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+  await screen.findByText('Nothing here yet');
+  expect(removed.mock.calls[0]![0]).toHaveLength(3);
 });
 
 it('draws the shapes of the view that is loading', async () => {
@@ -165,9 +240,9 @@ it('keeps the titles that hold what was typed, and offers to clear the field', a
   expect(said()).toContain('1 show');
 
   await user.type(field, 'zz');
-  expect(said()).toContain('No show on this list matches that title.');
-  await user.click(screen.getByRole('button', { name: 'Clear filter' }));
-  expect(said()).not.toContain('No show on this list matches that title.');
+  expect(said()).toContain('No show on this list matches.');
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(said()).not.toContain('No show on this list matches.');
   expect(await items()).toHaveLength(3);
   expect(document.activeElement).toBe(field);
 });
@@ -187,7 +262,7 @@ it('shows the score, the progress and the dates in the list view', async () => {
   await expectAccessible();
 
   await user.click(screen.getByRole('button', { name: 'Options for Winter Ferry' }));
-  expect(await screen.findByRole('menuitem', { name: 'Score and dates…' })).toBeTruthy();
+  expect(await screen.findByRole('menuitem', { name: 'Edit list entry…' })).toBeTruthy();
 });
 
 it('opens the page of a card, and plays its next episode from its menu', async () => {
@@ -229,30 +304,30 @@ it('asks before removing a show, and forgets its progress only when told to', as
   open();
   const user = userEvent.setup();
 
-  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from watchlist' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Remove from watchlist?' });
-  expect(dialog.textContent).toContain('Salt Road leaves your watchlist.');
+  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from My List' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Remove from My List?' });
+  expect(dialog.textContent).toContain('Salt Road leaves your list.');
   await expectAccessible(dialog);
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(async () => expect(document.activeElement).toBe(await card('Salt Road')));
   expect(removed).not.toHaveBeenCalled();
 
-  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from watchlist' }));
+  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from My List' }));
   await user.click(await screen.findByRole('checkbox', { name: 'Also forget watched episodes and resume positions' }));
-  await user.click(screen.getByRole('button', { name: 'Remove from watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Remove from My List' }));
 
   await waitFor(async () => expect(await items()).toHaveLength(2));
-  expect(removed).toHaveBeenCalledWith(32, { forget_progress: true });
+  expect(removed).toHaveBeenCalledWith(32, { forget_progress: true, also_on_trackers: false });
   await waitFor(async () => expect(document.activeElement).toBe(await card('The Ninth Bell')));
 });
 
-it('saves only what was changed in "Score and dates"', async () => {
+it('saves only what was changed in the list editor', async () => {
   const saved = vi.spyOn(commands, 'library_set_entry');
   open();
   const user = userEvent.setup();
 
-  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Score and dates…' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Edit list entry…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Edit list entry' });
   expect(within(dialog).getByText('8 out of 10')).toBeTruthy();
   expect(within(dialog).getByLabelText<HTMLInputElement>('Started').value).toBe('2026-11-02');
   await expectAccessible(dialog);
@@ -273,7 +348,7 @@ it('takes a score away, and says which field it cannot read', async () => {
   const saved = vi.spyOn(commands, 'library_set_entry');
   open();
   const user = userEvent.setup();
-  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Score and dates…' }));
+  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Edit list entry…' }));
   const dialog = await screen.findByRole('dialog');
   const rewatches = within(dialog).getByRole('spinbutton', { name: 'Times rewatched' });
 
@@ -292,10 +367,10 @@ it('takes a score away, and says which field it cannot read', async () => {
   expect(saved.mock.calls).toEqual([[31, { score: null, started_on: null, rewatches: 2 }]]);
 });
 
-/** Opens "Score and dates" of a show of the list. */
+/** Opens the list editor of a show of the list. */
 const scoring = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
-  await user.click(within(await menu(title)).getByRole('menuitem', { name: 'Score and dates…' }));
-  return screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(within(await menu(title)).getByRole('menuitem', { name: 'Edit list entry…' }));
+  return screen.findByRole('dialog', { name: 'Edit list entry' });
 };
 const save = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Save' });
 
@@ -389,7 +464,7 @@ it('can be left while a save is under way, which then leaves the next opening al
   expect(screen.getByRole('dialog')).toBe(second);
 });
 
-it('says of an empty list that nothing is there, and leads to Search', async () => {
+it('says of an empty list that nothing is there, and leads to the search', async () => {
   open('empty');
   const user = userEvent.setup();
 
@@ -397,7 +472,7 @@ it('says of an empty list that nothing is there, and leads to Search', async () 
   expect(tab(/^Watching/).textContent).toBe('Watching 0');
   await expectAccessible();
   await user.click(screen.getByRole('button', { name: 'Search' }));
-  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search' }));
+  expect(await screen.findByRole('dialog', { name: 'Search' })).toBeTruthy();
 });
 
 it('gives the heading the focus when the last show of a list leaves it', async () => {
@@ -461,4 +536,38 @@ it('follows a change made elsewhere', async () => {
 
   await waitFor(async () => expect(await items()).toHaveLength(2));
   expect(tab(/^Completed/).textContent).toBe('Completed 3');
+});
+
+it('makes a collection, and deletes it again without its shows', async () => {
+  open();
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(screen.getByRole('button', { name: 'New collection' }));
+  const dialog = await screen.findByRole('dialog', { name: 'New collection' });
+  await expectAccessible(dialog);
+  await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' Winter {Enter}');
+
+  await waitFor(() => expect(tab(/^Winter 0$/).getAttribute('aria-selected')).toBe('true'));
+  expect(await screen.findByText(/^No show is in this collection/)).toBeTruthy();
+
+  await user.click(tab(/^Rainy days/));
+  await user.click(await screen.findByRole('button', { name: 'Delete collection' }));
+  const asked = await screen.findByRole('dialog', { name: 'Delete the collection Rainy days?' });
+  expect(asked.textContent).toContain('The shows in it stay on your lists.');
+  await user.click(within(asked).getByRole('button', { name: 'Delete collection' }));
+
+  await waitFor(() => expect(screen.queryByRole('tab', { name: /^Rainy days/ })).toBeNull());
+  expect(tab(/^Watching 3$/).getAttribute('aria-selected')).toBe('true');
+});
+
+it('says that a collection which goes is deleted on AniList too', async () => {
+  open(undefined, { library_collections: () => [{ name: 'Winter', shows: 0, on_anilist: true }] });
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(tab(/^Winter/));
+  await user.click(await screen.findByRole('button', { name: 'Delete collection' }));
+
+  expect((await screen.findByRole('dialog')).textContent).toContain('on AniList is deleted too');
 });

@@ -10,14 +10,14 @@ import { openApp } from '../test/app';
 afterEach(clearMocks);
 
 function open(path: string, names: ScenarioName[] = [], more: Answers = {}) {
-  const { answers, player, pictures, app, setup } = scenario(names);
-  installMocks({ ...answers, ...more }, player, pictures, app, setup);
+  const { answers, player, pictures, setup } = scenario(names);
+  installMocks({ ...answers, ...more }, player, pictures, setup);
   return openApp(path);
 }
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 
-it.each(['/', '/settings/tools', '/history'])('sends a new installation from %s to the setup', async (path) => {
+it.each(['/', '/settings/players', '/history'])('sends a new installation from %s to the setup', async (path) => {
   const router = open(path, ['setup-new']);
 
   await heading('Moonreel');
@@ -39,7 +39,7 @@ it('keeps the app open where nothing could record the setup', async () => {
       storage_error: { code: 'storage.newer_schema', retryable: false },
       install_kind: 'system',
       can_update: false,
-      setup: { completed: false, notice_accepted: false, anicli_import_offered: false },
+      setup: { completed: false, notice_accepted: false },
     }),
   });
 
@@ -73,7 +73,7 @@ function held<T>(answer: T) {
 const newInstallation = {
   install_kind: 'system',
   can_update: false,
-  setup: { completed: false, notice_accepted: false, anicli_import_offered: false },
+  setup: { completed: false, notice_accepted: false },
 };
 
 it.each([
@@ -106,6 +106,6 @@ it('opens the chosen screen once the record says that the setup is over', async 
     settings_get_all: () => ({ ...settingsFixture, 'ui.start_screen': 'watchlist' }),
   });
 
-  await heading('Watchlist');
+  await heading('My List');
   expect(router.state.location.pathname).toBe('/watchlist');
 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** About two lines of the text column, in characters. */
-const ROOM = 140;
+/** About three lines of the text column, in characters. */
+const ROOM = 210;
 
 /** A point that ends no sentence, though a capital follows: "Dr. Tanaka", "Monkey D. Luffy". */
 const ABBREVIATED = /(?:^|\P{L})(?:Mrs?|Ms|Dr|St|Prof|Jr|Sr|vs|No|\p{L})\.\s*$/u;
@@ -19,7 +19,7 @@ function sentences(text: string): string[] {
 }
 
 /**
- * The first sentences of a synopsis that fit in two lines, so that it does not stop in the
+ * The first sentences of a synopsis that fit in three lines, so that it does not stop in the
  * middle of one. A first sentence that is too long is left whole, for the page to cut.
  */
 export function opening(synopsis: string): string {

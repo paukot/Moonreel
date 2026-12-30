@@ -10,6 +10,10 @@ export type LibraryItem = { show: HomeShow, entry: LibraryState, added_at: numbe
  */
 next: EpisodeNumber | null, 
 /**
+ * A file of that episode on this computer. None while there is none.
+ */
+file_id: number | null, 
+/**
  * Whether it was started, and so is gone on with in the version it was started in.
  */
 started: boolean, 

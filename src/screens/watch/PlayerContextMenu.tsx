@@ -30,11 +30,8 @@ import {
   VolumeX,
   ZoomIn,
 } from 'lucide-react';
-import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
-import type { TrackInfo } from '../../api/bindings/TrackInfo';
-import { commands } from '../../api/commands';
 import {
   MenuCheckboxItem,
   MenuItem,
@@ -43,25 +40,14 @@ import {
   MenuSeparator,
   MenuSubmenu,
 } from '../../components/ui/Menu';
-import { sendPlayer } from '../../features/player/play';
+import { pickSubtitle, sendPlayer } from '../../features/player/play';
 import { clockTime } from '../../features/time';
+import { ASPECT_RATIOS, zoomOf, zoomPercent } from './picture';
+import { TrackChoices } from './TrackChoices';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
-const ASPECT_RATIOS = [
-  { value: '-1', key: 'menu.aspect_auto' },
-  { value: '16:9', key: 'menu.aspect_16_9' },
-  { value: '4:3', key: 'menu.aspect_4_3' },
-  { value: '21:9', key: 'menu.aspect_21_9' },
-  { value: '1:1', key: 'menu.aspect_1_1' },
-] as const;
-
 const ROTATIONS = [0, 90, 180, 270] as const;
-
-function trackLabel(track: TrackInfo, unnamed: string): string {
-  const parts = [track.title, track.lang?.toUpperCase(), track.codec?.toUpperCase()].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : unnamed;
-}
 
 export interface PlayerContextMenuProps {
   snapshot: PlayerSnapshot;
@@ -79,42 +65,7 @@ export interface PlayerContextMenuProps {
   onRevealFile: () => void;
 }
 
-function sameMenuState(prev: PlayerContextMenuProps, next: PlayerContextMenuProps): boolean {
-  if (
-    prev.paused !== next.paused ||
-    prev.fullWindow !== next.fullWindow ||
-    prev.lightsOff !== next.lightsOff ||
-    prev.showStats !== next.showStats ||
-    prev.canRevealFile !== next.canRevealFile ||
-    prev.canOpenShow !== next.canOpenShow
-  ) {
-    return false;
-  }
-  const a = prev.snapshot;
-  const b = next.snapshot;
-  return (
-    a.has_previous === b.has_previous &&
-    a.has_next === b.has_next &&
-    a.speed === b.speed &&
-    a.loop_file === b.loop_file &&
-    a.volume === b.volume &&
-    a.muted === b.muted &&
-    a.audio_delay === b.audio_delay &&
-    a.subtitles_visible === b.subtitles_visible &&
-    a.subtitle_delay === b.subtitle_delay &&
-    a.subtitle_scale === b.subtitle_scale &&
-    a.aspect_ratio === b.aspect_ratio &&
-    a.video_zoom === b.video_zoom &&
-    a.video_rotate === b.video_rotate &&
-    a.deinterlace === b.deinterlace &&
-    a.hwdec_active === b.hwdec_active &&
-    a.capabilities.mini_player === b.capabilities.mini_player &&
-    a.tracks === b.tracks &&
-    a.chapters === b.chapters
-  );
-}
-
-export const PlayerContextMenu = memo(function PlayerContextMenu({
+export function PlayerContextMenu({
   snapshot,
   paused,
   fullWindow,
@@ -129,17 +80,12 @@ export const PlayerContextMenu = memo(function PlayerContextMenu({
   onOpenShow,
   onRevealFile,
 }: PlayerContextMenuProps) {
-  const { t } = useTranslation('player');
-
-  const audioTracks = snapshot.tracks.filter((track) => track.kind === 'audio');
-  const subtitleTracks = snapshot.tracks.filter((track) => track.kind === 'sub');
-  const activeAudio = audioTracks.find((track) => track.selected);
-  const activeSub = subtitleTracks.find((track) => track.selected);
+  const { t } = useTranslation(['player']);
 
   const audioDelayMs = Math.round(snapshot.audio_delay * 1000);
   const subDelayMs = Math.round(snapshot.subtitle_delay * 1000);
   const subScalePct = Math.round(snapshot.subtitle_scale * 100);
-  const zoomPct = Math.round(Math.pow(2, snapshot.video_zoom) * 100);
+  const zoomPct = zoomPercent(snapshot.video_zoom);
 
   return (
     <>
@@ -217,17 +163,7 @@ export const PlayerContextMenu = memo(function PlayerContextMenu({
       {/* Audio submenu */}
       <MenuSubmenu label={t('menu.audio')} icon={<Volume2 />}>
         <MenuSubmenu label={t('menu.audio_track')}>
-          <MenuRadioGroup
-            value={activeAudio ? String(activeAudio.id) : 'none'}
-            onValueChange={(value) => void sendPlayer({ set_audio_track: value === 'none' ? null : Number(value) })}
-          >
-            <MenuRadioItem value="none">{t('menu.track_off')}</MenuRadioItem>
-            {audioTracks.map((track) => (
-              <MenuRadioItem key={track.id} value={String(track.id)}>
-                {trackLabel(track, t('menu.track_unnamed', { id: track.id }))}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
+          <TrackChoices tracks={snapshot.tracks} kind="audio" />
         </MenuSubmenu>
         <MenuSeparator />
         <MenuItem
@@ -271,19 +207,9 @@ export const PlayerContextMenu = memo(function PlayerContextMenu({
           {t('menu.show_subtitles')}
         </MenuCheckboxItem>
         <MenuSubmenu label={t('menu.subtitle_track')}>
-          <MenuRadioGroup
-            value={activeSub ? String(activeSub.id) : 'none'}
-            onValueChange={(value) => void sendPlayer({ set_subtitle_track: value === 'none' ? null : Number(value) })}
-          >
-            <MenuRadioItem value="none">{t('menu.track_off')}</MenuRadioItem>
-            {subtitleTracks.map((track) => (
-              <MenuRadioItem key={track.id} value={String(track.id)}>
-                {trackLabel(track, t('menu.track_unnamed', { id: track.id }))}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
+          <TrackChoices tracks={snapshot.tracks} kind="sub" />
         </MenuSubmenu>
-        <MenuItem icon={<FilePlus2 />} onClick={() => void commands.player_pick_subtitle()}>
+        <MenuItem icon={<FilePlus2 />} onClick={pickSubtitle}>
           {t('menu.load_subtitle')}
         </MenuItem>
         <MenuSeparator />
@@ -334,10 +260,10 @@ export const PlayerContextMenu = memo(function PlayerContextMenu({
           </MenuRadioGroup>
         </MenuSubmenu>
         <MenuSubmenu label={t('menu.zoom', { percent: zoomPct })} icon={<ZoomIn />}>
-          <MenuItem onClick={() => void sendPlayer({ set_video_zoom: Number((snapshot.video_zoom + 0.1).toFixed(2)) })}>
+          <MenuItem onClick={() => void sendPlayer({ set_video_zoom: zoomOf(zoomPct + 10) })}>
             {t('menu.zoom_in')}
           </MenuItem>
-          <MenuItem onClick={() => void sendPlayer({ set_video_zoom: Number((snapshot.video_zoom - 0.1).toFixed(2)) })}>
+          <MenuItem onClick={() => void sendPlayer({ set_video_zoom: zoomOf(Math.max(50, zoomPct - 10)) })}>
             {t('menu.zoom_out')}
           </MenuItem>
           <MenuItem onClick={() => void sendPlayer({ set_video_zoom: 0 })}>{t('menu.zoom_reset')}</MenuItem>
@@ -413,4 +339,4 @@ export const PlayerContextMenu = memo(function PlayerContextMenu({
       )}
     </>
   );
-}, sameMenuState);
+}

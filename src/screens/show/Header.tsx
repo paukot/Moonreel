@@ -1,78 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import type { PictureSource } from '../../api/images';
+import { ArtBehind, ON_ART } from '../../components/ArtBehind';
+import { Picture } from '../../components/Picture';
 import { cn } from '../../components/ui/cn';
+import { useUsablePictures } from '../../components/useUsablePictures';
 
-/**
- * AniList-inspired show overview header: full-bleed top banner fading into the canvas,
- * followed by a two-column header band with an overlapping cover poster + primary actions
- * on the left and title + synopsis on the right.
- */
+/** The top of a show page: what it is on its wide picture, or beside its poster where it has none. */
 export function Header({
-  art,
   banner,
   poster,
   color,
   words,
   actions,
-  synopsis,
 }: {
-  art?: string;
-  banner?: string;
-  poster?: string;
+  banner?: PictureSource;
+  poster?: PictureSource;
   /** AniList's colour of the poster, behind it while it loads. */
   color?: string;
   /** Told whether a picture is behind them, as are the actions. */
   words: (onPicture: boolean) => ReactNode;
   actions: (onPicture: boolean) => ReactNode;
-  synopsis?: ReactNode;
 }) {
-  // The addresses that failed, so that a new one is tried and no old one again.
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  const fail = (address: string) => setFailed((before) => new Set(before).add(address));
-  const usable = (address: string | undefined) => (address && !failed.has(address) ? address : undefined);
+  const [usable, fail] = useUsablePictures();
   const wide = usable(banner);
-  const shown = usable(poster);
+  const cover = usable(poster);
 
   return (
-    <header className="flex flex-col">
-      {wide && (
-        <div
-          aria-hidden="true"
-          className="relative -mx-6 -mt-[calc(var(--shell-top)+(--spacing(3)))] h-52 overflow-hidden bg-surface-2 sm:h-64 xl:h-80 2xl:h-96 min-[100rem]:-mx-8 min-[100rem]:-mt-[calc(var(--shell-top)+(--spacing(5)))]"
-        >
-          <img src={wide} alt="" className="size-full object-cover" onError={() => fail(wide)} />
-          <div className="absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-canvas via-canvas/55 to-transparent" />
-        </div>
-      )}
-
-      <div
-        className={cn(
-          'grid grid-cols-1 gap-6 rounded-xl bg-surface-1/70 p-4 sm:p-5 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)] 2xl:grid-cols-[17.5rem_minmax(0,1fr)] 2xl:gap-8 2xl:p-6',
-          wide && 'mt-2',
-        )}
-      >
-        <div className="flex flex-col gap-3">
-          {/* The heading already names the show, so neither the poster nor what stands for it is read. */}
+    <header className={cn('relative', wide && ON_ART)}>
+      {wide && <ArtBehind image={wide} onFail={() => fail(wide)} />}
+      <div className={cn('flex items-end gap-6', wide && 'min-h-(--billboard-height)')}>
+        {!wide && cover && (
+          // The heading names the show, so its poster is not read.
           <div
             aria-hidden="true"
-            className={cn(
-              'relative z-1 flex aspect-2/3 w-37 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-3 text-text shadow-raised sm:w-44 lg:w-full',
-              wide && '-mt-20 sm:-mt-24 lg:-mt-28 2xl:-mt-36',
-            )}
-            style={shown ? { backgroundColor: color } : undefined}
+            data-show-art=""
+            className="hidden aspect-2/3 w-37 shrink-0 self-start overflow-hidden rounded-md bg-surface-3 @sm:block @lg:w-52"
+            style={{ backgroundColor: color }}
           >
-            {shown ? (
-              <img src={shown} alt="" className="size-full object-cover" onError={() => fail(shown)} />
-            ) : (
-              art && <span className="line-clamp-4 p-3 text-center text-label wrap-anywhere">{art}</span>
-            )}
+            <Picture image={cover} width={{ base: 37, wide: 52 }} className="size-full" onFail={() => fail(cover)} />
           </div>
-          <div className="flex flex-wrap items-center gap-2">{actions(false)}</div>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-3 wrap-anywhere">
-          <div className="flex flex-col items-start gap-1.5">{words(false)}</div>
-          {synopsis}
+        )}
+        <div className="flex w-full max-w-168 min-w-0 flex-col items-start gap-4 wrap-anywhere" data-show-words="">
+          <div className="flex w-full flex-col items-start gap-2">{words(!!wide)}</div>
+          <div className="flex flex-wrap items-center gap-3">{actions(!!wide)}</div>
         </div>
       </div>
     </header>

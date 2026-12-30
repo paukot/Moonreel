@@ -47,16 +47,28 @@ describe('pseudo', () => {
   });
 });
 
-it('has a title and a body in errors.json for every code of the catalogue', () => {
+describe('the error catalogue and errors.json', () => {
   const document = fs.readFileSync(new URL('../docs/10-errors-and-recovery.md', import.meta.url), 'utf8');
   const catalogue = document.slice(document.indexOf('## Catalogue'), document.indexOf('## Crashes'));
   const errors = JSON.parse(fs.readFileSync(new URL('../src/locales/en/errors.json', import.meta.url), 'utf8'));
   const keys = new Set(flattenLeaves(errors).map(([key]) => key.replace(/_(one|other)$/, '')));
-  // A row whose message is "(none; …)" shows no text.
-  const rows = [...catalogue.matchAll(/^\| `([a-z]+\.[a-z_]+)` \|(?:[^|]*)\|(?! \(none)/gm)].map((match) => match[1]);
-  const modules = new Set(rows.map((code) => code.split('.')[0]));
+  const modulesOf = (codes) => new Set(codes.map((code) => code.split('.')[0]));
 
-  expect(rows.length).toBeGreaterThan(70);
-  const wanted = [...rows, ...[...modules].map((module) => `${module}.generic`)];
-  expect(wanted.filter((code) => !keys.has(`${code}.title`) || !keys.has(`${code}.body`))).toEqual([]);
+  it('has a title and a body in errors.json for every code of the catalogue', () => {
+    // A row whose message is "(none; …)" shows no text.
+    const rows = [...catalogue.matchAll(/^\| `([a-z]+\.[a-z_]+)` \|(?:[^|]*)\|(?! \(none)/gm)].map((match) => match[1]);
+
+    expect(rows.length).toBeGreaterThan(30);
+    const wanted = [...rows, ...[...modulesOf(rows)].map((module) => `${module}.generic`)];
+    expect(wanted.filter((code) => !keys.has(`${code}.title`) || !keys.has(`${code}.body`))).toEqual([]);
+  });
+
+  it('has a row in the catalogue for every code of errors.json', () => {
+    const rows = [...catalogue.matchAll(/^\| `([a-z]+\.[a-z_]+)` \|/gm)].map((match) => match[1]);
+    const documented = new Set([...rows, ...[...modulesOf(rows)].map((module) => `${module}.generic`)]);
+    // `updates.app_install_failed.body_disk` is a text of the code `updates.app_install_failed`.
+    const codes = new Set([...keys].map((key) => key.split('.').slice(0, 2).join('.')));
+
+    expect([...codes].filter((code) => !documented.has(code))).toEqual([]);
+  });
 });

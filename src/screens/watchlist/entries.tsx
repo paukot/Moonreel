@@ -1,28 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A show on a list, as a card or as a row, and its menu (docs/02, Watchlist).
+// A show on a list, as a card or as a row, and its menu (docs/02, My List).
 import { useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, Info, Play, Star, Trash2 } from 'lucide-react';
+import { Check, Ellipsis, Info, Pencil, Play, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
-import { coverUrl } from '../../api/images';
+import { coverOf } from '../../api/images';
 import { useSettings } from '../../app/queries';
+import { Picture } from '../../components/Picture';
 import { PosterCard } from '../../components/PosterCard';
-import { ContextMenu } from '../../components/ui/ContextMenu';
+import { Button } from '../../components/ui/Button';
+import { cn } from '../../components/ui/cn';
 import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { Menu, MenuGroup, MenuItem } from '../../components/ui/Menu';
+import { ListStatuses } from '../../components/WatchlistButton';
 import type { Named } from '../../features/library/arrange';
+import { useScale, useScoreText } from '../../features/library/score';
 import { play } from '../../features/player/play';
-import { LIST_STATUSES, titleLang } from '../../features/show/facts';
-import { showKey, showPath } from '../../features/show/show';
-import { useShowStore } from '../../features/show/store';
+import { FORMATS, titleLang } from '../../features/show/facts';
+import { showPath } from '../../features/show/show';
+import { useOpenShow } from '../../features/show/useOpenShow';
 import { useShowActions } from '../../features/show/useShowActions';
 
 export interface EntryProps {
   item: Named;
-  onScore: () => void;
+  onEdit: () => void;
   onRemove: () => void;
 }
 
@@ -31,16 +34,13 @@ function usePlayNext({ item }: Pick<EntryProps, 'item'>) {
   const client = useQueryClient();
   const settings = useSettings();
   const show = { anilist: item.show.anilist_id };
-  const chosen = useShowStore((state) => state.modes[showKey(show)]);
-  // A started episode is gone on with as it was started. The page's switch is for the others.
-  const picked = item.started ? (item.mode ?? chosen) : (chosen ?? item.mode);
-  const mode = picked ?? settings.data?.['playback.mode'] ?? 'sub';
+  const mode = item.mode ?? settings.data?.['playback.mode'] ?? 'sub';
   const { next: episode, title } = item;
   return episode === null ? undefined : () => void play(client, { show, title, episode, mode }, 'resume');
 }
 
 /** Mounted while the menu is open. */
-function EntryMenu({ item, onScore, onRemove }: EntryProps) {
+export function EntryMenu({ item, onEdit, onRemove }: EntryProps) {
   const { t } = useTranslation(['library', 'show', 'common']);
   const navigate = useNavigate();
   const show = { anilist: item.show.anilist_id };
@@ -57,20 +57,14 @@ function EntryMenu({ item, onScore, onRemove }: EntryProps) {
       <MenuItem icon={<Info />} onClick={() => void navigate(showPath(show))}>
         {t('menu.open')}
       </MenuItem>
-      <MenuItem icon={<Star />} onClick={onScore}>
-        {t('menu.score')}
+      <MenuItem icon={<Pencil />} onClick={onEdit}>
+        {t('show:watchlist.edit')}
       </MenuItem>
       <MenuItem icon={<Trash2 />} onClick={onRemove}>
         {t('show:watchlist.remove')}
       </MenuItem>
       <MenuGroup label={t('menu.status')}>
-        <MenuRadioGroup value={item.entry.status} onValueChange={(next) => actions.setStatus(next as LibraryStatus)}>
-          {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((status) => (
-            <MenuRadioItem key={status} value={status}>
-              {t(LIST_STATUSES[status])}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+        <ListStatuses status={item.entry.status} onStatus={actions.setStatus} />
       </MenuGroup>
     </>
   );
@@ -86,25 +80,23 @@ function useProgress({ entry, show: { info }, new: fresh }: Named) {
   return { count, news: fresh ? t('new_episode') : undefined };
 }
 
-export function EntryCard(props: EntryProps) {
-  const { item } = props;
-  const navigate = useNavigate();
+export function EntryCard({ item }: Pick<EntryProps, 'item'>) {
+  const openShow = useOpenShow();
   const { count, news } = useProgress(item);
   const { anilist_id: id, info } = item.show;
   const total = info?.episodes_total;
 
   return (
-    <ContextMenu menu={<EntryMenu {...props} />}>
-      <PosterCard
-        title={item.title}
-        lang={titleLang(item.title)}
-        facts={news ? [count, news] : [count]}
-        image={info?.poster ? coverUrl(id, 'large') : undefined}
-        color={info?.cover_color ?? undefined}
-        progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
-        onClick={() => void navigate(showPath({ anilist: id }))}
-      />
-    </ContextMenu>
+    <PosterCard
+      title={item.title}
+      lang={titleLang(item.title)}
+      facts={news ? [count, news] : [count]}
+      image={info?.poster ? coverOf(id) : undefined}
+      color={info?.cover_color ?? undefined}
+      progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
+      show={id}
+      onClick={() => openShow(id)}
+    />
   );
 }
 
@@ -113,7 +105,7 @@ export function EntryCard(props: EntryProps) {
  * narrow for all five, the title takes a line above the other four.
  */
 export const COLUMNS =
-  'grid grid-cols-4 items-center gap-x-3 *:first:col-span-4 @2xl:grid-cols-[minmax(0,1fr)_4rem_10rem_7rem_7rem] @2xl:*:first:col-span-1';
+  'grid grid-cols-4 items-center gap-x-3 *:first:col-span-4 @min-[42rem]:grid-cols-[minmax(0,1fr)_4rem_10rem_7rem_7rem] @min-[42rem]:*:first:col-span-1';
 
 /**
  * The value is read with the name of its column, and a missing one is not read at all. `more` is a
@@ -135,29 +127,30 @@ function Cell({ value, read, more }: { value: string | undefined; read: string; 
   );
 }
 
+/** The score as the account writes it, for a cell and to be read. */
+function useScore({ entry: { score } }: Named) {
+  const text = useScoreText(useScale());
+  return score === null ? undefined : text(score);
+}
+
 export function EntryRow(props: EntryProps) {
   const { item } = props;
   const { t, i18n } = useTranslation('library');
   const navigate = useNavigate();
   const { count: progress, news } = useProgress(item);
-  const { score, started_on, finished_on } = item.entry;
-  const points =
-    score === null ? undefined : new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(score / 10);
+  const { started_on, finished_on } = item.entry;
+  const score = useScore(item);
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
   const date = (day: string | null) => (day === null ? undefined : dates.format(new Date(`${day}T00:00:00Z`)));
-  const menu = <EntryMenu {...props} />;
 
   return (
     <ListRow
+      show={item.show.anilist_id}
       onClick={() => void navigate(showPath({ anilist: item.show.anilist_id }))}
-      wrap={(row) => (
-        <ContextMenu menu={menu}>
-          <Tooltip label={item.title}>{row}</Tooltip>
-        </ContextMenu>
-      )}
+      wrap={(row) => <Tooltip label={item.title}>{row}</Tooltip>}
       actions={
         <Menu trigger={<IconButton label={t('menu.open_menu', { title: item.title })} icon={<Ellipsis />} />}>
-          {menu}
+          <EntryMenu {...props} />
         </Menu>
       }
     >
@@ -165,11 +158,107 @@ export function EntryRow(props: EntryProps) {
         <span lang={titleLang(item.title)} className="truncate">
           {item.title}
         </span>
-        <Cell value={points} read={t('cell.score', { value: points })} />
+        <Cell value={score?.short} read={t('cell.score', { value: score?.full })} />
         <Cell value={progress} read={t('cell.progress', { value: progress })} more={news} />
         <Cell value={date(started_on)} read={t('cell.started', { value: date(started_on) })} />
         <Cell value={date(finished_on)} read={t('cell.finished', { value: date(finished_on) })} />
       </span>
     </ListRow>
+  );
+}
+
+/** The columns of the table, as those of the list view above. */
+export const TABLE =
+  'grid grid-cols-[2rem_repeat(3,minmax(0,1fr))] items-center gap-x-3 *:nth-2:col-span-3 *:nth-3:col-start-2 @min-[42rem]:grid-cols-[2rem_minmax(0,1fr)_4rem_9rem_7rem] @min-[42rem]:*:nth-2:col-span-1 @min-[42rem]:*:nth-3:col-start-auto';
+
+function Thumb({ item: { show } }: Pick<EntryProps, 'item'>) {
+  return (
+    <span
+      className="h-12 w-8 shrink-0 overflow-hidden rounded-sm bg-surface-3"
+      style={{ backgroundColor: show.info?.cover_color ?? undefined }}
+    >
+      {show.info?.poster && <Picture image={coverOf(show.anilist_id)} width={8} lazy className="size-full" />}
+    </span>
+  );
+}
+
+/** A row of the table, with a button that counts one more episode. */
+export function TableRow(props: EntryProps) {
+  const { item } = props;
+  const { t } = useTranslation(['library', 'show']);
+  const navigate = useNavigate();
+  const { count: progress, news } = useProgress(item);
+  const show = { anilist: item.show.anilist_id };
+  const actions = useShowActions(show);
+  const score = useScore(item);
+  const { format: word = null, episodes_total: total = null } = item.show.info ?? {};
+  const name = FORMATS[word as keyof typeof FORMATS];
+  const format = name && t(name);
+  const following = String(item.entry.progress + 1);
+
+  return (
+    <ListRow
+      show={show.anilist}
+      onClick={() => void navigate(showPath(show))}
+      wrap={(row) => <Tooltip label={item.title}>{row}</Tooltip>}
+      actions={
+        <>
+          <Button
+            variant="ghost"
+            className="w-14 shrink-0 px-0"
+            aria-label={t('plus_one', { title: item.title, episode: following })}
+            disabled={total !== null && item.entry.progress >= total}
+            onClick={() => actions.mark([following], true)}
+          >
+            {t('plus')}
+          </Button>
+          <Menu trigger={<IconButton label={t('menu.open_menu', { title: item.title })} icon={<Ellipsis />} />}>
+            <EntryMenu {...props} />
+          </Menu>
+        </>
+      }
+    >
+      <span className={TABLE}>
+        <Thumb item={item} />
+        <span lang={titleLang(item.title)} className="truncate">
+          {item.title}
+        </span>
+        <Cell value={score?.short} read={t('cell.score', { value: score?.full })} />
+        <Cell value={progress} read={t('cell.progress', { value: progress })} more={news} />
+        <Cell value={format} read={t('cell.format', { value: format })} />
+      </span>
+    </ListRow>
+  );
+}
+
+/** A show to take into what is done with several at once. */
+export function SelectRow({ item, selected, onToggle }: { item: Named; selected: boolean; onToggle: () => void }) {
+  const { count } = useProgress(item);
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={selected}
+      onClick={onToggle}
+      className={cn(
+        'flex min-h-14 w-full min-w-0 items-center gap-3 rounded-sm px-3 py-1 text-start text-text hover:bg-surface-3',
+        selected && 'bg-selected',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex size-5 shrink-0 items-center justify-center rounded-sm border',
+          selected ? 'border-accent bg-accent text-on-accent' : 'border-control-border bg-surface-1',
+        )}
+      >
+        {selected && <Check className="size-4" />}
+      </span>
+      <Thumb item={item} />
+      <span lang={titleLang(item.title)} className="min-w-0 flex-1 truncate">
+        {item.title}
+      </span>
+      <span className="shrink-0 text-numeric text-text-secondary">{count}</span>
+    </button>
   );
 }

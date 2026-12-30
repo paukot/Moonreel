@@ -2,18 +2,20 @@
 
 //! What the pages know about shows before anything is asked of the source.
 
+use moonreel_catalog::anilist::Priority;
 use moonreel_catalog::{
-    CatalogHome, HomeLocal, LibraryState, MatchedResults, Rematch, ResultGuess, ShowInfo,
+    CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, LibraryState, OwnResults,
+    RowId, SearchResults, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
 };
 use moonreel_common::error::CommandError;
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow,
-};
+use moonreel_common::http::outside_link;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, WantedShow};
 use moonreel_player::rules;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
 
+use crate::desktop::open_with_the_system;
 use crate::error::guarded;
 use crate::state::AppState;
 
@@ -31,7 +33,8 @@ pub struct CatalogShow {
     title: String,
     /// What the source calls the show, for "Wrong show?".
     source_title: Option<String>,
-    source_ref: Option<SourceRef>,
+    /// Whether "Wrong show?" can give the show another entry.
+    rematchable: bool,
     /// Those that were played, the last one first.
     episodes: Vec<CatalogEpisode>,
     /// What AniList says. None until it has been asked.
@@ -59,36 +62,22 @@ pub struct CatalogEpisode {
     resume_at: Option<f64>,
 }
 
-/// Which half of Home is asked for. They fail apart: AniList being away must not take
-/// Continue watching with it.
-#[derive(Debug, Clone, Copy, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum HomePart {
-    Local,
-    Listings,
-}
-
-#[derive(Debug, Serialize, TS)]
-#[ts(export)]
-#[serde(untagged)]
-pub enum Home {
-    Local(HomeLocal),
-    Listings(CatalogHome),
-}
-
-/// From the database. With `refresh`, AniList is asked first for the old lists.
-pub async fn home(state: &AppState, part: HomePart, refresh: bool) -> Result<Home, CommandError> {
+/// From the database. With `refresh`, AniList is asked first for the old ones.
+pub async fn rows(
+    state: &AppState,
+    ids: &[RowId],
+    refresh: bool,
+    background: bool,
+) -> Result<Vec<CatalogRow>, CommandError> {
     let catalog = state.catalog()?;
-    Ok(match part {
-        HomePart::Local => Home::Local(catalog.local_home().await?),
-        HomePart::Listings => {
-            if refresh {
-                catalog.refresh_home().await?;
-            }
-            Home::Listings(catalog.home().await?)
-        }
-    })
+    if refresh {
+        let priority = match background {
+            true => Priority::Background,
+            false => Priority::Visible,
+        };
+        catalog.refresh_rows(ids, priority).await?;
+    }
+    Ok(catalog.rows(ids).await?)
 }
 
 /// From the database. With `refresh`, AniList is asked first for what is old.
@@ -107,9 +96,7 @@ pub async fn show(
             let cached = catalog.show(id).await?;
             let settings = state.settings();
             let source = database.latest_source(id).await?;
-            let title = catalog
-                .title(id, cached.info.as_ref(), source.as_ref())
-                .await?;
+            let title = catalog.stored_title(id).await?;
             let threshold = settings.watched_threshold;
             let episodes = database
                 .show_progress(id)
@@ -130,7 +117,7 @@ pub async fn show(
                 title,
                 source_title: source.as_ref().and_then(|row| row.source_title.clone()),
                 needs_check: source.as_ref().is_some_and(|row| row.needs_check),
-                source_ref: source.and_then(|row| row.bridge().or_else(|| row.fallback())),
+                rematchable: source.is_some() || database.has_local_groups(id).await?,
                 episodes,
                 library,
                 moves_along: database.moves_along(id).await?,
@@ -140,25 +127,15 @@ pub async fn show(
             })
         }
         WantedShow::Local(id) => {
-            let address = database.unmatched_show(id).await?;
-            let address = address.ok_or_else(|| CommandError::new("catalog.not_found"))?;
-            let title = match &address.kind {
-                // A lone result has no title yet, only what was searched for.
-                SourceRefKind::Fallback { query, title, .. } if title.is_empty() => query.clone(),
-                SourceRefKind::Fallback { title, .. } => title.clone(),
-                SourceRefKind::Bridge { .. } => String::new(),
-            };
+            let group = database.local_group(id.0).await?;
+            let group = group.ok_or_else(|| CommandError::new("catalog.not_found"))?;
             Ok(CatalogShow {
-                anilist_id: None,
+                // Set once the folder has been matched, and the page then goes there.
+                anilist_id: group.anilist_id,
                 local_id: Some(id),
-                source_title: match &address.kind {
-                    SourceRefKind::Fallback { title, .. } if !title.is_empty() => {
-                        Some(title.clone())
-                    }
-                    _ => None,
-                },
-                title,
-                source_ref: Some(address),
+                title: group.parsed_title,
+                source_title: None,
+                rematchable: false,
                 episodes: Vec::new(),
                 // AniList is asked about a show by its ID only.
                 info: None,
@@ -172,29 +149,9 @@ pub async fn show(
     }
 }
 
-pub async fn identify(_state: &AppState, _show: LocalId) -> Result<AnilistId, CommandError> {
-    Err(CommandError::new("catalog.not_found"))
-}
-
-pub async fn open_result(
-    state: &AppState,
-    result: &SourceShow,
-    guess: ResultGuess,
-) -> Result<WantedShow, CommandError> {
+pub async fn rematch(state: &AppState, from: AnilistId, to: AnilistId) -> Result<(), CommandError> {
     let identity = state.identity()?;
-    Ok(state
-        .catalog()?
-        .open_result(result, guess, identity)
-        .await?)
-}
-
-pub async fn rematch(
-    state: &AppState,
-    show: WantedShow,
-    to: Rematch,
-) -> Result<WantedShow, CommandError> {
-    let identity = state.identity()?;
-    Ok(state.catalog()?.rematch(show, to, identity).await?)
+    Ok(state.catalog()?.rematch(from, to, identity).await?)
 }
 
 #[tauri::command]
@@ -206,44 +163,129 @@ pub async fn catalog_show(
     guarded(self::show(&state, show, refresh.unwrap_or(false))).await
 }
 
-/// Home: with `local` what is on this computer, with `listings` the trending and season lists.
+/// These rows of Home, as they are known. With `refresh`, AniList is asked first for the old ones,
+/// and with `background` after everything else that waits for it.
 #[tauri::command]
-pub async fn catalog_home(
+pub async fn catalog_rows(
     state: State<'_, AppState>,
-    part: HomePart,
+    ids: Vec<RowId>,
     refresh: Option<bool>,
-) -> Result<Home, CommandError> {
-    guarded(home(&state, part, refresh.unwrap_or(false))).await
+    background: Option<bool>,
+) -> Result<Vec<CatalogRow>, CommandError> {
+    let (refresh, background) = (refresh.unwrap_or(false), background.unwrap_or(false));
+    guarded(rows(&state, &ids, refresh, background)).await
 }
 
-/// Which AniList shows the results of a search are. Answers without AniList too, and ends the
-/// wait of an older call.
+/// Which shows and genres the rows about the user's taste can be of.
 #[tauri::command]
-pub async fn catalog_match_results(
-    state: State<'_, AppState>,
-    results: Vec<SourceShow>,
-) -> Result<MatchedResults, CommandError> {
-    guarded(async { Ok(state.catalog()?.match_results(&results).await) }).await
+pub async fn catalog_taste(state: State<'_, AppState>) -> Result<CatalogTaste, CommandError> {
+    guarded(async { Ok(state.catalog()?.taste().await?) }).await
 }
 
-/// For a result whose AniList show was guessed, when it is opened or played. Answers with the
-/// show to go on with.
+/// What airs from one time until before another, both Unix seconds, a week at most.
 #[tauri::command]
-pub async fn catalog_open_result(
+pub async fn catalog_schedule(
     state: State<'_, AppState>,
-    result: SourceShow,
-    guess: ResultGuess,
-) -> Result<WantedShow, CommandError> {
-    guarded(open_result(&state, &result, guess)).await
+    from: i64,
+    to: i64,
+) -> Result<CatalogSchedule, CommandError> {
+    guarded(async { Ok(state.catalog()?.schedule(from, to).await?) }).await
 }
 
-/// Learns the AniList ID of a show that has none. It contacts the source.
+/// The genres and tags `catalog_discover` takes.
 #[tauri::command]
-pub async fn catalog_identify(
+pub async fn catalog_filters(state: State<'_, AppState>) -> Result<Filters, CommandError> {
+    guarded(async { Ok(state.catalog()?.filters().await?) }).await
+}
+
+#[tauri::command]
+pub async fn catalog_studio(
     state: State<'_, AppState>,
-    local_id: LocalId,
-) -> Result<AnilistId, CommandError> {
-    guarded(identify(&state, local_id)).await
+    id: u32,
+    page: Option<u32>,
+    sort: Option<WorksSort>,
+) -> Result<StudioPage, CommandError> {
+    let (page, sort) = (page.unwrap_or(1), sort.unwrap_or_default());
+    guarded(async { Ok(state.catalog()?.studio(id, page, sort).await?) }).await
+}
+
+#[tauri::command]
+pub async fn catalog_staff(
+    state: State<'_, AppState>,
+    id: u32,
+    page: Option<u32>,
+    sort: Option<WorksSort>,
+) -> Result<StaffPage, CommandError> {
+    let (page, sort) = (page.unwrap_or(1), sort.unwrap_or_default());
+    guarded(async { Ok(state.catalog()?.staff(id, page, sort).await?) }).await
+}
+
+#[tauri::command]
+pub async fn catalog_character(
+    state: State<'_, AppState>,
+    id: u32,
+    page: Option<u32>,
+    sort: Option<WorksSort>,
+) -> Result<CharacterPage, CommandError> {
+    let (page, sort) = (page.unwrap_or(1), sort.unwrap_or_default());
+    guarded(async { Ok(state.catalog()?.character(id, page, sort).await?) }).await
+}
+
+/// The characters of a show with their voices in every language.
+#[tauri::command]
+pub async fn catalog_cast(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<Vec<VoicedCharacter>, CommandError> {
+    guarded(async { Ok(state.catalog()?.cast(anilist_id).await?) }).await
+}
+
+/// Opens a page that AniList names for a show, such as its official site, in the user's browser.
+/// Any other address is refused.
+#[tauri::command]
+pub async fn catalog_open_link(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+    url: String,
+) -> Result<(), CommandError> {
+    guarded(async {
+        let link = link_of(&state, anilist_id, &url).await?;
+        open_with_the_system(link)
+            .await
+            .map_err(|error| CommandError::internal(error.to_string()))
+    })
+    .await
+}
+
+async fn link_of(state: &AppState, id: AnilistId, url: &str) -> Result<String, CommandError> {
+    let info = state.catalog()?.show(id).await?.info;
+    let named = info.is_some_and(|info| {
+        info.data
+            .extra
+            .external_links
+            .iter()
+            .any(|link| link.url == url)
+    });
+    let link = named.then(|| outside_link(url)).flatten();
+    link.ok_or_else(|| CommandError::internal("a link that may not be opened"))
+}
+
+/// The user's own shows whose titles have these words. Asks nobody.
+#[tauri::command]
+pub async fn catalog_search_own(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<OwnResults, CommandError> {
+    guarded(async { Ok(state.catalog()?.search_own(&text).await?) }).await
+}
+
+/// Shows, studios and people of AniList. None when a later search took its place.
+#[tauri::command]
+pub async fn catalog_search(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<Option<SearchResults>, CommandError> {
+    guarded(async { Ok(state.catalog()?.search(&text).await?) }).await
 }
 
 /// AniList's entries for a title, for "Wrong show?".
@@ -262,14 +304,14 @@ pub async fn catalog_check_connection(state: State<'_, AppState>) -> Result<(), 
     guarded(async { Ok(state.catalog()?.check_connection().await?) }).await
 }
 
-/// "Wrong show?". Answers with the show to go on with.
+/// "Wrong show?": gives what is known of one show to another entry.
 #[tauri::command]
 pub async fn catalog_rematch(
     state: State<'_, AppState>,
-    show: WantedShow,
-    to: Rematch,
-) -> Result<WantedShow, CommandError> {
-    guarded(rematch(&state, show, to)).await
+    from: AnilistId,
+    to: AnilistId,
+) -> Result<(), CommandError> {
+    guarded(rematch(&state, from, to)).await
 }
 
 /// Per-episode titles, synopses, and air dates cached from Kitsu.

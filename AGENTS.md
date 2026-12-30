@@ -25,8 +25,8 @@ asked for.
 - **Strictly read-only on user media folders.** Moonreel never renames, moves, modifies or
   deletes files in a user's configured library roots during scanning or playback.
 - **No scraping or streaming engines.** Moonreel has no `ani-cli`, no stream scrapers, and
-  no download manager. It talks only to documented metadata/skip/tracker APIs (AniList,
-  AniSkip, and later optional trackers).
+  no download manager. It talks only to documented metadata, skip and tracker APIs (AniList,
+  Kitsu, AniSkip and MyAnimeList), and to GitHub for its own updates.
 - **Never commit secrets:** updater keys or confidential tracker client IDs.
 - **Nothing is published by an agent.** No pushes, releases or tags without explicit
   instruction.
@@ -63,7 +63,7 @@ Load the matching skill before you start. Project skills are in `skills/<area>/<
 | `tauri-ipc-feature` | Adding, renaming or removing a command, a host event, a setting or a database migration  |
 | `rust-host-work`    | Other Rust in `crates/` or `src-tauri/`: async work, subprocesses, HTTP, errors, logging |
 | `i18n-strings`      | Adding or changing a user-visible string, or adding a language                           |
-| `dependency-change` | Adding, upgrading or removing a package, crate, CI action, managed tool or pinned skill  |
+| `dependency-change` | Adding, upgrading or removing a package, crate, CI action or pinned skill                |
 
 Seven more are pinned from outside in `skills-lock.json`: `break-ui`,
 `review-animations`, `deslop-ui`, `vercel-composition-patterns`, `react-router`,
@@ -91,6 +91,8 @@ npm run dev:mock                               # the interface in a browser, no 
 npm run gen:types && npm run gen:commands      # after a change to what crosses IPC
 npm run tauri build -- --debug --no-bundle     # the shipped CSP, with dev tools
 npm run lint && npm run typecheck && npm test
+npm run build && npm run size:check            # what is built, and the limits on its size
+npm run perf:build && npm run perf             # times and memory of a built app, on Linux
 npm run format:check                           # `npm run format` writes
 npm run i18n:check                             # after a change to src/locales/
 npm run design:lint && npm run design:check && npm run design:contrast   # after DESIGN.md

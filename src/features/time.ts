@@ -31,6 +31,10 @@ export function shortDuration(seconds: number) {
   );
 }
 
+/** "3 July 2026", for a Unix time. */
+export const longDate = (then: number) =>
+  new Intl.DateTimeFormat(i18next.language, { dateStyle: 'long' }).format(then * 1000);
+
 const AGES = [
   ['day', 86_400],
   ['hour', 3600],

@@ -18,10 +18,9 @@ pub const CANCEL_NEXT: &str = "cancel-next";
 pub const SKIP: &str = "skip";
 
 /// The properties this reads.
-pub const OBSERVED: [&str; 9] = [
+pub const OBSERVED: [&str; 8] = [
     "time-pos",
     "duration",
-    "demuxer-cache-time",
     "paused-for-cache",
     "pause",
     "volume",
@@ -129,9 +128,6 @@ impl Follower {
                     self.tell(PortEvent::Position(number));
                 }
                 "duration" if self.started => self.tell(PortEvent::Duration(number)),
-                "demuxer-cache-time" if self.started => {
-                    self.tell(PortEvent::BufferedUntil(number));
-                }
                 // mpv can go above 100, Moonreel cannot.
                 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 "volume" => self.tell(PortEvent::Volume(number.round().clamp(0.0, 100.0) as u8)),

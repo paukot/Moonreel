@@ -7,7 +7,7 @@
 //   node scripts/third-party.mjs     after `npm ci`; runs `cargo metadata`
 //
 // Crates: what `moonreel-desktop` reaches through normal dependencies on the target being built.
-// npm: what package-lock.json does not mark as for development. By hand: ani-cli, SQLite, the Rust
+// npm: what package-lock.json does not mark as for development. By hand: SQLite, the Rust
 // standard library, and Tailwind CSS, a development dependency whose base styles are shipped.
 // For Linux also the GStreamer plugin that the bundler brings ready-built.
 import { execFileSync } from 'node:child_process';

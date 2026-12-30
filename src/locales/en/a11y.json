@@ -5,5 +5,9 @@
   "notifications": "Messages",
   "watch_progress": "Watch progress",
   "scroll_back": "Scroll back",
-  "scroll_forward": "Scroll forward"
+  "scroll_forward": "Scroll forward",
+  "previous_page": "Previous page",
+  "next_page": "Next page",
+  "page": "Page {{page, number}}",
+  "rank": "Number {{rank}}"
 }

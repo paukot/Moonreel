@@ -4,7 +4,7 @@ import type { ComponentProps, ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { usePageSettings, WRITES } from './useSetting';
+import { WRITES } from './useSetting';
 
 /** After the writes that are still on their way. */
 function Confirmed(props: Omit<ComponentProps<typeof ConfirmDialog>, 'scope'>) {
@@ -60,7 +60,6 @@ export function ResetSettings({ trigger, onDone }: { trigger: ReactElement; onDo
 
 export function DeleteAllData({ trigger }: { trigger: ReactElement }) {
   const { t } = useTranslation('settings');
-  const folder = usePageSettings()['downloads.folder'];
   return (
     <Confirmed
       trigger={trigger}
@@ -71,7 +70,7 @@ export function DeleteAllData({ trigger }: { trigger: ReactElement }) {
     >
       <div className="flex flex-col gap-3">
         <p>{t('advanced.delete_all.goes')}</p>
-        <p>{t('advanced.delete_all.downloads', { folder })}</p>
+        <p>{t('advanced.delete_all.downloads')}</p>
         <p>{t('advanced.delete_all.stays')}</p>
       </div>
     </Confirmed>

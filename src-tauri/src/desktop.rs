@@ -4,6 +4,7 @@
 //! system handler. Moonreel never deletes or trashes user media files (G70).
 
 mod linux;
+pub mod scheme;
 
 use std::path::Path;
 use std::time::Duration;

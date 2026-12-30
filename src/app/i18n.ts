@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Translations (docs/14-i18n-and-accessibility.md). One namespace per file of src/locales/,
-// all of them loaded before anything is drawn.
-import i18next, { type BackendModule, type ResourceKey } from 'i18next';
+// Translations (docs/14-i18n-and-accessibility.md). One namespace per file of src/locales/.
+import i18next, { type BackendModule, type FlatNamespace, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type a11y from '../locales/en/a11y.json';
+import type browse from '../locales/en/browse.json';
 import type common from '../locales/en/common.json';
 import type errors from '../locales/en/errors.json';
 import type history from '../locales/en/history.json';
@@ -12,11 +12,15 @@ import type library from '../locales/en/library.json';
 import type local from '../locales/en/local.json';
 import type nav from '../locales/en/nav.json';
 import type notices from '../locales/en/notices.json';
+import type people from '../locales/en/people.json';
+import type profile from '../locales/en/profile.json';
+import type schedule from '../locales/en/schedule.json';
 import type player from '../locales/en/player.json';
 import type search from '../locales/en/search.json';
 import type settings from '../locales/en/settings.json';
 import type setup from '../locales/en/setup.json';
 import type show from '../locales/en/show.json';
+import type stats from '../locales/en/stats.json';
 import languages from '../locales/languages.json';
 
 declare module 'i18next' {
@@ -24,6 +28,7 @@ declare module 'i18next' {
     defaultNS: 'common';
     resources: {
       a11y: typeof a11y;
+      browse: typeof browse;
       common: typeof common;
       errors: typeof errors;
       history: typeof history;
@@ -32,11 +37,15 @@ declare module 'i18next' {
       local: typeof local;
       nav: typeof nav;
       notices: typeof notices;
+      people: typeof people;
+      profile: typeof profile;
+      schedule: typeof schedule;
       player: typeof player;
       search: typeof search;
       settings: typeof settings;
       setup: typeof setup;
       show: typeof show;
+      stats: typeof stats;
     };
   }
 }
@@ -51,11 +60,22 @@ const files: Files = {
   ...import.meta.glob<Messages>(['../locales/*/*.json', '!../locales/en/_notes.json', '!../locales/en-XA/*.json']),
   ...pseudo,
 };
-// All of them, from the start: a part that waits for its words after its screen is drawn takes
-// the whole screen away for a moment, and the focus with it.
-const NAMESPACES = Object.keys(files)
-  .filter((file) => file.startsWith('../locales/en/'))
-  .map((file) => file.slice('../locales/en/'.length, -'.json'.length));
+/**
+ * What the code the app starts with says: the bar, toasts, errors, what plays. Each screen loads the
+ * others it needs before it is drawn (`screens.ts`). A part that waited for its words later would take
+ * the whole screen away for a moment, and the focus with it.
+ */
+export const START_WORDS: readonly FlatNamespace[] = [
+  'common',
+  'a11y',
+  'errors',
+  'local',
+  'nav',
+  'notices',
+  'player',
+  'search',
+  'show',
+];
 
 // A development build always offers the pseudo-locale. Until its files are written, it is
 // English, key by key.
@@ -92,12 +112,15 @@ export async function startI18n(language: string): Promise<void> {
     .init({
       lng: language,
       fallbackLng: 'en',
-      ns: NAMESPACES,
+      ns: [...START_WORDS],
       defaultNS: 'common',
       // React escapes what it draws.
       interpolation: { escapeValue: false },
     });
 }
+
+/** Words that are loaded already are not loaded again. */
+export const loadWords = (namespaces: readonly FlatNamespace[]): Promise<void> => i18next.loadNamespaces(namespaces);
 
 function leaves(node: object, prefix: string): [string, string][] {
   return Object.entries(node).flatMap(([key, value]) =>

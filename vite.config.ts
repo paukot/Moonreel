@@ -24,7 +24,30 @@ function changelog(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), changelog()],
   // An inlined file is a data: address, which the content security policy refuses for fonts.
-  build: { assetsInlineLimit: 0 },
+  build: {
+    assetsInlineLimit: 0,
+    // WebKitGTK 2.40, the oldest that the packages run on, calls itself Safari 16.4.
+    target: 'safari16.4',
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // What loads at the start and seldom changes, apart from the interface's own code.
+          groups: [
+            { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 1 },
+            { name: 'router', test: /node_modules\/react-router\//, priority: 1 },
+            {
+              name: 'components-base',
+              test: /node_modules\/(@floating-ui|@base-ui\/utils|@base-ui\/react\/(internals|utils))\//,
+              tags: ['$initial'],
+              priority: 2,
+            },
+            { name: 'components', test: /node_modules\/@base-ui\//, tags: ['$initial'], priority: 1 },
+            { name: 'libraries', test: /node_modules\//, tags: ['$initial'] },
+          ],
+        },
+      },
+    },
+  },
   clearScreen: false,
   server: {
     // Not Vite's usual port, so another Vite or Tauri app can run beside this one.

@@ -2,8 +2,9 @@
 Type=Application
 Name=Moonreel
 Comment=A local-first desktop anime library and player wrapper
-Exec=moonreel
+Exec=moonreel %U
 Icon=moonreel
 Terminal=false
 Categories=AudioVideo;Video;
+MimeType=x-scheme-handler/moonreel;
 StartupWMClass=moonreel

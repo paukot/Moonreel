@@ -62,12 +62,14 @@ export function RangeDialog({
         }}
       >
         <Input
+          live
           label={t('range_play.from')}
           value={from}
           onValueChange={setFrom}
           error={range.fromUnknown ? unknown(from) : undefined}
         />
         <Input
+          live
           label={t('range_play.to')}
           value={to}
           onValueChange={setTo}

@@ -20,6 +20,3 @@ export function useKeepSearch() {
       .catch(() => {});
   };
 }
-
-/** The address of the search for a title. */
-export const searchFor = (query: string) => ({ pathname: '/search', search: `?${new URLSearchParams({ q: query })}` });

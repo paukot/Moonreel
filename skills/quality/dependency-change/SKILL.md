@@ -1,13 +1,13 @@
 ---
 name: dependency-change
-description: Add, upgrade or remove anything Moonreel is built with or downloads for the user (npm packages, Rust crates and their features, Tauri plugins, CI actions, the Rust and Node pins, managed tools, third-party agent skills) so that the stack document, the licence list and the lock files stay true. Use when a change touches package.json, Cargo.toml, a lock file, rust-toolchain.toml, .nvmrc, skills-lock.json, a CI workflow file or a tool entry in the engine manifest, when reviewing a Dependabot pull request, and before proposing any new library.
+description: Add, upgrade or remove anything Moonreel is built with (npm packages, Rust crates and their features, Tauri plugins, CI actions, the Rust and Node pins, third-party agent skills) so that the stack document, the licence list and the lock files stay true. Use when a change touches package.json, Cargo.toml, a lock file, rust-toolchain.toml, .nvmrc, skills-lock.json or a CI workflow file, when reviewing a Dependabot pull request, and before proposing any new library.
 license: GPL-3.0-or-later
 ---
 
 # Changing a dependency
 
 Follow this before anything is added to, upgraded in or removed from what Moonreel is
-built with or downloads for the user. The app must be able to show what is in it (G48).
+built with. The app must be able to show what is in it (G48).
 Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 
 ## Read first
@@ -19,9 +19,8 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 | Pinned skills: the tooling, and how one is added | [19, Agent skills](../../../docs/19-stack.md#agent-skills) |
 | Licence, third-party list, bundled binaries | [13, Licence](../../../docs/13-legal-and-distribution.md#licence) |
 | What a package carries, needs at run time and at build time | [11, Packages](../../../docs/11-platforms-and-packaging.md#packages), [11, Build](../../../docs/11-platforms-and-packaging.md#build) |
-| Managed tools, keys | [11, Managed installs](../../../docs/11-platforms-and-packaging.md#managed-installs), [12, Managed tools](../../../docs/12-updates.md#managed-tools), [12, Keys](../../../docs/12-updates.md#keys) |
-| D2, D9, D12, D15 to D18, G11, G27, G44, G48 to G50 | [17-decisions.md](../../../docs/17-decisions.md) |
-| Unproven facts (S15, S23) | [Appendix B](../../../docs/appendix-b-open-spikes.md) |
+| D2, D9, D12, D15 to D18, G44, G48 to G50 | [17-decisions.md](../../../docs/17-decisions.md) |
+| Unproven facts (S15) | [Appendix B](../../../docs/appendix-b-open-spikes.md) |
 | Rules for every task | [AGENTS.md](../../../AGENTS.md) |
 
 ## Who decides
@@ -54,8 +53,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 4. **Live documentation.** Read the API in the live documentation tool (Context7) at the
    version that will be in the lock file. Not memory, not a skill's examples (19, rule 1).
 5. **Spikes.** Where a row points at a spike, run it and write its result into appendix
-   B before the dependency goes in (AGENTS.md). `webdriverio` with `tauri-driver` waits
-   for S23. `keyring` back ends wait for the keychain spike
+   B before the dependency goes in (AGENTS.md). `keyring` back ends wait for the keychain spike
    S15.
 
 ## Bans
@@ -98,23 +96,12 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 
 - Pin every action by commit. Every job states its `permissions`. The release job runs
   in a protected environment (G48; 19, supply chain).
-- No job reaches anything but package registries and GitHub or holds the manifest key
-  ([15, CI](../../../docs/15-testing.md#ci)). None touches the source site (AGENTS.md).
+- No job reaches anything but package registries and GitHub
+  ([15, CI](../../../docs/15-testing.md#ci)).
 - Review every workflow change with the pinned skill `github-actions-hardening`, a
   review-only checklist (D18).
 - Dependabot opens grouped weekly pull requests for cargo, npm and GitHub Actions (19).
   Each is a dependency change: this skill applies to it.
-
-## Managed tools
-
-| Rule | Source |
-|---|---|
-| yt-dlp, ffmpeg and curl-impersonate are not in `package.json` or `Cargo.toml`. Each is an entry under `tools` in the signed engine manifest, whose format and tooling belong to `engine-pack-change` | [12](../../../docs/12-updates.md#the-manifest) |
-| An entry (for `linux` and `x86_64`, the only ones the builder takes) pins version, URLs, SHA-256, size, archive type, what is kept of the archive, its unpacked size and the path of each program. URLs point at the tool's own release page; nothing is re-hosted | [11](../../../docs/11-platforms-and-packaging.md#managed-installs), G11, G27 |
-| Change a pin when a release matters (a security fix, a yt-dlp change needed for HLS). Otherwise pins are reviewed every three months | [12](../../../docs/12-updates.md#updating-tool-pins) |
-| You prepare the entry. The maintainer signs and pushes: the manifest key is never in CI | [12, Keys](../../../docs/12-updates.md#keys), AGENTS.md |
-| A newer pin shows as "Update available" on the Tools page: a click, never automatic. System copies are never touched | [12](../../../docs/12-updates.md#managed-tools) |
-| mpv is never downloaded. No tool's own self-updater is ever run | G11, [11](../../../docs/11-platforms-and-packaging.md#managed-installs) |
 
 ## Third-party skills
 

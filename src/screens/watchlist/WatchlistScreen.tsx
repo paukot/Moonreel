@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The five lists (docs/02, Watchlist).
+// The lists and the collections (docs/02, My List).
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronDown, HardDrive } from 'lucide-react';
+import { ChevronDown, HardDrive, ListChecks, Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { ShowCard } from '../../api/bindings/ShowCard';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { commands } from '../../api/commands';
-import { focusSearch } from '../../app/search';
+import { openSearch } from '../../app/search';
 import { keyIsTaken, layerIsOpen } from '../../app/useShortcuts';
 import { CARD } from '../../components/card';
 import { LoadError } from '../../components/LoadError';
-import { PosterGridSkeleton } from '../../components/PosterCard';
+import { CardGridSkeleton } from '../../components/CardGridSkeleton';
+import { ShowPreview, useQuickView } from '../../features/home/showCards';
 import { RemoveDialog } from '../../components/RemoveDialog';
-import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { useHeldError } from '../../components/useHeldError';
+import { Beat } from '../../components/ui/Beat';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
 import { Menu, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { Segmented } from '../../components/ui/Segmented';
@@ -26,13 +31,16 @@ import { useHeldFocus } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
 import { arrange, SORTS, type Named, type Sort } from '../../features/library/arrange';
-import { useLibraryStore } from '../../features/library/store';
+import { editEntry } from '../../features/library/listStore';
+import { collectionsQuery } from '../../features/library/queries';
+import { collectionOf, collectionTab, useLibraryStore, type Tab } from '../../features/library/store';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { LIST_STATUSES } from '../../features/show/facts';
 import { useNaming } from '../../features/show/named';
-import { catalogQuery } from '../../features/show/show';
 import { useShowActions } from '../../features/show/useShowActions';
-import { COLUMNS, EntryCard, EntryRow } from './entries';
+import { COLUMNS, EntryCard, EntryMenu, EntryRow, SelectRow, TABLE, TableRow } from './entries';
+import { NewCollection } from './NewCollection';
+import { SelectBar } from './SelectBar';
 
 const STATUSES = Object.keys(LIST_STATUSES) as LibraryStatus[];
 
@@ -45,50 +53,27 @@ const ORDERS = {
   added: 'sorts.added',
 } as const satisfies Record<Sort, string>;
 
-interface Asked {
-  kind: 'score' | 'remove';
+/** The show that is to leave the lists, which may have done so since. */
+interface Leaving {
   item: Named;
-  /** Where the show stood in the list. */
-  at: number;
   open: boolean;
-  /** Each opening is a form of its own. */
-  openings: number;
+  returnFocus: () => HTMLElement | null;
 }
 
-/** The dialog that is open for a show of the list, which may have moved or gone since. */
-function EntryDialog({
-  asked: { kind, item, open },
+function Removal({
+  leaving: { item, open, returnFocus },
   onOpenChange,
-  returnFocus,
 }: {
-  asked: Asked;
+  leaving: Leaving;
   onOpenChange: (open: boolean) => void;
-  returnFocus: () => HTMLElement | null;
 }) {
-  const show = { anilist: item.show.anilist_id };
-  const actions = useShowActions(show);
-  // The entry as it is now, also once it is on another list.
-  const current = useQuery({ ...catalogQuery(show), enabled: kind === 'score' });
-  const gone = current.data && !current.isFetching && !current.data.library;
-
-  if (kind === 'remove') {
-    return (
-      <RemoveDialog
-        title={item.title}
-        open={open}
-        onOpenChange={onOpenChange}
-        onRemove={actions.remove}
-        returnFocus={returnFocus}
-      />
-    );
-  }
+  const actions = useShowActions({ anilist: item.show.anilist_id });
   return (
-    <ScoreDatesDialog
+    <RemoveDialog
       title={item.title}
-      entry={current.data?.library ?? item.entry}
-      open={open && !gone}
+      open={open}
       onOpenChange={onOpenChange}
-      onSave={actions.change}
+      onRemove={actions.remove}
       returnFocus={returnFocus}
     />
   );
@@ -97,11 +82,27 @@ function EntryDialog({
 export function WatchlistScreen() {
   const { t, i18n } = useTranslation(['library', 'nav', 'common', 'local']);
   const localMap = useLocalAvailabilityMap();
-  const [onDiskOnly, setOnDiskOnly] = useState(false);
-  const { tab, sort, view, filter } = useLibraryStore();
+  const { tab: wanted, sort, view, filter, onDiskOnly } = useLibraryStore();
+  const { data: collections } = useQuery(collectionsQuery);
+  const names = collections?.map(({ name }) => name) ?? [];
+  const asked = collectionOf(wanted);
+  // One that was deleted is no tab any more.
+  const tab = asked !== undefined && collections && !names.includes(asked) ? 'watching' : wanted;
+  const collection = collections?.find(({ name }) => name === collectionOf(tab));
+  const tabValues: readonly Tab[] = [...STATUSES, ...names.map(collectionTab)];
+  // Which shows are chosen, while several are looked for.
+  const [chosen, setChosen] = useState<ReadonlySet<AnilistId>>();
+  const [choosingOn, setChoosingOn] = useState(tab);
+  if (choosingOn !== tab) {
+    setChoosingOn(tab);
+    setChosen(undefined);
+  }
   const list = useQuery({
     queryKey: ['library_list', tab],
-    queryFn: () => commands.library_list({ status: tab }),
+    queryFn: () => {
+      const name = collectionOf(tab);
+      return commands.library_list(name === undefined ? { status: tab as LibraryStatus } : { collection: name });
+    },
     // So that the tabs keep their counts while another list is read.
     placeholderData: keepPreviousData,
   });
@@ -120,29 +121,24 @@ export function WatchlistScreen() {
       i18n.language,
     );
 
+  const { look, quickView } = useQuickView();
   const root = useRef<HTMLDivElement>(null);
   const filterField = useRef<HTMLInputElement>(null);
-  const [asked, setAsked] = useState<Asked>();
-  const ask = (kind: Asked['kind'], item: Named) => () =>
-    setAsked((before) => ({
-      kind,
-      item,
-      at: entries?.findIndex((one) => one.show.anilist_id === item.show.anilist_id) ?? 0,
-      open: true,
-      openings: (before?.openings ?? 0) + 1,
-    }));
+  const [leaving, setLeaving] = useState<Leaving>();
 
-  /** The show the dialog was about, else what stands where it stood. */
-  const returnFocus = () => {
-    const found = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
-    return (
-      (asked &&
-        (found(`[data-show="${asked.item.show.anilist_id}"] button`) ??
-          found(`[aria-posinset="${asked.at + 1}"] button`) ??
-          found(`[aria-posinset="${asked.at}"] button`))) ??
-      found('h1') ??
-      null
-    );
+  /** The card or row of a show, for later: else what stands where it stood by then. */
+  const placeOf = (item: Named) => {
+    const at = entries?.findIndex((one) => one.show.anilist_id === item.show.anilist_id) ?? 0;
+    return () => {
+      const found = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
+      return (
+        found(`[data-show="${item.show.anilist_id}"] button`) ??
+        found(`[aria-posinset="${at + 1}"] button`) ??
+        found(`[aria-posinset="${at}"] button`) ??
+        found('h1') ??
+        null
+      );
+    };
   };
 
   // A card or the whole list can go while it has the focus, such as after a change of status.
@@ -154,15 +150,20 @@ export function WatchlistScreen() {
     }
   });
 
+  const walk = useRef<(step: 1 | -1) => void>(undefined);
+  useEffect(() => {
+    walk.current = (step) => {
+      const at = (tabValues.indexOf(tab) + step + tabValues.length) % tabValues.length;
+      root.current?.querySelectorAll<HTMLElement>('[role="tab"]')[at]?.focus();
+      useLibraryStore.setState({ tab: tabValues[at] });
+    };
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (keyIsTaken(event) || layerIsOpen()) return;
       if (event.key !== 'Tab' || !event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault();
-      const step = event.shiftKey ? -1 : 1;
-      const at = (STATUSES.indexOf(useLibraryStore.getState().tab) + step + STATUSES.length) % STATUSES.length;
-      root.current?.querySelectorAll<HTMLElement>('[role="tab"]')[at]?.focus();
-      useLibraryStore.setState({ tab: STATUSES[at] });
+      walk.current?.(event.shiftKey ? -1 : 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -170,24 +171,58 @@ export function WatchlistScreen() {
 
   // What the filter left of the list, for a screen reader, which is not looking at it.
   const found =
-    !filter.trim() || !all?.length ? '' : entries?.length ? t('count', { count: entries.length }) : t('no_match');
+    !(filter.trim() || onDiskOnly) || !all?.length
+      ? ''
+      : entries?.length
+        ? t('count', { count: entries.length })
+        : t('no_match');
 
-  const tabs = STATUSES.map((status) => ({
-    value: status,
+  const labelled = (value: Tab, name: string, count: number | undefined) => ({
+    value,
     label: (
       <>
-        {t(LIST_STATUSES[status])}
-        {counts && (
+        {name}
+        {count !== undefined && (
           <>
             {' '}
-            <span className="ms-2 text-numeric">{new Intl.NumberFormat(i18n.language).format(counts[status])}</span>
+            <Beat of={count} className="ms-2 text-numeric">
+              {new Intl.NumberFormat(i18n.language).format(count)}
+            </Beat>
           </>
         )}
       </>
     ),
-  }));
+  });
+  const tabs = [
+    ...STATUSES.map((status) => labelled(status, t(LIST_STATUSES[status]), counts?.[status])),
+    ...(collections ?? []).map(({ name, shows }) => labelled(collectionTab(name), name, shows)),
+  ];
+  const tabName = collectionOf(tab) ?? t(LIST_STATUSES[tab as LibraryStatus]);
 
-  const entryProps = (item: Named) => ({ item, onScore: ask('score', item), onRemove: ask('remove', item) });
+  const entryProps = (item: Named) => ({
+    item,
+    onEdit: () => editEntry(item.show.anilist_id, placeOf(item)),
+    onRemove: () => setLeaving({ item, open: true, returnFocus: placeOf(item) }),
+  });
+  const menu = (item: Named) => <EntryMenu {...entryProps(item)} />;
+  /** What the cards of the other screens are made of. */
+  const cardOfItem = (item: Named): ShowCard => ({
+    show: item.show,
+    availability: localMap.get(item.show.anilist_id)?.availability ?? null,
+    status: item.entry.status,
+    next:
+      item.next === null
+        ? null
+        : {
+            episode: item.next,
+            file_id: item.file_id,
+            position: item.started ? 1 : 0,
+            duration: null,
+            mode: item.mode,
+            new: item.new,
+          },
+    airing: null,
+  });
   const keyOf = (item: Named) => String(item.show.anilist_id);
 
   let shown;
@@ -197,7 +232,7 @@ export function WatchlistScreen() {
     shown = (
       <Waiting on="computer">
         {view === 'grid' ? (
-          <PosterGridSkeleton />
+          <CardGridSkeleton />
         ) : (
           <div className="flex flex-col gap-2">
             {Array.from({ length: 8 }, (_, at) => (
@@ -210,9 +245,9 @@ export function WatchlistScreen() {
   } else if (!all.length) {
     shown = (
       <EmptyState
-        message={t('empty_tab')}
+        message={t(collection ? 'collections.empty' : 'empty_tab')}
         action={
-          <Button variant="primary" onClick={() => focusSearch()}>
+          <Button variant="primary" onClick={() => openSearch()}>
             {t('nav:search')}
           </Button>
         }
@@ -226,7 +261,7 @@ export function WatchlistScreen() {
         action={
           <Button
             onClick={() => {
-              useLibraryStore.setState({ filter: '' });
+              useLibraryStore.setState({ filter: '', onDiskOnly: false });
               filterField.current?.focus();
             }}
           >
@@ -235,20 +270,78 @@ export function WatchlistScreen() {
         }
       />
     );
+  } else if (chosen) {
+    const ids = entries.map(({ show }) => show.anilist_id);
+    // One that has left the list since, or that the filter hides, is not acted on.
+    const acted = ids.filter((id) => chosen.has(id));
+    shown = (
+      <div className="flex flex-col gap-4">
+        <VirtualRows key={`select-${tab}`} label={tabName} items={entries} keyOf={keyOf} rowHeight={60}>
+          {(item) => {
+            const id = item.show.anilist_id;
+            return (
+              <SelectRow
+                item={item}
+                selected={chosen.has(id)}
+                onToggle={() =>
+                  setChosen((before) => {
+                    const next = new Set(before);
+                    if (!next.delete(id)) next.add(id);
+                    return next;
+                  })
+                }
+              />
+            );
+          }}
+        </VirtualRows>
+        <SelectBar
+          chosen={acted}
+          from={collection ? undefined : (tab as LibraryStatus)}
+          all={acted.length === ids.length}
+          onAll={() => setChosen(new Set(ids))}
+          onNone={() => setChosen(new Set())}
+          onDone={() => setChosen(undefined)}
+        />
+      </div>
+    );
+  } else if (view === 'table') {
+    shown = (
+      <div className="@container flex flex-col gap-1">
+        <div aria-hidden="true" className="flex gap-1 text-caption text-text-muted">
+          <span className={`${TABLE} min-w-0 flex-1 px-3`}>
+            <span />
+            <span>{t('columns.title')}</span>
+            <span>{t('columns.score')}</span>
+            <span>{t('columns.progress')}</span>
+            <span>{t('columns.format')}</span>
+          </span>
+          <span className="w-24 shrink-0 controller:w-27" />
+        </div>
+        <VirtualRows key={`table-${tab}`} label={tabName} items={entries} keyOf={keyOf} menu={menu} rowHeight={60}>
+          {(item) => (
+            <div data-show={item.show.anilist_id}>
+              <TableRow {...entryProps(item)} />
+            </div>
+          )}
+        </VirtualRows>
+      </div>
+    );
   } else if (view === 'grid') {
     shown = (
       <VirtualRows
         key={`grid-${tab}`}
-        label={t(LIST_STATUSES[tab])}
+        label={tabName}
         items={entries}
         keyOf={keyOf}
-        cardWidth={CARD.width}
+        menu={menu}
+        cards="poster"
         rowHeight={CARD.height}
-        gap={CARD.gap}
+        preview={(item) => <ShowPreview card={cardOfItem(item)} onMore={look} />}
+        onQuickView={(item) => look(cardOfItem(item))}
       >
         {(item) => (
           <div data-show={item.show.anilist_id}>
-            <EntryCard {...entryProps(item)} />
+            <EntryCard item={item} />
           </div>
         )}
       </VirtualRows>
@@ -267,7 +360,7 @@ export function WatchlistScreen() {
           </span>
           <span className="size-9 shrink-0 controller:size-12" />
         </div>
-        <VirtualRows key={`list-${tab}`} label={t(LIST_STATUSES[tab])} items={entries} keyOf={keyOf} rowHeight={44}>
+        <VirtualRows key={`list-${tab}`} label={tabName} items={entries} keyOf={keyOf} menu={menu} rowHeight={44}>
           {(item) => (
             <div data-show={item.show.anilist_id}>
               <EntryRow {...entryProps(item)} />
@@ -286,7 +379,7 @@ export function WatchlistScreen() {
         variant="segment"
         tabs={tabs}
         value={tab}
-        onChange={(next) => useLibraryStore.setState({ tab: next as LibraryStatus })}
+        onChange={(next) => useLibraryStore.setState({ tab: next as Tab })}
       >
         <div className="flex flex-col gap-4 pt-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -316,6 +409,7 @@ export function WatchlistScreen() {
               options={[
                 { value: 'grid', label: t('grid') },
                 { value: 'list', label: t('list') },
+                { value: 'table', label: t('table') },
               ]}
               value={view}
               onChange={(next) => useLibraryStore.setState({ view: next })}
@@ -325,9 +419,9 @@ export function WatchlistScreen() {
                 variant={onDiskOnly ? 'secondary' : 'ghost'}
                 icon={<HardDrive />}
                 aria-pressed={onDiskOnly}
-                onClick={() => setOnDiskOnly((v) => !v)}
+                onClick={() => useLibraryStore.setState({ onDiskOnly: !onDiskOnly })}
               >
-                {t('local:discover.in_library_only')}
+                {t('on_disk')}
               </Button>
             )}
             <Input
@@ -339,6 +433,24 @@ export function WatchlistScreen() {
               value={filter}
               onChange={(event) => useLibraryStore.setState({ filter: event.target.value })}
             />
+            {!chosen && <NewCollection />}
+            {!chosen && collection && (
+              <ConfirmDialog
+                trigger={<IconButton label={t('collections.delete')} icon={<Trash2 />} />}
+                title={t('collections.delete_title', { name: collection.name })}
+                confirm={t('collections.delete')}
+                danger
+                run={() => commands.library_delete_collection(collection.name)}
+                done={t('collections.deleted')}
+              >
+                {t(collection.on_anilist ? 'collections.delete_anilist' : 'collections.delete_body')}
+              </ConfirmDialog>
+            )}
+            {!chosen && !!entries?.length && (
+              <Button icon={<ListChecks />} onClick={() => setChosen(new Set())}>
+                {t('select.start')}
+              </Button>
+            )}
           </div>
           {/* Always there: a region that arrives with its text is not read out. */}
           <p role="status" className="sr-only">
@@ -347,13 +459,9 @@ export function WatchlistScreen() {
           {shown}
         </div>
       </Tabs>
-      {asked && (
-        <EntryDialog
-          key={asked.openings}
-          asked={asked}
-          onOpenChange={(open) => setAsked((before) => before && { ...before, open })}
-          returnFocus={returnFocus}
-        />
+      {quickView}
+      {leaving && (
+        <Removal leaving={leaving} onOpenChange={(open) => setLeaving((before) => before && { ...before, open })} />
       )}
     </div>
   );

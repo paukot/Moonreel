@@ -3,4 +3,4 @@
 /**
  * How many shows are on each list.
  */
-export type LibraryCounts = { watching: number, planning: number, completed: number, paused: number, dropped: number, };
+export type LibraryCounts = { watching: number, rewatching: number, planning: number, completed: number, paused: number, dropped: number, };

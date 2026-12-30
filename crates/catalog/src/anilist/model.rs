@@ -4,15 +4,24 @@
 
 use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_storage::{
-    CharacterEntry, EpisodeTitle, Recommendation, Relation, ShowData, ShowDetailExtra, ShowTag,
-    StaffEntry, TrailerInfo,
+    CharacterEntry, EpisodeTitle, ExternalLink, Ranking, Recommendation, Relation, ReviewEntry,
+    ScoreCount, ShowData, ShowDetailExtra, ShowTag, StaffEntry, StatusCount, StudioEntry,
+    TrailerInfo,
 };
 use serde::Deserialize;
+
+use super::discover::DiscoverQuery;
+
+/// How much of a description a list keeps.
+const SYNOPSIS_START: usize = 300;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Media {
     id: u32,
+    /// `ANIME` or `MANGA`. Asked for only where both can come.
+    #[serde(rename = "type")]
+    kind: Option<String>,
     id_mal: Option<u32>,
     title: Option<Title>,
     synonyms: Option<Vec<String>>,
@@ -33,6 +42,7 @@ pub(crate) struct Media {
     start_date: Option<Date>,
     end_date: Option<Date>,
     source: Option<String>,
+    country_of_origin: Option<String>,
     popularity: Option<u32>,
     favourites: Option<u32>,
     hashtag: Option<String>,
@@ -44,6 +54,62 @@ pub(crate) struct Media {
     recommendations: Option<RecommendationNodes>,
     streaming_episodes: Option<Vec<RawStreamingEpisode>>,
     relations: Option<Edges>,
+    rankings: Option<Vec<RawRanking>>,
+    stats: Option<Stats>,
+    external_links: Option<Vec<RawLink>>,
+    reviews: Option<ReviewNodes>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRanking {
+    rank: u32,
+    #[serde(rename = "type")]
+    kind: String,
+    format: Option<String>,
+    year: Option<u32>,
+    season: Option<String>,
+    all_time: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Stats {
+    score_distribution: Option<Vec<ScoreCount>>,
+    status_distribution: Option<Vec<StatusCount>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawLink {
+    site: String,
+    url: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    language: Option<String>,
+    is_disabled: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReviewNodes {
+    nodes: Vec<RawReview>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawReview {
+    id: u32,
+    summary: Option<String>,
+    score: Option<u32>,
+    rating: Option<u32>,
+    rating_amount: Option<u32>,
+    private: Option<bool>,
+    user: Option<Author>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Author {
+    name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,6 +132,7 @@ struct StudioEdge {
 
 #[derive(Debug, Deserialize)]
 struct StudioNode {
+    id: u32,
     name: String,
 }
 
@@ -91,31 +158,40 @@ struct Portrait {
 }
 
 #[derive(Debug, Deserialize)]
-struct CharacterEdges {
-    edges: Vec<CharacterEdge>,
+pub(crate) struct CharacterEdges {
+    pub(crate) edges: Vec<CharacterEdge>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CharacterEdge {
-    role: Option<String>,
-    node: Option<PersonNode>,
+pub(crate) struct CharacterEdge {
+    pub(crate) role: Option<String>,
+    pub(crate) node: Option<PersonNode>,
     #[serde(default)]
-    voice_actors: Vec<VoiceActorNode>,
+    pub(crate) voice_actors: Vec<VoiceActorNode>,
 }
 
 #[derive(Debug, Deserialize)]
-struct PersonNode {
+pub(crate) struct PersonNode {
+    pub(crate) id: u32,
     name: Option<FullName>,
     image: Option<Portrait>,
+}
+
+impl PersonNode {
+    /// Its number, name and picture. None without a name to show.
+    pub(crate) fn named(self) -> Option<(u32, String, Option<String>)> {
+        let name = self.name?.full.filter(|name| !name.is_empty())?;
+        Some((self.id, name, self.image.and_then(|image| image.medium)))
+    }
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct VoiceActorNode {
-    name: Option<FullName>,
-    language_v2: Option<String>,
-    image: Option<Portrait>,
+pub(crate) struct VoiceActorNode {
+    pub(crate) language_v2: Option<String>,
+    #[serde(flatten)]
+    pub(crate) person: PersonNode,
 }
 
 #[derive(Debug, Deserialize)]
@@ -221,11 +297,72 @@ struct Node {
     format: Option<String>,
     is_adult: bool,
     title: Option<Title>,
+    cover_image: Option<Cover>,
 }
 
 impl Media {
     pub(crate) fn id(&self) -> AnilistId {
         AnilistId(self.id)
+    }
+
+    pub(crate) fn is_anime(&self) -> bool {
+        self.kind.as_deref() == Some("ANIME")
+    }
+
+    /// Whether a filter lets it through that AniList cannot apply itself: a studio's shows
+    /// take none.
+    pub(crate) fn fits(&self, filter: &DiscoverQuery) -> bool {
+        fn within<T: PartialOrd>(value: Option<T>, from: Option<T>, to: Option<T>) -> bool {
+            match value {
+                Some(value) => {
+                    from.is_none_or(|from| value >= from) && to.is_none_or(|to| value <= to)
+                }
+                None => from.is_none() && to.is_none(),
+            }
+        }
+        fn one_of(value: Option<&String>, wanted: &[String]) -> bool {
+            wanted.is_empty() || value.is_some_and(|value| wanted.contains(value))
+        }
+        fn same(value: Option<&String>, wanted: Option<&str>) -> bool {
+            wanted.is_none_or(|wanted| value.is_some_and(|value| value == wanted))
+        }
+        let genres = self.genres.as_deref().unwrap_or_default();
+        let has_tag = |name: &String| self.tags.iter().flatten().any(|tag| tag.name == *name);
+        let titles = self.title.iter().flat_map(|title| {
+            let own = [&title.romaji, &title.english, &title.native];
+            own.into_iter().flatten()
+        });
+        let mut titles = titles.chain(self.synonyms.iter().flatten());
+        let year = self.start_date.as_ref().and_then(|date| date.year);
+        filter.search().is_none_or(|search| {
+            let search = search.to_lowercase();
+            titles.any(|title| title.to_lowercase().contains(&search))
+        }) && filter.genres.iter().all(|genre| genres.contains(genre))
+            && filter.tags.iter().all(has_tag)
+            && !filter.without_tags.iter().any(has_tag)
+            && same(self.season.as_ref(), filter.season.as_deref())
+            && within(self.season_year, filter.year, filter.year)
+            && within(year, filter.year_from, filter.year_to)
+            && one_of(self.format.as_ref(), &filter.formats)
+            && one_of(self.status.as_ref(), &filter.statuses)
+            && one_of(self.source.as_ref(), &filter.sources)
+            && same(self.country_of_origin.as_ref(), filter.country.as_deref())
+            && within(self.average_score, filter.score_from, filter.score_to)
+            && within(self.episodes, filter.episodes_from, filter.episodes_to)
+            && within(self.duration, filter.minutes_from, filter.minutes_to)
+    }
+
+    /// The show as a list keeps it: with the start of its description only.
+    pub(crate) fn into_listed(self) -> Option<ShowData> {
+        let mut show = self.into_show()?;
+        show.synopsis = show.synopsis.map(|text| start_of(text, SYNOPSIS_START));
+        // A filter may have asked for more than a list carries.
+        show.extra = ShowDetailExtra {
+            studios: show.extra.studios,
+            trailer: show.extra.trailer,
+            ..ShowDetailExtra::default()
+        };
+        Some(show)
     }
 
     /// The show, or nothing for an adult entry: those are never kept or shown.
@@ -236,18 +373,22 @@ impl Media {
         let title = self.title.unwrap_or_default();
         let cover = self.cover_image.unwrap_or_default();
         let relations = self.relations.map(|relations| relations.edges);
-        let mut studios = Vec::new();
-        let mut producers = Vec::new();
+        let mut studios: Vec<StudioEntry> = Vec::new();
+        let mut producers: Vec<StudioEntry> = Vec::new();
         for edge in self.studios.map(|s| s.edges).unwrap_or_default() {
-            let Some(name) = edge.node.map(|n| n.name).filter(|s| !s.is_empty()) else {
+            let Some(node) = edge.node.filter(|node| !node.name.is_empty()) else {
                 continue;
             };
-            if edge.is_main {
-                if !studios.contains(&name) {
-                    studios.push(name);
-                }
-            } else if !producers.contains(&name) {
-                producers.push(name);
+            let list = if edge.is_main {
+                &mut studios
+            } else {
+                &mut producers
+            };
+            if !list.iter().any(|studio| studio.name == node.name) {
+                list.push(StudioEntry {
+                    id: Some(node.id),
+                    name: node.name,
+                });
             }
         }
         let trailer = self.trailer.and_then(|t| {
@@ -273,19 +414,23 @@ impl Media {
             .unwrap_or_default()
             .into_iter()
             .filter_map(|edge| {
-                let node = edge.node?;
-                let name = node.name?.full.filter(|s| !s.is_empty())?;
+                let (id, name, image_url) = edge.node?.named()?;
                 let va = edge.voice_actors.into_iter().next();
+                let va_lang = va.as_ref().and_then(|va| va.language_v2.clone());
+                let va = va.and_then(|va| va.person.named());
+                let (va_id, va_name, va_image_url) = match va {
+                    Some((id, name, image)) => (Some(id), Some(name), image),
+                    None => (None, None, None),
+                };
                 Some(CharacterEntry {
+                    id: Some(id),
                     name,
                     role: edge.role,
-                    image_url: node.image.and_then(|i| i.medium),
-                    va_name: va
-                        .as_ref()
-                        .and_then(|v| v.name.as_ref()?.full.clone())
-                        .filter(|s| !s.is_empty()),
-                    va_lang: va.as_ref().and_then(|v| v.language_v2.clone()),
-                    va_image_url: va.and_then(|v| v.image?.medium),
+                    image_url,
+                    va_id,
+                    va_name,
+                    va_lang,
+                    va_image_url,
                 })
             })
             .collect();
@@ -295,12 +440,12 @@ impl Media {
             .unwrap_or_default()
             .into_iter()
             .filter_map(|edge| {
-                let node = edge.node?;
-                let name = node.name?.full.filter(|s| !s.is_empty())?;
+                let (id, name, image_url) = edge.node?.named()?;
                 Some(StaffEntry {
+                    id: Some(id),
                     name,
                     role: edge.role,
-                    image_url: node.image.and_then(|i| i.medium),
+                    image_url,
                 })
             })
             .collect();
@@ -335,6 +480,10 @@ impl Media {
             .into_iter()
             .filter_map(|ep| parse_streaming_episode(ep.title.as_deref()?))
             .collect();
+        let rankings = self.rankings.unwrap_or_default().into_iter();
+        let stats = self.stats.unwrap_or_default();
+        let links = self.external_links.unwrap_or_default().into_iter();
+        let reviews = self.reviews.map(|reviews| reviews.nodes);
         let extra = ShowDetailExtra {
             studios,
             producers,
@@ -348,6 +497,24 @@ impl Media {
             staff,
             recommendations,
             episode_titles,
+            rankings: rankings
+                .map(|ranking| Ranking {
+                    rank: ranking.rank,
+                    kind: ranking.kind,
+                    format: ranking.format,
+                    year: ranking.year,
+                    season: ranking.season,
+                    all_time: ranking.all_time.unwrap_or(false),
+                })
+                .collect(),
+            score_distribution: stats.score_distribution.unwrap_or_default(),
+            status_distribution: stats.status_distribution.unwrap_or_default(),
+            external_links: links.filter_map(link).collect(),
+            reviews: reviews
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(review)
+                .collect(),
         };
         Some(ShowData {
             anilist_id: AnilistId(self.id),
@@ -414,6 +581,34 @@ fn parse_streaming_episode(raw: &str) -> Option<EpisodeTitle> {
     })
 }
 
+/// A link that leads somewhere: AniList keeps those of pages that are gone.
+fn link(link: RawLink) -> Option<ExternalLink> {
+    let url = link.url.filter(|url| {
+        // The page hands it to the user's browser.
+        url.starts_with("https://") || url.starts_with("http://")
+    })?;
+    (link.is_disabled != Some(true)).then_some(ExternalLink {
+        site: link.site,
+        url,
+        kind: link.kind,
+        language: link.language,
+    })
+}
+
+fn review(review: RawReview) -> Option<ReviewEntry> {
+    if review.private == Some(true) {
+        return None;
+    }
+    Some(ReviewEntry {
+        id: review.id,
+        summary: review.summary.filter(|summary| !summary.is_empty())?,
+        score: review.score,
+        rating: review.rating.unwrap_or(0),
+        votes: review.rating_amount.unwrap_or(0),
+        author: review.user?.name,
+    })
+}
+
 /// A related anime. Books have no page to lead to, and adult entries are not shown.
 fn relation(edge: Edge) -> Option<Relation> {
     let node = edge.node?;
@@ -421,13 +616,66 @@ fn relation(edge: Edge) -> Option<Relation> {
         return None;
     }
     let title = node.title.unwrap_or_default();
+    let cover = node.cover_image.unwrap_or_default();
     Some(Relation {
         anilist_id: AnilistId(node.id),
         relation: edge.relation_type?,
         title_romaji: title.romaji,
         title_english: title.english,
         format: node.format,
+        cover_url: cover.large,
+        cover_color: cover.color,
     })
+}
+
+/// Up to `most` characters of a text, cut between two words.
+fn start_of(text: String, most: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(most) else {
+        return text;
+    };
+    let start = &text[..end];
+    // A text without spaces, such as a Japanese one, is cut where it is.
+    let words = start.rsplit_once(char::is_whitespace);
+    let start = words.map_or(start, |(words, _)| words);
+    let start = start.trim_end_matches(|c: char| c.is_whitespace() || c == ',');
+    format!("{start}…")
+}
+
+/// AniList's own markup of a person's description as plain text: what it marks as a spoiler is
+/// left out, of a link the words stay.
+pub(crate) fn description(text: &str) -> Option<String> {
+    let mut shown = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, spoiler)) = rest.split_once("~!") {
+        shown.push_str(before);
+        // One that is not closed hides all that follows.
+        rest = spoiler.split_once("!~").map_or("", |(_, after)| after);
+    }
+    shown.push_str(rest);
+
+    let mut plain = String::with_capacity(shown.len());
+    let mut rest = shown.as_str();
+    while let Some(start) = rest.find('[') {
+        plain.push_str(&rest[..start]);
+        let link = rest[start + 1..]
+            .split_once("](")
+            .and_then(|(words, after)| {
+                let (_, after) = after.split_once(')')?;
+                (!words.contains(['[', '\n'])).then_some((words, after))
+            });
+        match link {
+            Some((words, after)) => {
+                plain.push_str(words);
+                rest = after;
+            }
+            None => {
+                plain.push('[');
+                rest = &rest[start + 1..];
+            }
+        }
+    }
+    plain.push_str(rest);
+    plain_text(&plain.replace("__", "").replace("**", ""))
 }
 
 /// A description as plain text: line breaks for `<br>`, no other markup, entities resolved.

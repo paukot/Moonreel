@@ -4,7 +4,6 @@ import type { CatalogEpisode } from "./CatalogEpisode";
 import type { LibraryState } from "./LibraryState";
 import type { LocalId } from "./LocalId";
 import type { ShowInfo } from "./ShowInfo";
-import type { SourceRef } from "./SourceRef";
 
 export type CatalogShow = { anilist_id: AnilistId | null, 
 /**
@@ -18,7 +17,11 @@ title: string,
 /**
  * What the source calls the show, for "Wrong show?".
  */
-source_title: string | null, source_ref: SourceRef | null, 
+source_title: string | null, 
+/**
+ * Whether "Wrong show?" can give the show another entry.
+ */
+rematchable: boolean, 
 /**
  * Those that were played, the last one first.
  */

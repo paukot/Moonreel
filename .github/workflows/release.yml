@@ -98,6 +98,7 @@ jobs:
       - run: packaging/build-linux.sh "$RUNNER_TEMP/moonreel" "$GITHUB_SHA"
         env:
           MOONREEL_PUBLISH: 1
+          MOONREEL_MAL_CLIENT_ID: ${{ secrets.MOONREEL_MAL_CLIENT_ID }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages

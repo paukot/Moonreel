@@ -1,425 +1,436 @@
-> **2026-12-28 Local-Library Pivot:** `engine/` shell-fixture tests, `e2e-pack` and the
-> live source canary are retired. Automated tests cover `crates/library` (filename/folder
-> parser, read-only scanner, `wiremock` AniList matcher), `crates/catalog`,
-> `crates/player` (local-file `mpv`/launch-only tests), `crates/storage` migrations, and
-> frontend screen tests with mock IPC fixtures.
-
 # 15. Test strategy
 
-What must be tested, how, and what cannot be automated. Conventions: Rust tests in each crate's `tests/` folder or a `_test.rs`
-companion file, never inline modules; frontend tests beside their source as
+What is tested, how, and what is not. Conventions: Rust tests in each crate's `tests/` folder
+or a `_test.rs` companion file, never inline modules; frontend tests beside their source as
 `*.test.ts(x)`; no Python.
+
+This document says what exists. Where a kind of test is missing, it says so, under
+[What is thin](#what-is-thin).
 
 ## Principles
 
 1. **Everything that talks to the outside is behind a seam that a test can replace:**
-   the engine's shell, the player's control socket, the download tools, every HTTP
-   service, the clock, the file system root.
-2. **Automated tests never touch the source site, AniList, a tracker or AniSkip.** They
-   run offline. The one live check is run by hand
-   ([G13](17-decisions.md)).
+   the player's control socket, the programs Moonreel starts, every HTTP service, the
+   clock, the root of the file system.
+2. **Automated tests never touch AniList, Kitsu, AniSkip, a tracker or GitHub.** They run
+   offline, against a server on the same machine.
 3. **Rules that are written as tables in these documents are tested as tables:** resume
-   and watched rules, sync decisions, quality choice, file-name sanitising, error
-   mapping.
-4. **The scripts Moonreel owns are code:** the bridge and the menu stand-ins get static
-   checks and real runs under every supported shell.
+   and watched rules, skip segments, sync decisions, the mapping of errors. Three tables
+   are read from the documents themselves by a test: the settings of
+   [09](09-settings.md), the player's errors and the catalogue of
+   [10](10-errors-and-recovery.md), and the hosts of
+   [13](13-legal-and-distribution.md#network-endpoints).
+4. **A test waits for a signal, never for time:** no fixed sleeps, no automatic retries,
+   no raised time-outs. Time is the paused Tokio clock or fake timers. A test that passes
+   on the second run is a fault to find.
 
 ## Layers
 
 | Layer | Tool | Runs in CI |
 |---|---|---|
 | Rust unit and integration tests | `cargo nextest` | Yes |
-| Shell checks for the bridge and stand-ins | `sh -n`, ShellCheck, runs under each shell | Yes |
-| Frontend unit and component tests | Vitest, Testing Library, axe | Yes |
-| Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run i18n:check`, DESIGN.md lint and `npm run design:check`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check` ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
-| End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | Linux |
-| Live engine check | `npm run canary` | **No.** By hand only |
+| Frontend unit and component tests, and the tests of the scripts | Vitest, Testing Library, axe | Yes |
+| Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run spdx:check`, `npm run i18n:check`, DESIGN.md lint, `npm run design:check` and `design:contrast`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check`, `npm run size:check` on a build ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
+| End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | [Yes](#the-flows) |
 | Manual release checklist | People | Per release |
 
-## Engine fixtures
+## Library
 
-All in `engine/fixtures/`. Three kinds, from cheapest to most faithful.
+- **Parser** (`crates/library/tests/parser_test.rs`): names of files and folders as cases:
+  a season folder with a second version of a file, underscores and "Part 2", specials with
+  a decimal number, scene names with dots, films with a year and Unicode, a folder of
+  extras.
+- **Scanner** (`scanner_test.rs`), on folders made in a temporary place and a made-up
+  lookup in the place of AniList: two cours in one folder, extras, subtitles beside a
+  video, a film, a second scan that reads only what changed, a root that is gone, links
+  that form a circle, a second season that follows a sequel.
+- **Watcher** (`watcher_test.rs`): one test, that a video file raises a scan and another
+  file does not.
 
-**1. Recorded outputs.** Text files captured from each supported ani-cli version:
-
-```
-engine/fixtures/outputs/5.2.4/
-  bridge-search-ok.tsv          what the bridge prints, one file per operation
-  bridge-links-ok.tsv  bridge-links-dub.tsv  bridge-links-absent.tsv  …
-  fallback-search-capture.txt   what the menu stand-in captures
-  fallback-debug-links.txt      the "All links:" block from the debug player
-  fallback-history.txt          the history line
-  stderr-fallback-search.txt    what a run printed on standard error  …
-```
-
-Parsers are tested against every file, including cut-off output, wrong record counts,
-titles containing tabs and quotes, empty MAL IDs, fractional episodes, a stream URL
-containing `|` or `>`, CRLF line endings, and 2 MB of noise.
-
-Captured files hold stream URLs and titles. Before a capture is committed, URLs are
-rewritten to `https://example.invalid/…` with the same shape, so the repository carries
-no working links.
-
-**2. A fake ani-cli.** `engine/fixtures/fake-ani-cli/<scenario>/ani-cli`: small scripts
-with the same structure the bridge depends on (a `version_number` line, functions with
-the provider's names and a `dep_ch_failover` above the `# MAIN` marker; the
-`miruro_base`, `agent` and `curl_exe` lines below it) that print
-canned data and never use the network. Scenarios: `ok`, `no-results`, `cloudflare`,
-`renamed-function` (must produce exit 70), `no-marker` (70), `missing-curl` (69),
-`slow` (sleeps, for timeouts), `huge-output`, `dub-missing` (exit 3), and `fallback`, which
-imitates the real script's command-line behaviour instead: `-S`, `-e`,
-`--dub`, the non-TTY menu rule, the debug player output and the history line. Its query
-decides what it finds: several shows, a single one, a single one with one episode, one
-without episodes, none, or a blocked request. It has no functions for the bridge (70).
-
-With these, the **real bridge file** and the **real stand-in scripts** are executed in
-CI by `dash`, `bash --posix` and `busybox sh`.
-
-Each run asserts the exact protocol output and exit code. This is the test that catches
-a bridge that works only in bash.
-
-A shell that is not installed is skipped with a printed note. With the variable
-`MOONREEL_REQUIRE_SHELLS` set, as in CI, it fails the test instead.
-
-**3. The real script with a fake network** (maintainer only, not in the public
-repository). The pinned upstream script runs unmodified with a fake `curl` first on
-`PATH` that serves recorded pages by URL. This exercises upstream's real parsing through
-Moonreel's real bridge, offline. The recorded pages belong to a third-party site and are
-kept in a private folder, not committed. It is run before every pack release
-([12](12-updates.md#publishing-an-engine-pack-when-upstream-changes)).
-
-**Engine behaviour tests** (with a fake runner in place of a shell): pack hash checks
-refuse a tampered file; mode selection and the switch to fallback on exit 70 with one
-retry; timeouts kill the process group; the 1-second spacing and concurrency limits
-(paused Tokio clock); the error-mapping table row by row; the health banner rule
-(three failures, two shows, ten minutes, cleared by a success); source-ref lookup order
-and the three-searches-per-hour limit; link choice for every quality preference
-including the subtitle preference and the fallback flag.
+The matcher has no test of its own: it is reached through the scanner's.
 
 ## Player
 
-- **State machine and rules** against a mock `PlayerPort`: the session steps, resume
-  thresholds, each of the four ways an episode becomes watched, never un-watching through playback,
-  auto-next and its cancellation, range play, quality change inside and outside the
-  10-minute window, re-resolve once on stream death, back-end fallback order.
-- **mpv IPC client** against a **fake mpv** (`crates/player/src/bin/fake-mpv.rs`, built only
-  with the feature `fake-mpv`, which `--all-features` turns on): a test helper binary that opens the socket, follows a script of expected commands and
-  replies, and can misbehave (never create the socket, close mid-session, send malformed
-  JSON, reply out of order). Covers property observation, the load sequence, list-valued
-  options sent as arrays, key-binding messages, and degradation to launch-only.
-- **Downloaded episodes** in a session: they play with an engine that reaches nothing, from one to
-  the next; a missing, returned and broken file; the version is never switched. What is on the disk is
-  looked up in a temporary folder.
-- **Argument builders** for mpv, VLC, Syncplay and the custom command, as tables
-  from `StreamLink` to argument vectors, including URLs with spaces, quotes, `%`, `:` and
-  `,`; dropped empty placeholders; no shell involved.
-- **Skip segments:** offer window, the 5-second minimum, the duration-shift rule, the
-  outro-near-end rule.
-- **In-window back end:** a smoke test that creates a libmpv handle with `vo=null`,
-  loads a generated two-second test clip and observes position and end of file. Drawing,
-  transparency, resize and fullscreen are manual (release checklist).
-- **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
-  with `--vo=null --ao=null`, play the generated clip over the real socket, then a stream that
-  breaks off halfway, then a downloaded file whose folder also holds the subtitles of another
-  episode, then one between two others, once with mpv's own `autoload.lua` (looked for in
-  `/usr/share/mpv/scripts`) and once with `autocreate-playlist`. Until there is such a job, by hand:
-  `cargo nextest run -p moonreel-player --all-features --run-ignored only`.
+- **The session and its rules** against a made-up player, on a paused clock
+  (`session_test.rs`, `rules_test.rs`, `range_test.rs`, `launched_test.rs`): the steps of
+  a session, where it resumes, how an episode becomes watched and never unwatched by
+  playing, the next episode and its countdown, a range, a player that was only started,
+  the order in which back ends are tried.
+- **mpv over its socket** against a **fake mpv** (`crates/player/src/bin/fake-mpv.rs`, built
+  only with the feature `fake-mpv`, which `--all-features` turns on): a program that opens
+  the socket, writes down what it is told, and can misbehave (end at once, never make the
+  socket, drop the connection). Two snapshots hold the commands that load an episode.
+- **Local files in a session** (`offline_test.rs`): from one to the next; a file that is
+  missing, back again or broken.
+- **Argument builders** for mpv, VLC, Syncplay and the custom command (`args_test.rs`), as
+  tables from a file to an argument vector; no shell is involved.
+- **Launch-only players** with a shell script in the place of one (`launch_only_test.rs`).
+- **Skip segments** as tables (`segments_test.rs`).
+- **Progress** written to a real database in a temporary folder (`progress_test.rs`).
+- **Errors:** every error of the crate is a row of
+  [10](10-errors-and-recovery.md#catalogue) (`error_test.rs`).
+- **The player in the window** (`embedded_test.rs`): four tests with a made-up surface.
+  Two of them start a real libmpv, so the tests need `libmpv` on the machine. That a frame
+  does not hold up the thread that draws it is `src/embedded/timing_test.rs`. Drawing,
+  transparency, resizing and full screen are tried by hand (release checklist).
+- **The media controls of the desktop** (`media_controls_test.rs`).
+- **Real mpv**, by hand: `cargo nextest run -p moonreel-player --all-features --run-ignored only`
+  runs four tests that need `mpv` and `ffmpeg`. Their names still speak of qualities and
+  downloaded files, from the time before the library was local.
 
-## Downloads
+## Tools
 
-- **Fake tools:** one helper binary (`crates/downloads/src/bin/fake-download-tool.rs`, built only
-  with the feature `fake-tools`) that runs under the names `yt-dlp`, `ffmpeg`, `ffprobe` and `curl`, parses the
-  arguments Moonreel sends, prints progress lines and leaves the files the real ones leave. The
-  last part of the address is the scenario, since a tool gets no variables from a test. For
-  yt-dlp: `ok`, `half` (stays there, with a child of its own), `silent`, `forbidden`, `full`,
-  `recut`, `shorter`, `shorter-unnamed`, `no-data`, `delegated`, `encrypted`, `encrypted-long`,
-  `two-formats`, `noisy`; for ffmpeg: `ok`, `half`, `forbidden`, `full`, `skips`.
-- **Real tools**, by hand, against a server on this computer and a generated video:
-  `cargo nextest run -p moonreel-downloads --all-features --run-ignored only`. It stops and
-  resumes both tools and checks that the result is whole, also with an encrypted stream, a
-  segment that is missing and a stream that has become shorter. It also puts each kind of
-  subtitles into a file and looks for them with ffprobe.
-- **State machine:** every transition in [06](06-downloads.md#states), restart recovery
-  from each persisted state, parallel limit, reorder, queue-wide pause, duplicate
-  refusal, automatic retries and the codes that must not retry, the three-in-a-row rule.
-- **Progress parsing** for both tools, including unknown totals and fragment counts.
-- **Naming:** table tests for every token, and property tests for the sanitiser (output
-  never contains forbidden characters, never exceeds 120 bytes per segment, never splits
-  a UTF-8 character, is never empty and never equals a name that Windows reserves).
-- **Finish step:** subtitle embed, fall back to sidecar, verification failure keeps the
-  file, repeatable after a simulated crash, and that a playback session finds what was put away.
-- **Disk-space check** against a fake free-space provider.
-- **Closing the window:** the cases are a table over the host's state machine, which knows
-  nothing of the window. What the host asks of the desktop over D-Bus runs against fake
-  services on a bus of the test's own, which needs `dbus-daemon`, never on the user's.
+`crates/tools/tests/`, with shell scripts as the programs, in a temporary folder:
+discovery (the user's path, copies that are too old, the Flatpak mpv, the mpv of the
+AppImage, VLC, Syncplay, ffmpeg), starting a program, its time limit, cancelling and ending
+the whole group on a paused clock, what an AppImage adds to the environment being taken out
+of what a player gets, the package command of each family of systems, and versions.
 
 ## Storage
 
 - Each migration: start from the previous schema with sample rows, migrate, assert.
-- The backup-before-migrate rule and the newer-schema read-only rule.
-- Repository tests on a temporary database: the progress-count rule, automatic status
-  changes, Continue watching derivation, history clear scopes, export and import
-  round-trip and merge.
-- Secrets: keychain path with a mock store; file fallback with permission check;
-  migration back into the keychain.
+- The backup before a migration, and the read-only rule for a newer schema.
+- Repository tests on a temporary database: the library, the progress-count rule,
+  automatic status changes, Continue watching, the scopes of clearing the history, export
+  and import with their merge.
+- Settings: the registry against the tables of [09](09-settings.md).
+- Damaged data and its recovery; "Delete all"; putting a file in the place of another.
 
-## Catalog and trackers
+## Catalog
 
-HTTP is mocked with a local mock server in tests.
+HTTP is answered by a mock server on the same machine (`wiremock`).
 
-- **AniList client:** each query's shape; alias batching; rate limiter (20 per minute,
-  burst 5, back-off on low remaining, full stop on 429) with a paused clock; cache
-  lifetimes; adult entries dropped.
-- **Title matcher:** a corpus file `tests/data/title-pairs.tsv` (source title, candidate
-  titles, expected outcome: matched, tentative, unmatched) with at least 200 rows
-  covering season markers, punctuation, romaji against English, and near-identical
-  sequels. Thresholds change only together with this file.
-- **Show identity:** results with and without AniList, and when a newer search takes over; a
-  wrong guess corrected, twice at once and after it was cut off, while an episode plays; a match
-  chosen by hand and progress from before the guess left alone; the order of the titles a show is
-  looked up by, and three searches an hour. In the host, a made-up script in fallback mode names
-  the true ID when an episode is played.
-- **AniSkip client:** found, not found, HTTP error, timeout; cache lifetimes; the second question
-  with the file's length; nothing asked while the setting is off.
-- **Sync engine:** the decision table in
-  [08](08-metadata-and-trackers.md#sync) row by row; safe-merge cases; conflicts; the
-  "applying a remote change is a local change for the other trackers, without loops"
-  property with three mock trackers; retry schedule; first-sync merge.
-- **Each tracker client:** status and score mapping round-trips (including MAL's
-  rounding rule); sign-in flows with state and PKCE checks; token refresh; 401 handling;
-  MAL client revocation.
-- **Deep-link handler:** accepts only known paths with a matching pending state.
+- **AniList client:** each query's shape, the batching by aliases, and what becomes of
+  each kind of answer.
+- **The rate limiter** (`limiter_test.rs` of `crates/common`), on a paused clock, as
+  [08](08-metadata-and-trackers.md#rate-limit) has it.
+- **Caches:** shows, the rows of Home (`rows_test.rs`), filtered lists, schedules, studios and
+  people (`answers_test.rs`), pictures and the narrower ones made of them, and their lifetimes.
+- **What a list costs** (`queries_test.rs`): 200 shows take as many queries as two.
+- **Lists and search results**, and **which show a file is**
+  ([08](08-metadata-and-trackers.md#which-show-a-file-is)).
+- **AniSkip client:** found, not found, an error, a time-out; nothing asked while the
+  setting is off.
+
+The Kitsu client has no test.
+
+## Trackers
+
+- **Sync** against trackers held in memory (`orchestrator_test.rs`): a list that is read
+  before it is written, rewatch counts that never go down, a score that is not synced, a
+  show that was removed and stays away, a push that sends nothing when nothing is new,
+  progress that fell on the tracker and falls here with the positions kept, a pull of only
+  the changes, a show that fails while the others go on, a conflict. The table of
+  [08](08-metadata-and-trackers.md#sync) is tested row by row (`sync_test.rs`), with the
+  mapping of statuses and scores.
+- **The service** (`service_test.rs`), on a paused clock: the first sync, quick changes that
+  go out as one, the retry schedule to its end, a tracker out of reach, a sign-in that ended, a client of the user's own before the
+  built-in one, and nothing that is synced or queued before the first sync.
+- **A sign-in that waits** (`sign_in_test.rs`): the answer is taken only for a sign-in
+  that was started here, with its `state`, within ten minutes; a link must name the `state`.
+- **The page the browser comes back to** (`loopback_test.rs`): it is bound to this computer,
+  answers only the right `state`, and closes after it.
+- **The two clients** against a mock server (`clients_test.rs`): what is sent and read for a
+  list and for one entry, both grants to their end, the renewal of MyAnimeList's token before
+  it ends and after a 401, and when AniList's token ends.
+- **What an account adds beside its list** (`account_test.rs`, `mal_account_test.rs`): what is asked and how
+  long an answer stays, and that nobody is asked without an account.
+- **The entry an AppImage writes for its links** (`scheme_test.rs` of the host), and the scheme in
+  every desktop file of the repository (`scripts/packaging.test.mjs`).
+- **The token file** round trip (`sync_test.rs`).
 
 ## Updates
 
-With test keys generated in the test:
+With test keys made in the test, against a server on the same machine:
 
-- **The list:** a valid one is accepted; a bad signature, a lower `sequence`, an unknown schema and an
-  oversized file are each refused and the stored list is kept; the spare key is accepted and
-  retires the current one; an entry that cannot be read is left out alone.
-- **Choosing a pack:** the [table](12-updates.md#choosing-a-pack) row by row, then every combination of the states
-  of two packs, the pin, the setting and who asks, with rules that hold everywhere: nothing
-  revoked is ever used, the timer never tests, and it always comes to rest.
-- **The timer never reaches the source:** a paused clock, seven days, and an engine that counts.
-- **Downloads:** cut, too long, dripping, another checksum, the next address after a bad one.
-- **The builder** (`engine/manifest/build.test.mjs`, Vitest): each rule with a list that breaks it, and
-  signatures by a made-up pair. A Rust test reads `manifest.source.json` as the app would, and
-  `engine/fixtures/manifest/names.json` holds the names that both sides have to judge alike.
-- Escape-hatch sanity checks; an untested pack replaced by a signed one.
-- **The engine page:** each state of the engine and of its updates, each step of the dialog and where
-  the focus is, and which banner is shown, against the mock that remembers what was done.
+- **The check** (`crates/updates/tests/app_test.rs`): the list and its limits, the two
+  channels, when a check is due on a paused clock, what is offered and what is skipped.
+- **Replacing an AppImage** (`src/image_test.rs`): only the file that runs, only by an
+  AppImage, and what an interruption leaves.
+- **In the host** (`src-tauri/src/updater_test.rs`): a file signed by another key, another
+  file than the signed one, a genuine file of another version and a file at a foreign
+  address are each refused. These are compiled only with the features `e2e` and
+  `managed-downloads`.
+
+## The host
+
+`src-tauri` has a `_test.rs` beside most modules: the commands of the catalogue, the
+history, the library, the settings and the app; logging, diagnostics, the gamepad, the
+picture protocol, the restart, the test overrides. `tests/ipc_contract_test.rs` holds the
+names of the commands in the handler list, in `build.rs`, in the capability and in the
+generated file to one another ([19](19-stack.md#typed-ipc)).
 
 ## Frontend
 
-- **Spatial navigation** as pure functions: scoring, section policies, memory, traps,
-  back handling, on rectangle fixtures for every screen layout at 1280×800.
-- **Components:** each `components/ui` primitive in every state listed in `DESIGN.md`,
-  with axe checks.
-- **Screens:** rendered against a mocked `src/api` in each state from
-  [02](02-screens-and-flows.md): loading, loaded, empty, error, offline, limited mode.
+- **Screens:** rendered through the routes against a mocked `src/api`, with the fixtures of
+  `src/api/mocks/` and their scenarios (`worst`, `empty`, `offline`, `slow`, `no-player`,
+  `large` with 2,000 shows, and others). The Schedule screen has no test.
+- **Components:** the primitives of `src/components/ui/` that have a test are tried in
+  their states, with axe checks. Not every primitive has one.
+- **Spatial navigation** (`src/nav/spatial.test.ts`): the choice among rectangles as a pure
+  function, on a grid of posters and on layouts of 1280×800, and the moves on a page whose places
+  a test sets (`src/test/layout.ts`): groups, memory, layers, scrolling, the bump. Beside it the
+  arrow keys (`keys.test.ts`), the buttons of a controller and the hint bar on whole screens
+  (`useGamepad.test.tsx`), and the input mode (`inputMode.test.ts`).
 - **Player overlay:** controls map to the right `player_command` calls; capability flags
   hide what a back end cannot do.
-- **i18n:** `npm run i18n:check`; a test that renders each screen with the pseudo-locale
-  and fails on any visible string that is not bracketed.
-- **Development gallery:** a `/dev/gallery` route (development builds only) showing every
-  primitive and composed component in both themes and in controller size, used for
-  design review against `DESIGN.md`.
+- **i18n:** `npm run i18n:check`; a test that renders the app with the pseudo-locale and
+  fails on any visible string that is not bracketed (`src/app/App.test.tsx`).
+- **Development gallery:** a `/dev/gallery` route (development builds only) showing the
+  primitives and composed components in both themes and in controller size, used for
+  design review against `DESIGN.md`. The parts of the screens themselves (the filter bar, the
+  calendar cell, the person line, the list editor, the selection bar, the year of days, the search,
+  the on-screen keyboard and the hint bar) are looked at where they stand, in `dev:mock`. A test holds that neither it nor the mock is in a
+  build (`scripts/mock-drop.test.mjs`).
 - **Browser mode without a host:** `npm run dev:mock` serves the whole interface in an
   ordinary browser against the fixtures in `src/api/mocks/`
   ([19](19-stack.md#running-the-interface-without-the-host)). The "mocked `src/api`" above
   uses the same fixtures, so a screen and its test cannot drift apart.
-- **Accessibility checks** call `axe-core` directly from a small test helper, with the
-  `color-contrast` rule off: it cannot be computed in jsdom, and contrast is covered by
-  the design checks.
+- **Accessibility checks** call `axe-core` directly from a small test helper
+  (`src/test/axe.ts`), with the rules `color-contrast` and `region` off: contrast cannot be
+  computed in jsdom and is covered by the design checks.
 - **Virtualised lists in tests:** jsdom has no layout, so a virtualised list measures an
   empty viewport and renders nothing. The shared list and grid components take their
   initial size from a test provider, so screen tests see rows.
 
+The scripts under `scripts/` have tests of their own, which Vitest runs with the rest: the
+release, the notices, the licences, the changelog, the packaging files, the design export
+and its contrast, the skills, the generated command names, the SPDX lines, and the links of
+the two READMEs.
+
+## What is thin
+
+By the number of tests and by what they reach. A change in one of these areas is checked by
+hand, or brings its tests with it.
+
+| Area | What there is | What is missing |
+|---|---|---|
+| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync; both sign-ins to their end, the renewal of a token, a client that was taken back | A link opened by a real browser, the keychain and its file fallback. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
+| Library | Twelve tests | The matcher by itself; a corpus of real names with the outcome each should have; the watcher beyond one case |
+| Kitsu | None | The client, its two requests and its cache |
+| The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates, but for what [the flows](#the-flows) use of them; the video surface |
+| Spatial navigation | The rules, on made-up layouts; the gamepad hook | Layouts measured on the real screens |
+| End-to-end | [Seven flows](#the-flows) in the window of the app: the setup, Home, Browse, a show, both ways to play in mpv, both trackers, the keyboard | A gamepad, a second window size, VLC and Syncplay, the offline states |
+
 ## End-to-end
 
-A built app started with test overrides (environment variables read only in builds with
-the `e2e` feature): data folder in a temp directory, a fake engine pack, fake mpv, fake
-download tools, catalog and trackers pointed at a local mock server.
+A built app started with test overrides: environment variables that only a build with the
+feature `e2e` reads (`src-tauri/src/overrides.rs`). A server they name has to be on
+127.0.0.1.
 
 | Variable | Holds |
 |---|---|
-| `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos, and ani-cli's history (`ani-hsts`) |
-| `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
-| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
-| `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build. The newest ani-cli of [the escape hatch](12-updates.md#the-escape-hatch) comes from the same server, at `/pystardust/ani-cli/master/ani-cli`: an `e2e` build never fetches the real script. The files of tools come from that server alone too: its list has to name addresses there, and any other host is refused |
-| `MOONREEL_E2E_UPDATE` and `MOONREEL_E2E_UPDATE_KEY` | `127.0.0.1:<port>` of a server with the lists of versions at `/stable.json` and `/beta.json`, and the public key of a throwaway pair in the form of `tauri signer`. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build looks for no new version of itself, whatever `tauri.conf.json` says |
-| `MOONREEL_E2E_APPIMAGE` | The file that a new version takes the place of, and that is started then. Read only beside the two above. Without it an `e2e` build only announces |
-| `MOONREEL_E2E_SEARCH_PATH` | Where programs are looked for in the place of `PATH`. The host's own tests give a folder with what the engine runs and no player, so that none of the machine's is found or started |
-| `MOONREEL_FORCE_FALLBACK` | `1` runs every pack in fallback mode, for this run only: nothing of it is stored. Read in debug builds too, so that `npm run tauri dev` can try that mode while the bridge still fits |
+| `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs. The others are read only beside it |
+| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths and those of MyAnimeList (`/mal/…`) as well. Without it an `e2e` build asks none of them. With it the clients of both trackers have a made-up ID, and tokens are kept in a file in the data folder, never in the keychain |
+| `MOONREEL_E2E_FOLDER` | What the dialog for a library folder answers with, without being shown: it belongs to the desktop, where no driver reaches it |
+| `MOONREEL_E2E_UPDATE` and `MOONREEL_E2E_UPDATE_KEY` | `127.0.0.1:<port>` of a server with the lists of versions at `/stable.json` and `/beta.json`, and the public key of a throwaway pair in the form of `tauri signer`. Without them an `e2e` build looks for no new version of itself, whatever `tauri.conf.json` says |
+| `MOONREEL_E2E_APPIMAGE` | The file that a new version takes the place of, and that is started then. Without it an `e2e` build only announces |
 
-An `e2e` build never installs or runs the pack of the app. It runs the pack of
-`MOONREEL_E2E_PACK` only when both variables are set, the pack names the provider `e2e` and
-its files pass their checksums; otherwise every engine operation is `engine.no_pack`. The
-test that a build without the feature reads none of these variables is compiled without the
-feature (a debug build reads `MOONREEL_FORCE_FALLBACK` alone, a release build nothing), so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run the
-host's tests once without `--all-features`.
+Kitsu has no override: an `e2e` build has nothing to point it at.
 
-`node scripts/e2e-pack.mjs <scenario> [folder]` writes such a pack and prints how to start
-the app with it. `ok` runs in bridge mode: every query finds one show with three episodes,
-and it makes a 90-second clip and a poster with ffmpeg and serves them on 127.0.0.1 until
-stopped, together with a mock AniList that answers the queries the app sends with one made-up show
-and, as AniSkip, an intro from 0:10 to 0:40 in every episode.
-`renamed-function` fails the bridge's self-test and can search in fallback mode. Any other
-folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
+The test that a build without the feature reads none of these variables is compiled without
+the feature, so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run
+the host's tests once without `--all-features`. The checks of the packages refuse a program
+that holds the name of one.
 
-`node scripts/e2e-update.mjs <old program> <new program> <folder>` lets a built app update itself, on
-Linux and off the screen: its head has the two build commands. With a key pair, lists and a server of
-its own it checks that a file with another key, an old genuine version under a new number and a file
-at a foreign address are refused; that the new version takes the old one's place, starts once and goes on
-with a download; that a download which begins meanwhile puts the restart off until [Restart now]; that a
-Quit while the file is written ends the app for good, with the new version in its place; and that
-"Restore backup" starts the app again, and changes nothing once the program was renamed. The programs are plain ones with the
-mark of an AppImage, so the mount of a real one and its environment are only tried with packages.
-`scripts/e2e-driver.mjs`, which it uses, knows nothing of updates: it starts an app in a window system
-of its own without a network, and presses, types and reads through `WebKitWebDriver`.
+`node scripts/e2e-update.mjs <old program> <new program> <folder>` lets a built app update
+itself, on Linux and off the screen: its head has the two build commands. With a key pair,
+lists and a server of its own it checks that the new version is downloaded, takes the old
+one's place and starts; that what is not signed for it is refused; that a Quit while the
+file is written ends the app for good; and that "Restore backup" starts the app again. The
+programs are plain ones with the mark of an AppImage, so the mount of a real one and its
+environment are only tried with packages. CI does not run it. `scripts/e2e-driver.mjs`,
+which it uses as `scripts/perf.mjs` does, knows nothing of updates: it starts an app in a
+window system of its own without a network, and presses, types and reads through
+`WebKitWebDriver` ([S23](appendix-b-open-spikes.md#s23-end-to-end-driver)). An app that does
+not answer the driver within 10 s is started again, at most three times in all: the driver
+can be there before the app listens for it, and is then never answered.
 
 ### The flows
 
 ```bash
-npm run e2e:build               # the app with the feature `e2e`, the fake player, the fake tools
-npm run e2e                     # every flow, several side by side
-npm run e2e -- --times 10 watch # one flow, over and over
+npm run e2e:build               # the app with the feature `e2e`, and the fake player
+npm run e2e                     # about a minute; -- [--times N] [--jobs N] flow … for some of them
 ```
 
-They need `WebKitWebDriver`, KWin, `dbus-run-session`, `unshare` with user namespaces and ffmpeg, and no
-package: the scripts ask the driver with `fetch`. Each flow has a window system, a session bus,
-processes, a home folder with its XDG folders and ports of its own, and no network but 127.0.0.0/8.
-So it reaches no service and no other flow, and finds no settings, keyring or trash of the user. It
-runs the made-up engine pack with the mock AniList above, and in the place of
-mpv and of yt-dlp, ffmpeg and ffprobe the programs that the tests of the player and of the downloads
-use (`fake-mpv`, `fake-download-tool`). The engine's shell, sed, grep and curl are the machine's. A
-signed list of engine packs is made with a key pair of the run. What a run wrote stays in
-`target/e2e/<flow>-<number>/`: the app's log, what the player was told, and a picture of the screen
-where a step failed.
-
-| Flow | Asserts |
+| Flow | What it proves |
 |---|---|
-| `first-run` | Setup completes with fakes; Home renders with its featured show |
-| `watch`: search, show, play | The player gets its keys and then the clip, from the beginning; a seek to the end makes the episode watched; the show is in the watchlist and in the history |
-| `resume` | Home's "Continue" and, after its question, a row of the show page start at the saved position |
-| `download` two episodes | Both files are there, named after the show; the Library tab lists them; with the servers closed, the player is given the file |
-| `engine`: failure and pack update | The banner appears after failed searches; a pack from a signed list on this machine installs, takes the banner away and finds shows again |
-| `keyboard` | Every item of the top bar is reached and opened by key, Ctrl+2 opens Browse, and an episode is found, played, paused, sought, followed by the next and stopped |
+| `first-run` | The setup with a folder, the scan, the rows of Home, the preview of a card, My Library |
+| `browse` | Filters and the order, and Back to the same results |
+| `show` | The tabs of a show and the way to a related one |
+| `own-window` | mpv in a window of its own, for which `fake-mpv` stands in: the bar, the watched mark, the next episode, resuming, the history |
+| `in-window` | The real libmpv with real files: Up next, the end of a show, the show completed |
+| `sync` | Both sign-ins, the comparison before the first sync, an edit in either direction, a conflict settled both ways, removing here and everywhere |
+| `keyboard` | The arrow keys, Back and the search without a pointer |
 
-Tracker connect and sync, where a mock AniList is to receive the expected mutations, comes with the
-trackers.
+The world of a flow is made by `scripts/e2e-world.mjs`: six short clips made with ffmpeg in three
+folders, and a made-up `xdg-open` that writes down what would be opened in the browser. Every flow
+ends by checking that no file in those folders was touched. `scripts/e2e-services.mjs` is AniList
+and MyAnimeList, with lists that a flow can read and change. `sync` takes a minute, since it
+keeps the pace that the app keeps with AniList.
 
-A step says what has to be seen after it: that a click was sent proves nothing. A step waits for what
-it has to see, never for a length of time, and no run is repeated until it passes. The driver aims a
-click by coordinates and divides them by the text scale, so it is exact at scale 1 alone, and the
-flows refuse to run at another. A flow that fails now and then is a fault to find.
+CI runs all seven on every push. The runner has no graphics card and no sound device
+([S23](appendix-b-open-spikes.md#s23-end-to-end-driver)).
+
+What the driver gives a flow: a window system, a session
+bus, processes, a home folder with its XDG folders and ports of its own, and no network but
+127.0.0.0/8. So a flow reaches no service and no other flow, and finds no settings, keyring
+or trash of the user. It needs `WebKitWebDriver`, KWin, `dbus-run-session`, `unshare` with
+user namespaces and ffmpeg, and no package: the scripts ask the driver with `fetch`. What a
+run wrote stays in `target/e2e/<flow>-<number>/`.
+
+The rules a flow keeps: a step says what has to be seen after it, since a click that was
+sent proves nothing. A step waits for what it has to see, never for a length of time, and
+no run is repeated until it passes. The driver aims a click by coordinates and divides them
+by the text scale, so it is exact at scale 1 alone, and refuses to run at another.
 
 ## Network allow-list
 
 A test reads the hosts from the rows of
 [13](13-legal-and-distribution.md#network-endpoints) that say "Moonreel", compares them with
-the list in `crates/common`, and asserts that Moonreel's HTTP client refuses any other host, also as the target of a redirect. Hosts
-that come from the signed manifest are not in that list: a client made for one download allows them
-besides, and only that one. The client is the only
-way Rust code makes requests (a clippy lint bans direct use of the HTTP library outside
-`crates/common`), but for one: Tauri's updater plugin fetches a new version of the app with a client
-of its own. It gets the same rules for redirects, time limits and the proxy, and the host looks at
-the first address itself. A test refuses both a foreign address and a redirect to one. Requests made by ani-cli, players and download tools are outside this
-check by nature; they go where the script and the stream point.
+the list in `crates/common`, and asserts that Moonreel's HTTP client refuses any other host,
+also as the target of a redirect. The client is the only way Rust code makes requests (a
+clippy rule bans direct use of the HTTP library outside `crates/common`), but for one:
+Tauri's updater plugin fetches a new version of the app with a client of its own. It gets
+the same rules for redirects, time limits and the proxy, and the host looks at the first
+address itself. A test refuses both a foreign address and a redirect to one.
+
+The same test holds the addresses that may be opened in the browser: three hosts, and on
+GitHub only pages of Moonreel's repository.
 
 A frontend test holds the table of Settings → Privacy to the same two lists, read from the
 client's source.
 
-## Live check (run by hand)
-
-`npm run canary [-- <pack folder>]` runs, against the real source, the engine self-test and
-a second resolve for dub, in bridge mode and in fallback mode, and prints a table of mode,
-step, outcome and duration. Without a folder it takes the pack of this build from
-`engine/bundled/`. The folder can be one made like it, or that of a signed pack in the app's
-`engine/packs/`, which is copied and never changed. That is eight engine operations. A resolve alone asks the source 8 to 11
-times ([04](04-engine-ani-cli.md#timeouts-and-limits)), so a run makes about 40 requests.
-It is run by hand before a pack release and when a problem is reported. It is never
-scheduled on shared infrastructure ([G13](17-decisions.md)).
-
 ## CI
 
-Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
+Public GitHub Actions (`.github/workflows/ci.yml`), on every push to `dev` or `main` and on
+pull requests. Every job runs on `ubuntu-24.04` and may only read the repository.
 
-| Job | Runs on | Contains |
-|---|---|---|
-| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check --without-current --short-lived` (an ffmpeg pin whose time is over gives a warning on the run, no failure: `--build` refuses it). Clippy runs once more on the app without `managed-downloads` |
-| `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
-| `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
-| `rust` | Linux | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
-| `frontend` | Linux | Vitest |
-| `e2e` | Linux | `npm run e2e:build`, `npm run e2e` ([End-to-end](#end-to-end)); what a failed run wrote is kept for a week |
+| Job | Contains |
+|---|---|
+| `lint` | The skills restored and checked; fmt; clippy on everything with all features, and once more on the host and `crates/tools` without default features; lint, typecheck, format check, SPDX check, i18n check, DESIGN.md lint, `design:check` and `design:contrast` |
+| `generated` | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
+| `supply-chain` | `cargo deny check`, `npm run licenses:check`, `npm run notices`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
+| `rust` | `cargo nextest run --workspace --all-features --locked`, then `cargo nextest run -p moonreel-desktop --locked` without features, both with the profile `ci` of `.config/nextest.toml` |
+| `frontend` | Vitest |
+| `e2e` | `npm run e2e:build`, then `npm run e2e`; what a failed run wrote is kept for a week |
 
-A tag starts another workflow, which builds the packages, signs the AppImage for the updater and makes a
-draft release ([12](12-updates.md#releasing-the-app)). It cannot be tried without a tag.
+Another workflow builds the packages and publishes a release
+([12](12-updates.md#releasing-the-app)). It runs on a push to `main`, on a tag `v…` and by
+hand, so it cannot be tried without publishing.
 
-No job has network access to anything but package registries, GitHub and, for the build image, what
-`packaging/Containerfile` names; none holds the manifest key.
+No job of `ci.yml` holds a key or a secret.
 
 ## Performance checks
 
-Measured by hand on the release checklist with the numbers written down, not gated in
-CI.
+The size of what is built is checked in CI (`npm run size:check`,
+[19](19-stack.md#limits-on-size)). Time and memory are measured by a script, on Linux, and
+written down for each release ([G85](17-decisions.md)).
 
-| Measure | Budget | Where |
+```bash
+npm run perf:build              # a release build with the feature `e2e`
+npm run perf                    # about a minute; -- --starts N for more or fewer than five
+```
+
+`scripts/perf.mjs` fills the database of a built app with the 2,000 shows of the scenario
+`large` (`src/api/mocks/large.ts`), gives it pictures and a mock AniList, and starts it off
+the screen, 1280×800, with [the driver](#the-flows). It takes the median time of several
+starts, scrolls Home, its longest row, the grid of My Library and a long list at 3,000 px a second for
+five seconds each, and prints a table. The machine should have little else to do meanwhile.
+
+Only a budget that counts something is **gated**: the script ends with an error when one is
+not met. A time or an amount of memory depends on the machine, and is for a person to judge.
+
+| Measure | Budget | Checked by |
 |---|---|---|
-| Launch to interactive Home (cached) | under 2 s on a mid-range laptop, under 4 s on a Steam Deck | All |
-| Scrolling a 500-poster grid | No dropped frames visible; memory stays flat | All |
-| Idle memory, Home open | under 300 MB including the WebView | All |
-| Idle CPU with nothing playing | under 1 % | All |
-| Position updates while playing | At most one IPC event per second reaches the page | All |
+| Home, first content from the cache | 1.0 s on a laptop, 2.5 s on a Steam Deck | `npm run perf` |
+| Home, usable | 2 s, 4 s | `npm run perf` |
+| Scrolling Home, its longest row, a grid of 2,000 and a list | 95 % of the frames under 20 ms (33 ms on a Deck), none over 100 ms | `npm run perf` |
+| A preview card | Opens on the frame after its delay; only `transform` and `opacity` change | By hand |
+| Commands before Home's first content | At most 3 | `HomeScreen.test.tsx` |
+| Commands for a card, or asked for by scrolling | None | `HomeScreen.test.tsx`; `npm run perf`, **gated** |
+| Requests to AniList to open Home | At most 4 cold, and none within the lifetime of the cache, both **gated** | `npm run perf` |
+| Entry script, any other chunk, the styles | 450 kB, 250 kB, 100 kB | `npm run size:check`, **gated** in CI |
+| Memory, Home open; a grid of 2,000 | 300 MB; 400 MB, with the processes of the WebView | `npm run perf` |
+| Processor with nothing playing | Under 1 % | `npm run perf` |
+| Position updates while playing | At most one a second reaches the page | `crates/player/tests/session_test.rs` |
+
+### Measured
+
+On 2026-12-30, on a desktop with 8 cores under CachyOS, WebKitGTK 2.54.6, a release build,
+five starts. A Steam Deck has not been measured. The script judges by the budgets for a
+laptop.
+
+| Measure | Result | |
+|---|---|---|
+| Home, first content from the cache | 239 ms | Met |
+| Home, usable | 389 ms | Met |
+| Scrolling Home | 96 % of the frames under 20 ms, the longest 50 ms | Met |
+| Scrolling its longest row | 82 %, the longest 54 ms | **Over** |
+| Scrolling a grid of 2,000 | 100 %, the longest 19 ms | Met |
+| Scrolling a list of 1,840 | 100 %, the longest 20 ms | Met |
+| Commands asked for by scrolling | 0 | Met |
+| Requests to AniList, cold | 3 | Met |
+| Requests to AniList within the lifetime of the cache | 0 | Met |
+| Memory, Home open | 415 MB | **Over** |
+| Memory, a grid of 2,000 | 637 MB | **Over** |
+| Processor with nothing playing | 0.1 %; 1.7 % in an earlier run | See below |
+
+What is known of those over budget:
+
+- **The row.** It was taken apart when Home had one row of 2,000 posters: the cost was in
+  pictures seen for the first time, together with the soft edge that `DESIGN.md` gives a row.
+  Without pictures every frame was in time; without the edge 93 to 99 % were, and 98 to 100 %
+  once the pictures were known. Runs differed, from 86 to 99 %. The rows of today have the
+  same edge; what they cost apart from it has not been measured.
+- **Memory.** An app with an empty database already takes 319 MB: the page 158, the app 129
+  and the WebView's network process 32. In the grid the page grows to a level and stays
+  there, and gives most of it back when the grid is left ([G87](17-decisions.md)).
+- **The processor.** After some starts WebKit goes on drawing 60 times a second for the
+  rows that can be scrolled, although nothing on the page changes. It stops about five
+  seconds after Home has been left once.
 
 ## Release checklist
 
-Run on a Linux desktop and on a Steam Deck, on the draft release's actual files.
-Record the result in the release issue.
+Run on a Linux desktop and on a Steam Deck, on packages built from the commit that is to be
+released ([12](12-updates.md#releasing-the-app), step 2). Record the result in the release
+issue.
 
 **Install and start**
 
 - [ ] Fresh install on a machine (or VM) that never had Moonreel: it starts
-- [ ] First-run setup: every missing tool installs; self-test passes
+- [ ] `install.sh` installs, updates and removes, in each of its formats
+- [ ] First-run setup: the notice, the tools that were found, a folder added and scanned
 - [ ] Upgrade from the previous release keeps data; migration backup exists
-- [ ] Uninstall leaves the data folder; "Delete all data" removes it
+- [ ] Uninstall leaves the data folder; "Delete all" removes it and touches no library folder
 
-**Core**
+**Library**
 
-- [ ] Search, open a show, play episode 1 in the default player
-- [ ] Sub and dub; a show with no dub gives the right message
-- [ ] Resume prompt; watched mark at the threshold; auto-next; previous and next
-- [ ] Quality change during playback
-- [ ] Skip intro button; auto-skip when turned on
-- [ ] External mpv: now-playing bar controls work; closing mpv ends the session cleanly
-- [ ] VLC and Syncplay launch (where installed); the watched question appears
-- [ ] In-window player (where shipped): resize, fullscreen, mini player, second monitor,
+- [ ] A folder with seasons, a film, specials and extras is recognised; nothing in it is
+      changed (compare a listing with times from before and after)
+- [ ] A file added while Moonreel runs appears; one taken away is marked as missing
+- [ ] A folder that was matched wrongly is matched by hand
+
+**Playback**
+
+- [ ] Play an episode in the window: resize, full screen, mini player, second monitor,
       display scaling other than 100 %, sleep and wake, and no crash on quit while playing
-- [ ] Media keys and OS now-playing
+- [ ] Resume prompt; watched mark at the threshold; the next episode; previous and next
+- [ ] Audio and subtitle tracks, a subtitle file beside the video, the context menu
+- [ ] Skip intro button; auto-skip when turned on
+- [ ] External mpv: the controls work; closing mpv ends the session cleanly
+- [ ] VLC and Syncplay launch (where installed); the watched question appears
+- [ ] Media keys and the desktop's media controls
 
-**Library and trackers**
+**Catalogue, list and trackers**
 
-- [ ] Watchlist statuses, score dialog, history, clear history scopes
+- [ ] Home, Browse, the search and a show page with and without a connection
+- [ ] My List: statuses, the list editor, collections, several shows at once, score, history, the scopes of clearing the history
 - [ ] Export, wipe, import restores
-- [ ] Connect each tracker on a test account; first-sync dialog numbers are right; a
-      change on the tracker's website arrives; a conflict can be created and resolved
-
-**Downloads**
-
-- [ ] One episode; a range of five; pause, resume, cancel, retry, reorder
-- [ ] Embedded subtitles show in an outside player; sidecar option writes the file
-- [ ] Close the window with downloads running: each `downloads.on_close` choice
-- [ ] A batch ends with one notification, and a click on it opens Downloads; a suspend is
-      refused while downloading and allowed afterwards
-- [ ] Offline (network off): downloaded episode plays; the rest of the app degrades as
-      documented
-
-**Engine and updates**
-
-- [ ] Self-test passes in bridge mode; forced fallback mode (`MOONREEL_FORCE_FALLBACK=1` in a debug build) also plays
-- [ ] A test manifest with a newer pack installs automatically
-- [ ] Escape hatch: dialog texts, fetch, sanity checks, activation, removal
+- [ ] Connect each tracker on a test account, with a client ID of one's own, once through the
+      browser and once by pasting; the comparison before the first sync is right; a
+      change on the tracker's website arrives; a change here arrives there; a conflict can
+      be made and resolved; a list that nobody changed sends no write
 
 **Input and accessibility**
 
@@ -427,18 +438,23 @@ Record the result in the release issue.
 - [ ] Whole app controller-only, including search with the on-screen keyboard
 - [ ] Screen reader pass over Home, a show page, the player controls and one dialog
 - [ ] Text scale 150 %; reduced motion; light theme
-- [ ] A second language selected: no English left on the main screens, no clipped text
+
+**Speed**
+
+- [ ] `npm run perf` on both machines, with the numbers written down
+      ([Performance checks](#performance-checks))
 
 **Steam Deck only**
 
 - [ ] Added as a non-Steam game; starts in controller mode at 1280×800 in Gaming Mode
-- [ ] Playback and downloads work in Gaming Mode; tokens file fallback notice appears
-- [ ] Desktop Mode: tracker sign-in through the browser returns to the app
+- [ ] Playback works in Gaming Mode
+- [ ] Desktop Mode: a tracker sign-in through the browser
 
 **After publishing**
 
-The app finds no draft, so this is tried with the published release
-([12, Releasing the app](12-updates.md#releasing-the-app), step 4).
+Only a published release can be found by the app
+([12, Releasing the app](12-updates.md#releasing-the-app), step 4), and only a build with an
+updater key looks for one.
 
 - [ ] App update from the previous version through the in-app updater (not on the `system`
       kind, which must show the announce-only banner)

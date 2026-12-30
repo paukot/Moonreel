@@ -28,11 +28,14 @@ export function Banner({
   return (
     <div
       role={role}
-      className="flex min-h-10 items-center gap-3 rounded-lg bg-surface-2 px-4 py-2 text-body text-text shadow-raised light:border light:border-border"
+      className="flex min-h-10 items-center gap-3 rounded-md bg-surface-2 px-4 py-2 text-body text-text shadow-raised light:border light:border-border"
     >
       <Icon className={colour} />
-      <p className="min-w-0 flex-1 wrap-anywhere">{children}</p>
-      {action}
+      {/* What it offers goes below the words where both do not fit beside each other. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        <p className="max-w-full grow wrap-anywhere">{children}</p>
+        {action && <div className="flex flex-wrap items-center gap-3">{action}</div>}
+      </div>
       {onDismiss && <IconButton label={t('dismiss')} icon={<X />} onClick={onDismiss} className="-my-2" />}
     </div>
   );

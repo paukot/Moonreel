@@ -1,6 +1,7 @@
 {
   "empty": "Episodes you watch appear here.",
   "clear": "Clear…",
+  "statistics": "Statistics",
   "today": "Today",
   "yesterday": "Yesterday",
   "episode": "Episode {{episode}}",
@@ -15,12 +16,17 @@
     "what": "What to clear",
     "confirm": "Clear",
     "events": "History list only",
-    "events_kept": "Watched episodes, resume positions, your watchlist and recent searches are kept.",
+    "events_kept": "Watched episodes, resume positions, your list and recent searches are kept.",
     "progress": "History, watched episodes and resume positions",
-    "progress_kept": "Continue watching empties. Your watchlist, with its progress counts, and recent searches are kept. A connected tracker keeps its own record.",
+    "progress_kept": "Continue watching empties. Your list, with its progress counts, and recent searches are kept. A connected tracker keeps its own record.",
     "searches": "Recent searches",
-    "searches_kept": "History, watched episodes and your watchlist are kept.",
+    "searches_kept": "History, watched episodes and your list are kept.",
     "all": "Everything above",
-    "all_kept": "Your watchlist is kept. A connected tracker keeps its own record."
-  }
+    "all_kept": "Your list is kept. A connected tracker keeps its own record."
+  },
+  "resume": "Resume",
+  "replay": "Watch again",
+  "watched": "Watched",
+  "left_one": "{{count, number}} min left",
+  "left_other": "{{count, number}} min left"
 }

@@ -69,6 +69,10 @@ pub struct HistoryRow {
     /// The version of this sitting. One stored before that was kept has the version the episode
     /// was last played in, and none when nothing says.
     pub mode: Option<Mode>,
+    /// Where the episode stands now, after every sitting. 0 when nothing is kept.
+    pub position: f64,
+    pub duration: Option<f64>,
+    pub watched: bool,
 }
 
 impl HistoryRow {
@@ -189,7 +193,8 @@ impl Database {
         });
         let rows = sqlx::query(concat!(
             "SELECT h.id, h.anilist_id, h.episode, h.started_at, h.seconds_watched, h.backend,
-                    coalesce(h.mode, p.mode) AS mode
+                    coalesce(h.mode, p.mode) AS mode, coalesce(p.position_s, 0.0) AS position,
+                    p.duration_s AS duration, coalesce(p.watched, 0) AS watched
              FROM history_events AS h
              LEFT JOIN watch_progress AS p
                ON p.anilist_id = h.anilist_id AND p.episode = h.episode
@@ -213,6 +218,9 @@ impl Database {
                     seconds_watched: row.try_get("seconds_watched")?,
                     backend: row.try_get("backend")?,
                     mode: mode.as_deref().and_then(mode_named),
+                    position: row.try_get("position")?,
+                    duration: row.try_get("duration")?,
+                    watched: row.try_get("watched")?,
                 })
             })
             .collect()

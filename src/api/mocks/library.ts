@@ -3,17 +3,17 @@
 // the history and the recent searches, until the page is reloaded. It keeps to what the
 // pages show, not to every rule of the database (docs/07).
 import { emit } from '@tauri-apps/api/event';
-import type { AnicliImport } from '../bindings/AnicliImport';
 import type { AnilistId } from '../bindings/AnilistId';
+import type { Collection } from '../bindings/Collection';
+import type { EditedEntry } from '../bindings/EditedEntry';
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { ClearScope } from '../bindings/ClearScope';
-import type { ContinueCard } from '../bindings/ContinueCard';
+import type { CatalogRow } from '../bindings/CatalogRow';
 import type { EpisodeNumber } from '../bindings/EpisodeNumber';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { HistoryRange } from '../bindings/HistoryRange';
-import type { HomeLocal } from '../bindings/HomeLocal';
 import type { ImportSummary } from '../bindings/ImportSummary';
 import type { LibraryExport } from '../bindings/LibraryExport';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
@@ -22,19 +22,13 @@ import type { LibraryList } from '../bindings/LibraryList';
 import type { LibraryPatch } from '../bindings/LibraryPatch';
 import type { LibraryState } from '../bindings/LibraryState';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
-import type { Rematch } from '../bindings/Rematch';
 import type { RemoveOptions } from '../bindings/RemoveOptions';
+import type { RowId } from '../bindings/RowId';
 import type { Settings } from '../bindings/Settings';
+import type { ShowCard } from '../bindings/ShowCard';
 import type { WantedShow } from '../bindings/WantedShow';
-import {
-  catalogFixture,
-  continueFixture,
-  episodesFixture,
-  homeShowFixture,
-  listingsFixture,
-  progressFixture,
-  rematchFixture,
-} from './catalog';
+import { catalogFixture, continueFixture, episodesFixture, homeShowFixture, progressFixture } from './catalog';
+import { cardOf, rowFixture } from './rows';
 
 export const recentSearchesFixture = ['lantern', 'paper harbour'];
 
@@ -47,12 +41,18 @@ export const libraryEntry = (status: LibraryStatus, progress = 0, kept: Partial<
   finished_on: null,
   rewatches: 0,
   notes: null,
+  private: false,
+  hidden_from_status_lists: false,
+  priority: 0,
+  tags: [],
+  collections: [],
   ...kept,
 });
 
 /** What a list shows of a show beside its entry. */
-type About = Pick<LibraryItem, 'added_at' | 'last_watched_at' | 'next' | 'started' | 'mode' | 'new'>;
+type About = Pick<LibraryItem, 'added_at' | 'last_watched_at' | 'next' | 'file_id' | 'started' | 'mode' | 'new'>;
 
+const COLLECTION = 'collection:';
 const DAY_S = 24 * 60 * 60;
 
 const about = (added: number, watched: number | null, more: Partial<About> = {}): About => {
@@ -61,6 +61,7 @@ const about = (added: number, watched: number | null, more: Partial<About> = {})
     added_at: now - added * DAY_S,
     last_watched_at: watched === null ? null : now - watched * DAY_S,
     next: null,
+    file_id: null,
     started: false,
     mode: watched === null ? null : 'sub',
     new: false,
@@ -73,8 +74,8 @@ const listed = (): [AnilistId, LibraryState, About][] => [
   [5, libraryEntry('planning'), about(40, null)],
   [
     31,
-    libraryEntry('watching', 7, { score: 80, started_on: '2026-11-02' }),
-    about(20, 1, { next: '8', started: true, new: true }),
+    libraryEntry('watching', 7, { score: 80, started_on: '2026-11-02', collections: ['Rainy days'] }),
+    about(20, 1, { next: '8', file_id: 3108, started: true, new: true }),
   ],
   [32, libraryEntry('watching', 3), about(35, 4, { next: '4' })],
   [33, libraryEntry('watching', 11, { score: 65 }), about(60, 9)],
@@ -86,6 +87,7 @@ const listed = (): [AnilistId, LibraryState, About][] => [
       finished_on: '2026-09-12',
       rewatches: 1,
       notes: 'Worth a second look.',
+      collections: ['Rainy days'],
     }),
     about(150, 100),
   ],
@@ -93,6 +95,16 @@ const listed = (): [AnilistId, LibraryState, About][] => [
   [36, libraryEntry('paused', 5), about(70, 45)],
   [37, libraryEntry('dropped', 2, { score: 30 }), about(80, 75)],
 ];
+
+/** The size of every list with nothing on it. */
+export const noCounts = (): LibraryList['counts'] => ({
+  watching: 0,
+  planning: 0,
+  completed: 0,
+  rewatching: 0,
+  paused: 0,
+  dropped: 0,
+});
 
 const HISTORY_ROWS = 1200;
 
@@ -115,6 +127,11 @@ function sittings(): HistoryItem[] {
       seconds_watched: 60 * (3 + (at % 21)),
       backend: players[day % players.length],
       mode: 'sub',
+      // Every fourth is of an episode whose file is gone since, and every third was left midway.
+      file_id: at % 4 === 3 ? null : 100 + (at % 12),
+      position: at % 3 === 1 ? 600 : 0,
+      duration: at % 3 === 1 ? 1440 : null,
+      watched: at % 3 !== 1,
     };
   });
 }
@@ -128,30 +145,20 @@ function counted(marks: readonly CatalogEpisode[]) {
 }
 
 /** The card as the marks leave it: on the next episode once its own is watched, gone after the last one. */
-function movedOn(card: ContinueCard, marks: readonly CatalogEpisode[]): ContinueCard[] {
+function movedOn(card: ShowCard, marks: readonly CatalogEpisode[]): ShowCard[] {
   const watched = new Set(marks.filter((mark) => mark.watched).map((mark) => mark.episode));
-  if (card.episode === null || !watched.has(card.episode)) return [card];
-  const after = episodesFixture.slice(episodesFixture.indexOf(card.episode) + 1);
-  const next = after.find((episode) => !watched.has(episode));
-  return next === undefined ? [] : [{ ...card, episode: next, position: 0, duration: null, new: false }];
+  const { next } = card;
+  if (!next || !watched.has(next.episode)) return [card];
+  const after = episodesFixture.slice(episodesFixture.indexOf(next.episode) + 1);
+  const episode = after.find((one) => !watched.has(one));
+  return episode === undefined
+    ? []
+    : [{ ...card, next: { ...next, episode, position: 0, duration: null, new: false } }];
 }
 
 /** With null, of many shows at once. */
-const changed = (anilist_id: AnilistId | null) => void emit('moonreel://library/changed', { anilist_id });
-
-export const anicliFixture: AnicliImport = {
-  file: '/home/user/.local/state/ani-cli/ani-hsts',
-  found: true,
-  shows: 14,
-  added: 11,
-  updated: 2,
-  unchanged: 1,
-  episodes: 203,
-  skipped: [
-    { title: 'Tide of Lanterns (12 episodes)', reason: 'legacy_id' },
-    { title: 'Paper Harbour', reason: 'episode' },
-  ],
-};
+const changed = (anilist_id: AnilistId | null, finished = false) =>
+  void emit('moonreel://library/changed', { anilist_id, finished });
 
 export function libraryMock(settings: () => Settings) {
   const start = listed();
@@ -161,18 +168,37 @@ export function libraryMock(settings: () => Settings) {
   const marks = new Map<AnilistId, CatalogEpisode[]>([[1, progressFixture]]);
   const hidden = new Set<AnilistId>();
   let searches = recentSearchesFixture;
+  let collections = ['Rainy days', 'With the family'];
 
-  const home = (): HomeLocal => ({
-    continue_watching: continueFixture()
-      .filter(({ show: { anilist_id } }) => {
-        const status = entries.get(anilist_id)?.status;
-        return !hidden.has(anilist_id) && status !== 'completed' && status !== 'dropped';
-      })
-      .flatMap((card) => movedOn(card, marks.get(card.show.anilist_id) ?? [])),
-    planned: [...entries]
-      .filter(([id, entry]) => entry.status === 'planning' && !marks.get(id)?.some((mark) => mark.watched))
-      .map(([id]) => homeShowFixture(id)),
+  const withList = (card: ShowCard): ShowCard => ({
+    ...card,
+    status: entries.get(card.show.anilist_id)?.status ?? null,
   });
+
+  /** A row of Home, with what the user has done with its shows since the start. */
+  const row = (id: RowId): CatalogRow => {
+    const found = rowFixture(id);
+    const begun = (show: AnilistId) => marks.get(show)?.some((mark) => mark.watched);
+    const shows =
+      id === 'continue'
+        ? found.shows
+            .filter(({ show: { anilist_id } }) => {
+              const status = entries.get(anilist_id)?.status;
+              return !hidden.has(anilist_id) && status !== 'completed' && status !== 'dropped';
+            })
+            .flatMap((card) => movedOn(card, marks.get(card.show.anilist_id) ?? []))
+        : id === 'ready_to_start'
+          ? [...entries]
+              .filter(([show, entry]) => entry.status === 'planning' && !begun(show))
+              .map(([show]) => cardOf(homeShowFixture(show)))
+              .filter((card) => card.availability?.has_files)
+          : id.startsWith(COLLECTION)
+            ? [...entries]
+                .filter(([, entry]) => entry.collections.includes(id.slice(COLLECTION.length)))
+                .map(([show]) => cardOf(homeShowFixture(show)))
+            : found.shows;
+    return { ...found, shows: shows.map(withList) };
+  };
 
   /** What the user did with a show goes to the entry it was given. */
   const move = (from: AnilistId, to: AnilistId) => {
@@ -191,15 +217,12 @@ export function libraryMock(settings: () => Settings) {
   };
 
   return {
-    catalog_rematch: ({ show, to }: Record<string, unknown>) => {
-      const from = show as WantedShow;
-      const answer = rematchFixture(from, to as Rematch);
-      if ('anilist' in from && 'anilist' in answer && from.anilist !== answer.anilist) {
-        if (catalogFixture(from).moves_along) move(from.anilist, answer.anilist);
-      }
-      return answer;
+    catalog_rematch: ({ from, to }: Record<string, unknown>) => {
+      const anilist = from as AnilistId;
+      if (anilist !== to && catalogFixture({ anilist }).moves_along) move(anilist, to as AnilistId);
+      return null;
     },
-    catalog_home: ({ part }: Record<string, unknown>) => (part === 'local' ? home() : listingsFixture()),
+    catalog_rows: ({ ids }: Record<string, unknown>) => (ids as RowId[]).map(row),
     catalog_show: ({ show }: Record<string, unknown>): CatalogShow => {
       const known = catalogFixture(show as WantedShow);
       const id = known.anilist_id;
@@ -207,13 +230,39 @@ export function libraryMock(settings: () => Settings) {
       return { ...known, library: entries.get(id) ?? null, episodes: marks.get(id) ?? known.episodes };
     },
     library_list: ({ filter }: Record<string, unknown>): LibraryList => {
-      const { status } = filter as LibraryFilter;
-      const counts = { watching: 0, planning: 0, completed: 0, paused: 0, dropped: 0 };
+      const wanted = filter as LibraryFilter;
+      const counts = noCounts();
       for (const entry of entries.values()) counts[entry.status] += 1;
       const found = [...entries]
-        .filter(([, entry]) => entry.status === status)
+        .filter(([, entry]) =>
+          'status' in wanted ? entry.status === wanted.status : entry.collections.includes(wanted.collection),
+        )
         .map(([id, entry]) => ({ show: homeShowFixture(id), entry, ...(kept.get(id) ?? about(0, null)) }));
       return { counts, entries: found.sort((one, other) => other.added_at - one.added_at) };
+    },
+    library_entry: ({ anilistId }: Record<string, unknown>): EditedEntry => {
+      const id = anilistId as AnilistId;
+      return { show: homeShowFixture(id), entry: entries.get(id) ?? null, advanced_scores: {} };
+    },
+    library_collections: (): Collection[] =>
+      collections.map((name) => ({
+        name,
+        shows: [...entries.values()].filter((entry) => entry.collections.includes(name)).length,
+        on_anilist: false,
+      })),
+    library_add_collection: ({ name }: Record<string, unknown>) => {
+      const made = String(name).trim();
+      if (!collections.includes(made)) collections = [...collections, made];
+      changed(null);
+      return null;
+    },
+    library_delete_collection: ({ name }: Record<string, unknown>) => {
+      collections = collections.filter((one) => one !== name);
+      for (const [id, entry] of entries) {
+        entries.set(id, { ...entry, collections: entry.collections.filter((one) => one !== name) });
+      }
+      changed(null);
+      return null;
     },
     library_set_entry: ({ anilistId, patch }: Record<string, unknown>) => {
       const id = anilistId as AnilistId;
@@ -226,6 +275,7 @@ export function libraryMock(settings: () => Settings) {
       const after = { ...before, ...rest, status: listedAs };
       if (known && JSON.stringify(known) === JSON.stringify(after)) return null;
       entries.set(id, after);
+      collections = [...new Set([...collections, ...after.collections])];
       if (!known) kept.set(id, about(0, null));
       changed(id);
       return null;
@@ -238,6 +288,22 @@ export function libraryMock(settings: () => Settings) {
       changed(id);
       return null;
     },
+    library_set_statuses: ({ anilistIds, status }: Record<string, unknown>) => {
+      for (const id of anilistIds as AnilistId[]) {
+        const known = entries.get(id);
+        if (known) entries.set(id, { ...known, status: status as LibraryStatus });
+      }
+      changed(null);
+      return null;
+    },
+    library_remove_many: ({ anilistIds }: Record<string, unknown>) => {
+      for (const id of anilistIds as AnilistId[]) {
+        entries.delete(id);
+        kept.delete(id);
+      }
+      changed(null);
+      return null;
+    },
     progress_set: ({ anilistId, episodes, watched }: Record<string, unknown>) => {
       const id = anilistId as AnilistId;
       const named = episodes as EpisodeNumber[];
@@ -246,19 +312,18 @@ export function libraryMock(settings: () => Settings) {
         ? named.map((episode) => ({ episode, position: 0, duration: null, watched: true, resume_at: null }))
         : [];
       marks.set(id, [...added, ...others]);
-      const progress = counted([...added, ...others]);
       const entry = entries.get(id);
+      // The lists of the mock begin with a count and without the marks it was made of.
+      const next = String((entry?.progress ?? 0) + 1);
+      const progress = watched && named.includes(next) ? Number(next) : counted([...added, ...others]);
       if (entry) entries.set(id, { ...entry, progress });
       else if (watched && settings()['library.auto_add']) {
         entries.set(id, libraryEntry('watching', progress));
         kept.set(id, about(0, 0));
       }
-      changed(id);
+      const total = homeShowFixture(id).info?.episodes_total;
+      changed(id, Boolean(watched) && progress === total && entry?.status !== 'completed');
       return null;
-    },
-    history_import_anicli: ({ preview }: Record<string, unknown>): AnicliImport => {
-      if (!preview) changed(null);
-      return anicliFixture;
     },
     library_export: (): LibraryExport => ({
       file: '/home/user/Documents/moonreel-library-2026-12-26.json',
@@ -299,7 +364,10 @@ export function libraryMock(settings: () => Settings) {
     history_clear: ({ scope }: Record<string, unknown>) => {
       const what = scope as ClearScope;
       if (what === 'searches' || what === 'all') searches = [];
-      if (what !== 'searches') history = [];
+      if (what !== 'searches') {
+        history = [];
+        changed(null);
+      }
       if (what === 'progress' || what === 'all') {
         for (const id of marks.keys()) marks.set(id, []);
         for (const { show } of continueFixture()) hidden.add(show.anilist_id);

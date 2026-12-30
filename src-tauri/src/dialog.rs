@@ -5,11 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
-use moonreel_tools::discovery::Tool;
 use tauri::{Manager, WebviewWindow, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tokio::sync::oneshot;
 
+use crate::overrides::Overrides;
 use crate::state::AppState;
 
 /// Where to write a library export. None when the user closes the dialog.
@@ -79,12 +79,28 @@ pub async fn open_library(window: &WebviewWindow) -> Result<Option<PathBuf>, Com
 
 /// Picks an external subtitle file (`.ass`, `.ssa`, `.srt`, `.vtt`, `.sub`, `.idx`).
 pub async fn open_subtitle(window: &WebviewWindow) -> Result<Option<PathBuf>, CommandError> {
+    let subs_label = host_string(window, "host.dialog.subtitles_file");
+    let all_label = host_string(window, "host.dialog.all_files");
     let dialog = window
         .dialog()
         .file()
         .set_parent(window)
-        .add_filter("Subtitles", &["ass", "ssa", "srt", "vtt", "sub", "idx"])
-        .add_filter("All files", &["*"]);
+        .add_filter(
+            if subs_label.is_empty() {
+                "Subtitles".into()
+            } else {
+                subs_label
+            },
+            &["ass", "ssa", "srt", "vtt", "sub", "idx"],
+        )
+        .add_filter(
+            if all_label.is_empty() {
+                "All files".into()
+            } else {
+                all_label
+            },
+            &["*"],
+        );
     let (chosen, choice) = oneshot::channel();
     dialog.pick_file(move |path| {
         let _ = chosen.send(path);
@@ -92,22 +108,13 @@ pub async fn open_subtitle(window: &WebviewWindow) -> Result<Option<PathBuf>, Co
     path(choice.await)
 }
 
-/// The program of `tool`. None when the user closes the dialog.
-pub async fn open_program(
-    window: &WebviewWindow,
-    tool: Tool,
-) -> Result<Option<PathBuf>, CommandError> {
-    let title = match tool {
-        Tool::YtDlp => "host.dialog.yt_dlp",
-        Tool::Ffmpeg => "host.dialog.ffmpeg",
-        Tool::CurlImpersonate => "host.dialog.curl_impersonate",
-        _ => "host.dialog.program",
-    };
+/// A program. None when the user closes the dialog.
+pub async fn open_program(window: &WebviewWindow) -> Result<Option<PathBuf>, CommandError> {
     let dialog = window
         .dialog()
         .file()
         .set_parent(window)
-        .set_title(host_string(window, title));
+        .set_title(host_string(window, "host.dialog.program"));
     let (chosen, choice) = oneshot::channel();
     dialog.pick_file(move |path| {
         let _ = chosen.send(path);
@@ -117,6 +124,9 @@ pub async fn open_program(
 
 /// A folder. None when the user closes the dialog.
 pub async fn open_folder(window: &WebviewWindow) -> Result<Option<PathBuf>, CommandError> {
+    if let Some(folder) = &window.state::<Overrides>().folder {
+        return Ok(Some(folder.clone()));
+    }
     let dialog = window
         .dialog()
         .file()
@@ -138,14 +148,8 @@ fn json_dialog(window: &WebviewWindow, title: &str) -> FileDialogBuilder<Wry> {
         .add_filter(host_string(window, "host.dialog.library_file"), &["json"])
 }
 
-/// What the page has named, in the user's language.
 fn host_string(window: &WebviewWindow, key: &str) -> String {
-    let state = window.state::<AppState>();
-    state
-        .settings_store()
-        .ok()
-        .and_then(|store| store.internal().host_strings.get(key).cloned())
-        .unwrap_or_default()
+    window.state::<AppState>().host_string(key)
 }
 
 fn path(

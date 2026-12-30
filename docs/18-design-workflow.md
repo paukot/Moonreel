@@ -33,7 +33,7 @@ Three directions were compared side by side:
 
 | Direction | Character | Outcome |
 |---|---|---|
-| **Moonlit** | Blue-black night surfaces, pale moon-gold accent, soft corners, Manrope | Chosen ([D13](17-decisions.md)) |
+| **Moonlit** | Blue-black night surfaces, pale moon-gold accent, square shapes with slightly rounded corners, Manrope | Chosen ([D13](17-decisions.md)) |
 | Ink | Near-black with vermilion, sharp corners, condensed headings | Rejected: closest to existing streaming services |
 | Projector | Warm charcoal and amber, serif headings | Rejected |
 
@@ -58,21 +58,21 @@ DESIGN.md ──lint──► ok?
 0.5.0: its linter accepts the file, and its Tailwind export cannot produce the theme
 below. `design:export` is therefore `scripts/design-export.mjs` (read the YAML front
 matter, write this CSS). Everything it writes is in the front matter, including
-`shadows`, `controller.typography`, `motion.reduced` and the font stack `fonts.sans`.
-The linter warns that it does not know some of these groups; that is expected.
+`shadows`, `breakpoints`, `layout`, `z`, `fluid`, `controller.typography`, `motion.reduced`
+and the font stack `fonts.sans`. The linter warns that it does not know some of these groups; that is expected.
 
 ### The generated theme
 
 Tailwind CSS v4 reads design tokens from CSS variables declared in `@theme`; each
 namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--radius-*` →
 `rounded-*`; `--text-*` → font sizes with paired line height and weight; `--font-*`;
-`--ease-*`; `--shadow-*`). Verified against Tailwind's documentation on 2026-12-25.
+`--ease-*`; `--shadow-*`; `--container-*` → container queries such as `@md:`). Verified against Tailwind's documentation on 2026-12-25.
 
 ```css
 /* src/styles/theme.generated.css — generated from DESIGN.md, do not edit */
 @theme {
   /* Tailwind's own palette, sizes and curves are dropped. */
-  --color-*: initial; /* and radius, text, shadow, ease */
+  --color-*: initial; /* and radius, text, shadow, ease, container */
 
   --color-canvas: #0C1018;
   --color-surface-1: #121722;
@@ -80,22 +80,27 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --color-text-muted: #8B98AE;
   --color-accent: #E9D8A6;
 
-  --font-sans: "Manrope", "Noto Sans", "Segoe UI", /* … */ sans-serif;
+  --font-sans: "Manrope Variable", "Manrope", "Noto Sans", /* … */ sans-serif;
 
   --text-body: 0.875rem;
   --text-body--line-height: 1.25rem;
   --text-body--font-weight: 500;
   /* … every typography.* style … */
+  --text-display-lg: clamp(1.75rem, 1.0321rem + 1.7949cqw, 3.5rem); /* a fluid one */
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  /* … every rounded.* token … */
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.45);
   --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55);
+
+  --container-xs: 40rem;
+  /* … every breakpoints.* width … */
 }
 
 :root {
@@ -103,6 +108,14 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 260ms;
+  /* … every motion.duration-*, delay-* and scale-* token … */
+
+  --bar-height: 3.5rem;
+  --billboard-height: clamp(17.5rem, 56cqh, 45rem);
+  /* … every layout.* token but the classes … */
+
+  --z-bar: 30;
+  /* … every z.* token … */
 }
 
 [data-theme="light"] {
@@ -123,6 +136,18 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --duration-slow: 100ms;
 }
 
+/* layout.classes: what each class sets on an element inside the content. */
+@utility layout-classes {
+  --page-padding: 1rem;
+  --cards: 3;
+  --cards-wide: 2;
+  @container (width >= 56rem) {
+    --page-padding: 1.5rem;
+    /* … */
+  }
+  /* … */
+}
+
 /* A style with tabular figures: merged with the size of the same name. */
 @utility text-numeric {
   font-feature-settings: 'tnum';
@@ -134,8 +159,20 @@ Notes for the builder:
 - Sizes are exported in rem (16 px = 1 rem). `ui.text_scale` sets the root font size.
 - Spacing uses Tailwind's default 4 px step (`p-4` = 16 px), which equals the `spacing`
   tokens, so no spacing variables are generated.
-- Durations have no theme namespace in Tailwind v4; they are plain variables used as
-  `duration-(--duration-base)`.
+- Durations and layers have no theme namespace in Tailwind v4, and neither have the `layout`
+  tokens. They are plain variables, used as `duration-(--duration-base)`, `z-(--z-bar)` and
+  `h-(--bar-height)`.
+- The `breakpoints` are container queries (`@md:`), because a rem in a container query is the
+  root's font size, which the text-scale setting changes, and a rem in a viewport query is
+  the browser's own. They replace Tailwind's container sizes, whose names they share: so
+  `max-w-md` and the like are not for use, and widths are steps of the spacing
+  (`max-w-112`). `scripts/theme-names.test.mjs` refuses a transition without a duration of the theme, a width by name and a container
+  query the theme does not have. Tailwind's viewport variants (`md:`) are still there for the
+  screens that have not moved to the classes.
+- A style under `fluid` grows in a straight line from the size given there, at the first
+  breakpoint, to its `fontSize`, at the last.
+- `cqh` in `billboard-height` is the height of the nearest container that has one: with
+  `@container`, which measures the width alone, it is the window's.
 - Colour tokens named `text*` produce utilities such as `text-text-muted`. That is
   intended: the first `text-` is the utility, the rest is the token.
 - The root element carries `data-theme`, `data-input` and `data-motion`. Components never
@@ -179,14 +216,15 @@ change `DESIGN.md` first ("Changing the system" in the project skill), then the 
 
 ## Review gates
 
-| Phase ([16](16-roadmap.md)) | Gate |
+What has to hold before a stage of the [roadmap](16-roadmap.md) counts as done, beside
+its own "done when".
+
+| Stage | Gate |
 |---|---|
-| P1 | `DESIGN.md` lints (or the own exporter exists); theme generated; Button, IconButton, Input, Dialog, Menu, Toast, Skeleton, PosterCard and EpisodeRow exist in the gallery in both themes; contrast script passes |
-| P2 | Every screen built so far (the P1 and P2 screens in [16](16-roadmap.md)) shown in all the states [02](02-screens-and-flows.md) lists for it; one design critique per screen; light theme checked |
-| P3, P4 | Downloads, setup, engine and tools screens reviewed; all error texts from [10](10-errors-and-recovery.md) read aloud once for tone |
-| P6 | Player overlay reviewed on real video: legibility over bright and dark scenes, hide and show timing, no opaque layers |
-| P8 | Every component has its controller size; every screen walked with a controller at 1280×800 |
-| P9 | Full accessibility audit; pseudo-locale and 150 % text scale pass on every screen |
+| B. Foundations | `DESIGN.md` lints; the theme is generated and `design:check` passes; the contrast script passes; every primitive and composed component of the [component table](../DESIGN.md#components) is in the gallery in both themes and in controller size, but for [the parts that are looked at on their screen](15-testing.md#frontend) |
+| C. Cinema interface | Every screen shown in all the states [02](02-screens-and-flows.md) lists for it; one design critique per screen; light theme checked; all error texts from [10](10-errors-and-recovery.md) read aloud once for tone; the player's controls reviewed on real video: legibility over bright and dark scenes, hide and show timing, no opaque layers |
+| D. Accounts | The same for every screen an account adds, with and without an account |
+| E. Finish | Every screen walked with a controller at 1280×800; full accessibility audit; pseudo-locale and 150 % text scale pass on every screen |
 
 ## Assets still to be made
 
@@ -194,6 +232,6 @@ Not designed in these documents:
 
 | Asset | Notes |
 |---|---|
-| App icon | A cat sitting on a crescent moon, drawn larger at 32 px and below. Must not resemble any streaming service's mark. The drawings are in `src-tauri/icons/source/`, and `node scripts/icons.mjs` makes the icons from them (it needs `rsvg-convert`). The tray shows the app icon, which holds on a dark and on a light panel. |
+| App icon | A cat sitting on a crescent moon, drawn larger at 32 px and below. Must not resemble any streaming service's mark. The drawings are in `src-tauri/icons/source/`, and `node scripts/icons.mjs` makes the icons from them (it needs `rsvg-convert`). |
 | Controller button glyphs | Four sets (`ui.gamepad_glyphs`). Use an openly licensed set and record its licence in the third-party list ([13](13-legal-and-distribution.md#third-party-components)) |
 | README screenshots | Taken with placeholder posters ([13](13-legal-and-distribution.md#the-projects-public-face)) |

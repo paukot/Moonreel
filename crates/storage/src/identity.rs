@@ -3,21 +3,14 @@
 //! Moving what is known about a show to another AniList ID, after a wrong match
 //! (docs/08-metadata-and-trackers.md, Matching a source result to AniList).
 
-use moonreel_common::ids::{AnilistId, SourceShow};
+use moonreel_common::ids::AnilistId;
 use sqlx::{SqliteConnection, SqliteTransaction};
 
 use crate::library::{self, LibraryRules, LibraryStatus, merged};
+use crate::local_library::rematch_groups;
 use crate::progress::merged_on_conflict;
 use crate::sources::{self, StoredSource};
 use crate::{Database, StorageError};
-
-/// By whose word an address belongs to another AniList ID than it was stored for.
-#[derive(Debug, Clone, Copy)]
-pub enum Word<'a> {
-    /// A resolve named the ID of this result, whose stored ID was a guess.
-    Source(&'a SourceShow),
-    User,
-}
 
 impl Database {
     /// Whether what was recorded under `id` would go along, were its show given to another
@@ -31,9 +24,8 @@ impl Database {
     }
 
     /// Gives the address that `from` has at a provider to `to`, together with everything that
-    /// was recorded because of it: all of that or nothing. False when nothing was done, because
-    /// `from` has no such address any more. For the word of the source that means a guess that
-    /// still leads to the result it speaks of.
+    /// was recorded because of it, and its folders: all of that or nothing. False when nothing was done, because
+    /// `from` has no such address any more.
     ///
     /// Whether the show is completed is judged by the episodes of `to`, so AniList's answer
     /// about it should be stored before.
@@ -42,16 +34,12 @@ impl Database {
         from: AnilistId,
         to: AnilistId,
         provider: &str,
-        word: Word<'_>,
         rules: LibraryRules,
         now: i64,
     ) -> Result<bool, StorageError> {
         let mut transaction = self.writer()?.begin().await?;
         let source = sources::source_of(&mut *transaction, from, provider).await?;
-        let Some(source) = source.filter(|source| match word {
-            Word::Source(show) => source.is_guess() && source.leads_to(&show.source_ref),
-            Word::User => true,
-        }) else {
+        let Some(source) = source else {
             return Ok(false);
         };
         let goes_along = came_with_source(&mut transaction, &source).await?;
@@ -62,14 +50,12 @@ impl Database {
         } else {
             now
         };
+        rematch_groups(&mut transaction, from, to, now).await?;
         if goes_along {
             rekey_show(&mut transaction, from, to, rules, now).await?;
         }
         // After the move, which does not settle an address.
-        match word {
-            Word::Source(show) => sources::remember_show(&mut transaction, to, show, now).await?,
-            Word::User => sources::choose(&mut transaction, to, &source, since).await?,
-        }
+        sources::choose(&mut transaction, to, &source, since).await?;
         if from != to {
             sources::forget(&mut transaction, from, provider).await?;
         }
@@ -112,9 +98,7 @@ pub(crate) async fn came_with_source(
                SELECT created_at AS at FROM library_entries WHERE anilist_id = ?1
                UNION ALL SELECT updated_at FROM watch_progress WHERE anilist_id = ?1
                UNION ALL SELECT coalesce(ended_at, started_at) FROM history_events
-                         WHERE anilist_id = ?1
-               UNION ALL SELECT created_at FROM downloads WHERE anilist_id = ?1
-               UNION ALL SELECT added_at FROM download_files WHERE anilist_id = ?1)
+                         WHERE anilist_id = ?1)
              WHERE at < ?3)",
     )
     .bind(source.anilist_id.0)
@@ -133,9 +117,7 @@ async fn has_anything(
         "SELECT EXISTS (SELECT 1 FROM source_refs WHERE anilist_id = ?1)
              OR EXISTS (SELECT 1 FROM library_entries WHERE anilist_id = ?1)
              OR EXISTS (SELECT 1 FROM watch_progress WHERE anilist_id = ?1)
-             OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)
-             OR EXISTS (SELECT 1 FROM downloads WHERE anilist_id = ?1)
-             OR EXISTS (SELECT 1 FROM download_files WHERE anilist_id = ?1)",
+             OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)",
     )
     .bind(id.0)
     .fetch_one(connection)
@@ -160,16 +142,11 @@ pub(crate) async fn rekey_show(
     move_progress(transaction, from, to).await?;
     move_by(
         transaction,
-        &[
-            "UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1",
-            // Two jobs for one episode are the queue's to settle: one of them may be running.
-            "UPDATE downloads SET anilist_id = ?2 WHERE anilist_id = ?1",
-        ],
+        &["UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1"],
         from,
         to,
     )
     .await?;
-    move_files(transaction, from, to).await?;
     move_sources(transaction, from, to).await?;
     // After the progress, which the count of episodes is taken from.
     move_entry(transaction, from, to, rules, now).await?;
@@ -181,12 +158,25 @@ pub(crate) async fn rekey_show(
              ON CONFLICT (anilist_id) DO UPDATE SET
                hidden_at = max(hidden_at, excluded.hidden_at)",
             "DELETE FROM continue_hidden WHERE anilist_id = ?1",
+            "INSERT INTO show_playback_prefs
+             SELECT ?2, audio, subtitles, subtitle_delay, speed, updated_at
+             FROM show_playback_prefs WHERE anilist_id = ?1
+             ON CONFLICT (anilist_id) DO UPDATE SET
+               audio = excluded.audio, subtitles = excluded.subtitles,
+               subtitle_delay = excluded.subtitle_delay, speed = excluded.speed,
+               updated_at = excluded.updated_at
+             WHERE excluded.updated_at > show_playback_prefs.updated_at",
+            "DELETE FROM show_playback_prefs WHERE anilist_id = ?1",
             "UPDATE local_groups SET anilist_id = ?2 WHERE anilist_id = ?1",
             "UPDATE local_files SET anilist_id = ?2 WHERE anilist_id = ?1",
             "UPDATE OR IGNORE tracker_links SET anilist_id = ?2 WHERE anilist_id = ?1",
             "DELETE FROM tracker_links WHERE anilist_id = ?1",
             "UPDATE OR IGNORE sync_conflicts SET anilist_id = ?2 WHERE anilist_id = ?1",
             "DELETE FROM sync_conflicts WHERE anilist_id = ?1",
+            "UPDATE OR IGNORE sync_outbox SET anilist_id = ?2 WHERE anilist_id = ?1",
+            "DELETE FROM sync_outbox WHERE anilist_id = ?1",
+            // The subject names the show too, but only tells what was said before.
+            "UPDATE notifications SET anilist_id = ?2 WHERE anilist_id = ?1",
         ],
         from,
         to,
@@ -230,30 +220,6 @@ async fn move_progress(
                 merged_on_conflict!()
             ),
             "DELETE FROM watch_progress WHERE anilist_id = ?1",
-        ],
-        from,
-        to,
-    )
-    .await
-}
-
-/// One file per episode and version stays: the one that is there, then the one that is whole, then
-/// the newest. The other is only forgotten, no file is touched.
-async fn move_files(
-    transaction: &mut SqliteTransaction<'_>,
-    from: AnilistId,
-    to: AnilistId,
-) -> Result<(), sqlx::Error> {
-    move_by(
-        transaction,
-        &[
-            "DELETE FROM download_files AS old WHERE anilist_id = ?1 AND EXISTS (
-               SELECT 1 FROM download_files AS new
-               WHERE new.anilist_id = ?2 AND new.episode = old.episode AND new.mode = old.mode
-                 AND (NOT new.missing, new.found_seconds IS NULL, new.added_at)
-                     >= (NOT old.missing, old.found_seconds IS NULL, old.added_at))",
-            // Every file the old ID still has wins.
-            "UPDATE OR REPLACE download_files SET anilist_id = ?2 WHERE anilist_id = ?1",
         ],
         from,
         to,
@@ -366,10 +332,7 @@ async fn move_entry(
             };
         }
     }
-    sqlx::query("DELETE FROM library_entries WHERE anilist_id = ?")
-        .bind(from.0)
-        .execute(&mut *connection)
-        .await?;
+    library::delete_entry(connection, from).await?;
     if before.as_ref() != Some(&entry) {
         library::put_entry(connection, to, &entry, now).await?;
     }

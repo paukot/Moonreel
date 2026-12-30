@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { opening } from './opening';
 
 const long =
-  'The keeper counts the ships and writes each of them down before the night is over and the light goes out. ';
+  'The keeper counts the ships and writes each of them down before the night is over and the light goes out, as it has in every winter since the first of them was built, and nobody has ever asked what the numbers are for or who reads them. ';
 
 it('keeps the whole sentences that fit', () => {
   expect(opening(`One light.\n\nOne keeper, who stays all winter. ${long}`)).toBe(

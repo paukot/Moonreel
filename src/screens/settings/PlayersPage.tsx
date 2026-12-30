@@ -9,26 +9,26 @@ import { SettingGroup } from '../../components/SettingGroup';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
 import { playerName } from '../../features/player/names';
 import { ArgumentsRow } from './ArgumentsRow';
 import { PathRow } from './PathRow';
 import { SwitchRow, TextRow } from './rows';
-import { usePageSettings } from './useSetting';
+import { usePageSettings, useSetting } from './useSetting';
 
-/** What could play here, with status pills and a Re-scan action. */
+/** The players, of which only what is out of the ordinary has a badge: one that is missing, and the default. */
 function Found() {
   const { t } = useTranslation('settings');
   const backends = useBackends();
   const custom = usePageSettings()['players.custom_name'];
+  const { value: defaultBackend, write: setDefaultBackend } = useSetting('playback.default_backend');
   const error = useHeldError(backends);
-  const holding = useFocusAfter(() => document.getElementById('settings-page'));
 
   if (backends.data) {
     return (
       <SettingGroup
         title={t('players.found')}
+        note={t('players.found_note')}
         action={
           <Button
             variant="ghost"
@@ -40,37 +40,50 @@ function Found() {
           </Button>
         }
       >
-        {backends.data.map((one) => (
-          <li key={one.backend} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 wrap-anywhere">
-            <span className="min-w-32 text-body font-medium text-text">{playerName(one.backend, custom)}</span>
-            <span className="min-w-0 grow basis-48 text-caption text-text-secondary">
-              {one.path ?? t('players.missing')}
-            </span>
-            {one.version && (
-              <span className="text-numeric text-caption text-text-secondary">
-                {t('players.version', { version: one.version })}
-              </span>
-            )}
-            <Badge
-              icon={one.available ? <Check /> : <CircleAlert />}
-              className={one.available ? 'text-accent' : 'text-text-muted'}
-            >
-              {t(one.available ? 'players.ready' : 'players.missing')}
-            </Badge>
-          </li>
-        ))}
+        {backends.data.map((one) => {
+          const isDefault = one.backend === defaultBackend;
+          return (
+            <li key={one.backend} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 wrap-anywhere">
+              <div className="flex min-w-40 flex-col gap-0.5">
+                <span className="text-body font-medium text-text">{playerName(one.backend, custom)}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-text-muted empty:hidden">
+                  {one.path && <span>{one.path}</span>}
+                  {one.version && (
+                    <span className="text-numeric">{t('players.version', { version: one.version })}</span>
+                  )}
+                </div>
+              </div>
+              <div className="ms-auto flex items-center gap-2">
+                {!one.available && (
+                  <Badge icon={<CircleAlert />} className="text-text-muted">
+                    {t('players.missing')}
+                  </Badge>
+                )}
+                {isDefault ? (
+                  <Badge tone="accent" icon={<Check />}>
+                    {t('players.default_badge')}
+                  </Badge>
+                ) : (
+                  <Button variant="ghost" disabled={!one.available} onClick={() => setDefaultBackend(one.backend)}>
+                    {t('players.set_default')}
+                  </Button>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </SettingGroup>
     );
   }
   return (
-    <section aria-labelledby="players-found" className="flex flex-col gap-2" {...holding}>
+    <section aria-labelledby="players-found" className="flex flex-col gap-2">
       <h3 id="players-found" className="text-heading">
         {t('players.found')}
       </h3>
       {error ? (
         <LoadError error={error} busy={backends.isFetching} onAction={() => void backends.refetch()} />
       ) : (
-        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton className="h-40 w-full rounded-md" />
       )}
     </section>
   );

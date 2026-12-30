@@ -4,16 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { Info } from 'lucide-react';
 import { expect, it, vi } from 'vitest';
 import { expectAccessible } from '../test/axe';
-import { CARD } from './card';
-import { PosterCard, PosterCardSkeleton, PosterGridSkeleton } from './PosterCard';
+import { CardPlace } from './cardRoom';
+import { PosterCard, PosterCardSkeleton } from './PosterCard';
 
 const TITLE = 'The Lighthouse at Low Tide';
 const card = () => screen.getByRole('button', { name: TITLE });
 
-it.each(['default', 'large'] as const)('is one button, named by the title: %s', async (size) => {
+it('is one button, named by the title', async () => {
   const onClick = vi.fn();
   const user = userEvent.setup();
-  render(<PosterCard size={size} title={TITLE} facts="Ep 7" image="/art.svg" onClick={onClick} />);
+  render(<PosterCard title={TITLE} facts="Ep 7" image={{ src: '/art.svg' }} onClick={onClick} />);
 
   await user.tab();
   await user.keyboard('{Enter}');
@@ -44,7 +44,7 @@ it('keeps several facts apart, and says them with spaces between', () => {
 });
 
 it('has the colour of the poster behind it while it loads, and not where there is none', () => {
-  render(<PosterCard title={TITLE} image="/art.jpg" color="#2f4858" />);
+  render(<PosterCard title={TITLE} image={{ src: '/art.jpg' }} color="#2f4858" />);
   const art = screen.getByRole('img', { hidden: true });
   const behind = art.parentElement!;
   expect(behind.style.backgroundColor).toBe('rgb(47, 72, 88)');
@@ -57,17 +57,12 @@ it('shows the title where the art is missing or fails', async () => {
   const { rerender } = render(<PosterCard title={TITLE} />);
   expect(screen.getAllByText(TITLE)).toHaveLength(2);
 
-  rerender(<PosterCard title={TITLE} image="/gone.jpg" />);
+  rerender(<PosterCard title={TITLE} image={{ src: '/gone.jpg' }} />);
   fireEvent.error(screen.getByRole('img', { hidden: true }));
 
   expect(screen.queryByRole('img', { hidden: true })).toBeNull();
   expect(screen.getAllByText(TITLE)).toHaveLength(2);
   await expectAccessible();
-});
-
-it('has a skeleton grid with the gap of the real one, in pixels at every text size', () => {
-  const { container } = render(<PosterGridSkeleton />);
-  expect((container.firstElementChild as HTMLElement).style.gap).toBe(`${CARD.gap}px`);
 });
 
 it('has a skeleton of its own shape while loading', async () => {
@@ -108,4 +103,55 @@ it('makes a mark that does something a button of its own, after the card', async
   // The card still says what the mark says.
   expect(document.getElementById(card().getAttribute('aria-describedby')!)?.textContent).toBe('Check match');
   await expectAccessible();
+});
+
+/** What the card is described by, in order. */
+const said = () =>
+  (card().getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+
+it.each([
+  ['watching', 'Watching'],
+  ['planning', 'Planning'],
+  ['completed', 'Completed'],
+  ['paused', 'Paused'],
+  ['dropped', 'Dropped'],
+] as const)('says the list it is on, and the score after the facts: %s', async (status, word) => {
+  render(<PosterCard title={TITLE} facts="Ep 7" score="★ 8.1" status={status} />);
+
+  expect(said()).toEqual([word, 'Ep 7 ★ 8.1']);
+  await expectAccessible();
+});
+
+it('says a score that stands alone', () => {
+  render(<PosterCard title={TITLE} score="★ 8.1" />);
+  expect(said()).toEqual([expect.stringMatching(/^\s?★ 8\.1$/)]);
+});
+
+it('names the list in its tooltip, below the title', async () => {
+  const user = userEvent.setup();
+  render(<PosterCard title={TITLE} status="paused" />);
+
+  await user.tab();
+
+  expect(await screen.findByText(/Paused/, { selector: '[data-open]' })).toHaveProperty(
+    'textContent',
+    `${TITLE}\nPaused`,
+  );
+});
+
+it('is as wide as its place, and the stop for the Tab key only where that says so', () => {
+  const { rerender } = render(
+    <CardPlace value={{ width: 200, tabIndex: -1 }}>
+      <PosterCard title={TITLE} />
+    </CardPlace>,
+  );
+  expect(card().tabIndex).toBe(-1);
+  expect(card().classList).toContain('w-full');
+
+  rerender(
+    <CardPlace value={{ width: 200, tabIndex: 0 }}>
+      <PosterCard title={TITLE} />
+    </CardPlace>,
+  );
+  expect(card().tabIndex).toBe(0);
 });

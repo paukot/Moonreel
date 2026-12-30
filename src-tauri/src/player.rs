@@ -11,8 +11,8 @@ use moonreel_player::media_controls::SystemMedia;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
 use moonreel_player::port::PlayerPort;
 use moonreel_player::{Player, PlayerEvent, PlayerParts, Progress, ShowExtras};
+use moonreel_storage::Database;
 use moonreel_storage::settings::{Backend, SettingsStore};
-use moonreel_storage::{AnicliHistory, Database};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 use moonreel_tools::users_env::users_env;
@@ -42,7 +42,6 @@ pub struct Modules {
     pub processes: Processes,
     pub database: Database,
     pub settings: Arc<SettingsStore>,
-    pub history: Arc<AnicliHistory>,
     pub extras: Arc<dyn ShowExtras>,
     pub video_surface: Arc<dyn VideoSurface>,
 }
@@ -53,7 +52,6 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
         processes,
         database,
         settings,
-        history,
         extras,
         video_surface,
     } = modules;
@@ -103,11 +101,7 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
     });
     Player::start(PlayerParts {
         ports: ports(embedded, mpv, &launch_only),
-        store: Arc::new(Progress {
-            database,
-            settings,
-            history,
-        }),
+        store: Arc::new(Progress { database, settings }),
         extras,
         media,
     })
@@ -147,18 +141,20 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
             let _ = match event {
                 PlayerEvent::NextOffer(offer) => second.emit(NEXT_OFFER_EVENT, offer),
                 PlayerEvent::SkipOffer(segment) => second.emit(SKIP_OFFER_EVENT, segment),
-                PlayerEvent::LibraryChanged(anilist_id) => {
+                PlayerEvent::LibraryChanged {
+                    anilist_id,
+                    finished,
+                } => {
                     let push_app = second.clone();
                     tauri::async_runtime::spawn(async move {
                         let state = push_app.state::<crate::state::AppState>();
-                        let folders = push_app.state::<crate::folders::Folders>();
-                        crate::commands::trackers::push_show_to_connected_trackers(
-                            &state, &folders, anilist_id,
-                        )
-                        .await;
+                        state
+                            .tell_trackers(async |service| service.watched(anilist_id).await)
+                            .await;
                     });
                     let changed = LibraryChanged {
                         anilist_id: Some(anilist_id),
+                        finished,
                     };
                     second.emit(LIBRARY_CHANGED_EVENT, changed)
                 }

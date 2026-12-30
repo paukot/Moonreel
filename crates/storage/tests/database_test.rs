@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
+use moonreel_common::ids::EpisodeNumber;
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
 use moonreel_storage::{Database, StorageError};
 use serde_json::json;
@@ -52,27 +53,29 @@ async fn a_new_database_has_every_table() {
     assert_eq!(
         tables,
         [
+            "catalog_answers",
+            "collection_entries",
+            "collections",
             "continue_hidden",
-            "download_files",
-            "downloads",
-            "engine_health",
-            "engine_manifest",
-            "engine_packs",
             "episode_metadata",
+            "favourites",
             "history_events",
             "images",
             "library_entries",
             "library_roots",
             "local_files",
             "local_groups",
+            "notifications",
             "notified_episodes",
             "recent_searches",
             "settings",
+            "show_playback_prefs",
             "shows",
             "skip_times",
             "source_episodes",
             "source_refs",
             "sync_conflicts",
+            "sync_outbox",
             "tracker_accounts",
             "tracker_links",
             "unmatched_shows",
@@ -118,10 +121,7 @@ async fn a_newer_database_is_read_and_never_written() {
         database.write_error(),
         Some(StorageError::NewerSchema { found: 999, .. })
     ));
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos/Moonreel".into(),
-        pre_release: false,
-    };
+    let defaults = SettingsDefaults { pre_release: false };
     let settings = SettingsStore::load(database.clone(), defaults)
         .await
         .unwrap();
@@ -158,4 +158,41 @@ async fn a_folder_that_is_not_there_is_an_io_error() {
     let error = CommandError::from(error);
     assert_eq!(error.code, "storage.io");
     assert!(error.retryable);
+}
+
+#[tokio::test]
+async fn the_number_in_a_file_name_is_kept_from_version_22_on() {
+    let (_folder, file) = folder();
+    Database::open(&file).await.unwrap().close().await;
+    let mut connection = plain_connection(&file).await;
+    // Versions 23 and 24 add one column each and nothing else.
+    sqlx::raw_sql(
+        "ALTER TABLE local_files DROP COLUMN file_episode;
+         ALTER TABLE local_groups DROP COLUMN asked_at;
+         INSERT INTO library_roots (id, path, label) VALUES (1, '/anime', 'Anime');
+         INSERT INTO local_groups (id, root_id, rel_path, parsed_title, inferred_kind, updated_at)
+           VALUES (1, 1, 'Show', 'Show', 'series', 1);
+         INSERT INTO local_files (group_id, path, size_bytes, mtime_unix, episode, episode_sort,
+                                  kind, added_at)
+           VALUES (1, '/anime/Show/13.5.mkv', 1, 1, '13.5', 13.5, 'special', 1),
+                  (1, '/anime/Show/film.mkv', 1, 1, NULL, 0, 'movie', 1);
+         PRAGMA user_version = 22;",
+    )
+    .execute(&mut connection)
+    .await
+    .unwrap();
+    connection.close().await.unwrap();
+
+    let database = Database::open(&file).await.unwrap();
+    let files = database.local_files_for_root(1).await.unwrap();
+    let numbers: Vec<_> = files
+        .iter()
+        .map(|file| (file.episode.clone(), file.file_episode.clone()))
+        .collect();
+    let half = Some(EpisodeNumber("13.5".into()));
+    assert_eq!(numbers, [(half.clone(), half), (None, None)]);
+    // Nobody noted whether AniList was asked for the folder, so it is.
+    let groups = database.unmatched_local_groups().await.unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].asked_at, None);
 }

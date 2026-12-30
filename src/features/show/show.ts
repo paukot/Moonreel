@@ -3,10 +3,9 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { LocalId } from '../../api/bindings/LocalId';
-import type { Mode } from '../../api/bindings/Mode';
-import type { ModeScope } from '../../api/bindings/ModeScope';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
+import { EPISODE_TITLES } from '../../app/lifetimes';
 
 /** The AniList ID where there is one, else Moonreel's own. Null for a result that has neither. */
 export function wantedShow(anilist: AnilistId | null, local: LocalId | null): WantedShow | null {
@@ -26,12 +25,5 @@ export const episodeMetadataQuery = (anilistId: AnilistId) =>
   queryOptions({
     queryKey: ['catalog_episode_metadata', anilistId],
     queryFn: () => commands.catalog_episode_metadata(anilistId),
-    staleTime: 1000 * 60 * 30,
+    staleTime: EPISODE_TITLES,
   });
-
-/** Where the pack lists the same episodes for both versions, one list serves both. */
-export const episodesKey = (show: WantedShow, mode: Mode, scope: ModeScope | undefined) => [
-  'engine_episodes',
-  showKey(show),
-  scope === 'all' ? mode : 'any',
-];
