@@ -5,7 +5,6 @@ import type { LibraryStatus } from '../api/bindings/LibraryStatus';
 import type { AnilistId } from '../api/bindings/AnilistId';
 import type { PictureSource } from '../api/images';
 import { LIST_STATUSES } from '../features/show/facts';
-import { CARD } from './card';
 import { CardPlace } from './cardRoom';
 import { Facts } from './Facts';
 import { Picture, type PictureWidth } from './Picture';
@@ -209,23 +208,6 @@ export function PosterCardSkeleton() {
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-3 w-1/2" />
       </div>
-    </div>
-  );
-}
-
-/**
- * Some of them, each where a card of the grid will stand (VirtualRows): with its gap, which does not
- * grow with the text.
- */
-export function PosterGridSkeleton() {
-  return (
-    <div
-      className="grid grid-cols-[repeat(auto-fill,--spacing(37))] justify-between min-[2000px]:grid-cols-[repeat(auto-fill,--spacing(58))] xl:grid-cols-[repeat(auto-fill,--spacing(44))] 2xl:grid-cols-[repeat(auto-fill,--spacing(52))] controller:grid-cols-[repeat(auto-fill,--spacing(46))] controller:2xl:grid-cols-[repeat(auto-fill,--spacing(56))]"
-      style={{ gap: CARD.gap }}
-    >
-      {Array.from({ length: 12 }, (_, at) => (
-        <PosterCardSkeleton key={at} />
-      ))}
     </div>
   );
 }

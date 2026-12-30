@@ -34,7 +34,7 @@ export const WatchQuickBar = memo(function WatchQuickBar({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-surface-2 px-4 py-2.5 text-caption',
+        'flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-surface-2 px-4 py-1.5 text-caption',
         dimClassName,
       )}
     >
@@ -44,7 +44,7 @@ export const WatchQuickBar = memo(function WatchQuickBar({
           aria-pressed={autoSkip}
           onClick={onToggleAutoSkip}
           className={cn(
-            'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
+            'flex min-h-9 items-center gap-1.5 rounded-full px-3 transition-colors duration-(--duration-fast) controller:min-h-12',
             autoSkip ? 'bg-accent-subtle text-accent' : 'text-text-secondary hover:bg-surface-3 hover:text-text',
           )}
         >
@@ -56,7 +56,7 @@ export const WatchQuickBar = memo(function WatchQuickBar({
           aria-pressed={autoNext}
           onClick={onToggleAutoNext}
           className={cn(
-            'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
+            'flex min-h-9 items-center gap-1.5 rounded-full px-3 transition-colors duration-(--duration-fast) controller:min-h-12',
             autoNext ? 'bg-accent-subtle text-accent' : 'text-text-secondary hover:bg-surface-3 hover:text-text',
           )}
         >
@@ -68,7 +68,7 @@ export const WatchQuickBar = memo(function WatchQuickBar({
           aria-pressed={lightsOff}
           onClick={onToggleLightsOff}
           className={cn(
-            'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
+            'flex min-h-9 items-center gap-1.5 rounded-full px-3 transition-colors duration-(--duration-fast) controller:min-h-12',
             lightsOff ? 'bg-accent-subtle text-accent' : 'text-text-secondary hover:bg-surface-3 hover:text-text',
           )}
         >
@@ -78,7 +78,7 @@ export const WatchQuickBar = memo(function WatchQuickBar({
         <button
           type="button"
           onClick={onToggleShortcuts}
-          className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text"
+          className="flex min-h-9 items-center gap-1.5 rounded-full px-3 text-text-secondary transition-colors duration-(--duration-fast) hover:bg-surface-3 hover:text-text controller:min-h-12"
         >
           <Keyboard className="size-3.5" aria-hidden="true" />
           <span>{t('overlay.shortcuts')}</span>
@@ -90,7 +90,7 @@ export const WatchQuickBar = memo(function WatchQuickBar({
           type="button"
           disabled={!hasPrevious}
           onClick={() => void sendPlayer('previous')}
-          className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
+          className="flex min-h-9 items-center gap-1 rounded-full px-3 text-text-secondary transition-colors duration-(--duration-fast) hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40 controller:min-h-12"
         >
           <SkipBack className="size-3.5" aria-hidden="true" />
           <span>{t('overlay.prev_short')}</span>
@@ -99,7 +99,7 @@ export const WatchQuickBar = memo(function WatchQuickBar({
           type="button"
           disabled={!hasNext}
           onClick={() => void sendPlayer('next')}
-          className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
+          className="flex min-h-9 items-center gap-1 rounded-full px-3 text-text-secondary transition-colors duration-(--duration-fast) hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40 controller:min-h-12"
         >
           <span>{t('overlay.next_short')}</span>
           <SkipForward className="size-3.5" aria-hidden="true" />

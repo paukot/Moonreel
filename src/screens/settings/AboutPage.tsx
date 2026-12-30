@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Redesigned About page: Moonreel identity card, changelog, source & licence, disclaimer,
 // and issue reporting. Updates live in their own Settings tab (/settings/updates).
-import { BookOpen, Bug, Sparkles, Tag } from 'lucide-react';
+import { BookOpen, Bug, ScrollText, Tag } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import changelog from 'virtual:changelog';
@@ -26,7 +26,7 @@ function Changes() {
   return (
     <Dialog
       long
-      trigger={<Button icon={<Sparkles />}>{t('about.whats_new')}</Button>}
+      trigger={<Button icon={<ScrollText />}>{t('about.whats_new')}</Button>}
       title={t('about.whats_new')}
       actions={<DialogClose render={<Button />}>{t('common:close')}</DialogClose>}
     >

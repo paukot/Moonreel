@@ -97,7 +97,7 @@ it('names a folder without a show by a search of AniList', async () => {
 it('invites to add a folder where there is none', async () => {
   open('empty');
 
-  expect(await screen.findByText(/^No media folders added yet/)).toBeTruthy();
+  expect(await screen.findByText(/^No folder yet/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Scan folders' })).toBeNull();
   await expectAccessible();
 });

@@ -141,7 +141,7 @@
     "loop_file": "Loop episode",
     "ab_loop": "A-B loop",
     "chapters": "Chapters",
-    "chapter_item": "{{time}} · {{title}}",
+    "chapter_item": "{{time}}  {{title}}",
     "audio": "Audio",
     "audio_track": "Audio track",
     "track_off": "Disabled",
@@ -193,8 +193,9 @@
     "hwdec_sw": "Software",
     "dropped_frames": "Dropped frames",
     "speed": "Speed",
-    "av_delay": "Sync delay",
-    "delay_value": "A: {{audio}} ms · S: {{sub}} ms"
+    "audio_delay": "Audio delay",
+    "subtitle_delay": "Subtitle delay",
+    "delay_value": "{{ms}} ms"
   },
   "timeline": {
     "intro": "Intro",

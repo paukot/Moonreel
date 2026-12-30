@@ -756,7 +756,7 @@ wash looks soft and is not blur.
 |---|---|
 | `duration-fast` (120 ms) | Hover, press, focus ring, toggles |
 | `duration-base` (180 ms) | Menus, tooltips, toasts, tab changes, card scale on focus |
-| `duration-slow` (260 ms) | Dialogs, drawers, the mini player shrinking, route cross-fades |
+| `duration-slow` (260 ms) | Dialogs, drawers, the mini player shrinking, a new screen fading in |
 | `delay-preview` (400 ms) | How long the pointer rests on a card before its preview opens. A key opens it at once |
 | `duration-preview` (220 ms) | The preview growing out of its card |
 | `scale-preview` (1.35) | How much wider the preview is than its card. It starts at the size of the card, and is at least 288 px wide (`preview-min`), or its buttons and facts would have no room |
@@ -766,12 +766,14 @@ wash looks soft and is not blur.
 
 - Motion explains where something came from. It never decorates.
 - Animate `opacity` and `transform` only.
-- Nothing loops except loading skeletons (a slow 1.6 s shimmer) and the buffering
-  spinner.
+- Nothing loops except loading skeletons (a slow 1.6 s shimmer), the spinner of what is waited
+  for, and the sign of a running scan.
+- A new screen fades in over the page. The old one is gone at once, so nothing waits for it, and the
+  first screen of all does not fade.
 - Pictures never move by themselves, and nothing plays by itself. The billboard changes only
   when asked to, or to the card a controller rests on. A preview is movement the user starts, by resting on a card or by a key, and
   leaving the card ends it.
-- With reduced motion: no slides, scales, shimmer or bump; cross-fades of at most 100 ms. A
+- With reduced motion: no slides, scales, shimmer or bump, and the sign of a scan stands still; fades of at most 100 ms. A
   drawer and a preview then appear in their place and their full size.
 - Player controls fade in 120 ms and out in 260 ms.
 - A blocked navigation move (no element in that direction) gives a 4 px "bump" in that

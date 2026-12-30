@@ -31,13 +31,9 @@ export function StatsOverlay({ snapshot, fileName }: { snapshot: PlayerSnapshot;
     rows.push({ label: t('stats.dropped_frames'), value: String(stats.dropped_frames) });
   }
   rows.push({ label: t('stats.speed'), value: t('more.times', { speed: snapshot.speed }) });
-  rows.push({
-    label: t('stats.av_delay'),
-    value: t('stats.delay_value', {
-      audio: Math.round(snapshot.audio_delay * 1000),
-      sub: Math.round(snapshot.subtitle_delay * 1000),
-    }),
-  });
+  const delay = (seconds: number) => t('stats.delay_value', { ms: Math.round(seconds * 1000) });
+  rows.push({ label: t('stats.audio_delay'), value: delay(snapshot.audio_delay) });
+  rows.push({ label: t('stats.subtitle_delay'), value: delay(snapshot.subtitle_delay) });
 
   return (
     <aside

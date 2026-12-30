@@ -60,7 +60,7 @@ const ROTATIONS = [0, 90, 180, 270] as const;
 
 function trackLabel(track: TrackInfo, unnamed: string): string {
   const parts = [track.title, track.lang?.toUpperCase(), track.codec?.toUpperCase()].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : unnamed;
+  return parts.length > 0 ? parts.join(', ') : unnamed;
 }
 
 export interface PlayerContextMenuProps {

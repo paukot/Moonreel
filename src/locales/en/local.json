@@ -3,17 +3,17 @@
   "scan": "Scan folders",
   "scanning": "Scanning…",
   "add_folder": "Add folder",
-  "no_folders": "No media folders added yet. Point Moonreel at your anime folder to index it read-only.",
+  "no_folders": "No folder yet. Add the one with your anime: Moonreel only reads it.",
   "empty_filtered": "No local anime match your current filter.",
   "filter_placeholder": "Filter your library…",
-  "clean_missing": "Clean up {{count}} missing",
-  "missing_cleaned": "Removed {{count}} missing entries from the library index.",
+  "clean_missing": "Clean up {{count, number}} missing",
+  "missing_cleaned": "Removed {{count, number}} missing files from My Library.",
   "badge": {
-    "episodes": "{{count}} eps",
+    "episodes": "{{count, number}} eps",
     "movie": "Movie",
     "on_disk": "On disk",
-    "on_disk_episodes": "On disk · {{count}} eps",
-    "on_disk_movie": "On disk · Movie"
+    "on_disk_episodes": "{{count, number}} eps on disk",
+    "on_disk_movie": "Movie on disk"
   },
   "episodes_on_disk_one": "{{count, number}} episode on disk",
   "episodes_on_disk_other": "{{count, number}} episodes on disk",
@@ -46,7 +46,7 @@
   "show": {
     "reveal_folder": "Reveal in folder",
     "extras": "Extras & Specials",
-    "variants": "{{count}} cuts",
+    "variants": "{{count, number}} cuts",
     "no_local_files": "No local video files matched to this show yet.",
     "manage_folders": "Manage folders",
     "not_here": "Not on this computer"

@@ -195,7 +195,7 @@
   },
   "players": {
     "title": "Players",
-    "subtitle": "Detected backends, in-window libmpv options, external mpv, and custom commands.",
+    "subtitle": "The video players on this computer, and what each is started with.",
     "found": "Players on this computer",
     "found_note": "Choose the default player below. In-window playback uses libmpv; external players open in their own window.",
     "rescan": "Re-scan players",
@@ -448,7 +448,7 @@
   },
   "privacy": {
     "title": "Privacy",
-    "subtitle": "Every network endpoint Moonreel contacts and local history controls.",
+    "subtitle": "What Moonreel contacts, and what it remembers of your watching.",
     "intro": "No account, no telemetry and no crash reports. Moonreel goes online only as this table says, and each address sees your IP address.",
     "columns": {
       "host": "Where",
@@ -488,7 +488,7 @@
   },
   "advanced": {
     "title": "Advanced",
-    "subtitle": "Network proxy, cache budget, diagnostics, and full reset.",
+    "subtitle": "Proxy, room for pictures, the log, and a full reset.",
     "proxy": {
       "label": "Proxy",
       "help": "An http, https or socks5 address for AniList, AniSkip, trackers and updates. Empty follows the system.",
@@ -627,7 +627,7 @@
   },
   "groups": {
     "app": "Interface",
-    "watching": "Library & Watching",
+    "watching": "Library and watching",
     "system": "System"
   }
 }

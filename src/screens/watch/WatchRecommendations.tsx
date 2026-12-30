@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "More like this" (AniList Recommendations) and Related franchise cards for the Watch sidebar.
-import { HardDrive, Star } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { Recommendation } from '../../api/bindings/Recommendation';
 import type { Relation } from '../../api/bindings/Relation';
 import { anilistPicture, coverOf, type PictureSource } from '../../api/images';
+import { useSettings } from '../../app/queries';
+import { Facts } from '../../components/Facts';
 import { Picture } from '../../components/Picture';
 import { Badge } from '../../components/ui/Badge';
+import { useDiskBadge } from '../../features/home/cards';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
+import { FORMATS, showTitle, titleLang } from '../../features/show/facts';
+import { RELATIONS } from '../../features/show/relations';
 
 function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: string | null; color?: string | null }) {
   const [failed, setFailed] = useState(false);
@@ -43,6 +48,57 @@ function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: s
   );
 }
 
+/** A show that leads to its page. */
+function ShowLink({
+  id,
+  title,
+  facts,
+  assetUrl,
+  color,
+}: {
+  id: AnilistId;
+  title: string;
+  facts: readonly (string | false | undefined)[];
+  assetUrl?: string | null;
+  color?: string | null;
+}) {
+  const onDisk = useDiskBadge()(useLocalAvailabilityMap().get(id)?.availability, true);
+  return (
+    <li>
+      <Link
+        to={`/show/${id}`}
+        className="flex items-center gap-3 rounded-xl p-1.5 transition-colors duration-(--duration-fast) hover:bg-surface-3"
+      >
+        <Thumb anilistId={id} assetUrl={assetUrl} color={color} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span lang={titleLang(title)} className="line-clamp-2 text-body font-medium text-text">
+            {title}
+          </span>
+          <span className="text-caption text-text-muted">
+            <Facts facts={facts.filter((fact): fact is string => !!fact)} />
+          </span>
+          {onDisk && (
+            <span className="flex pt-0.5">
+              <Badge icon={onDisk.icon} tone={onDisk.tone}>
+                {onDisk.label}
+              </Badge>
+            </span>
+          )}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function Shows({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-2 p-4">
+      <h2 className="text-heading">{title}</h2>
+      <ul className="flex flex-col gap-2">{children}</ul>
+    </section>
+  );
+}
+
 export const WatchRecommendations = memo(function WatchRecommendations({
   recommendations,
   relations,
@@ -50,92 +106,50 @@ export const WatchRecommendations = memo(function WatchRecommendations({
   recommendations: readonly Recommendation[];
   relations: readonly Relation[];
 }) {
-  const { t } = useTranslation(['player', 'local', 'show']);
-  const localMap = useLocalAvailabilityMap();
+  const { t, i18n } = useTranslation(['player', 'show']);
+  const language = useSettings().data?.['ui.title_language'] ?? 'english';
+  const score = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1 });
+  const titled = (show: Recommendation | Relation) =>
+    showTitle({ ...show, title_native: null }, language) ?? t('show:untitled');
+  const formatOf = ({ format }: Recommendation | Relation) => {
+    const known = FORMATS[format as keyof typeof FORMATS];
+    return known && t(known);
+  };
 
   return (
     <>
       {recommendations.length > 0 && (
-        <section className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-2 p-4">
-          <h2 className="text-heading">{t('overlay.more_like_this')}</h2>
-          <ul className="flex flex-col gap-2">
-            {recommendations.slice(0, 8).map((rec) => {
-              const avail = localMap.get(rec.anilist_id)?.availability;
-              return (
-                <li key={rec.anilist_id}>
-                  <Link
-                    to={`/show/${rec.anilist_id}`}
-                    className="flex items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-surface-3"
-                  >
-                    <Thumb anilistId={rec.anilist_id} assetUrl={rec.cover_url} color={rec.cover_color} />
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <p className="line-clamp-2 text-body font-medium text-text">
-                        {rec.title_english ?? rec.title_romaji}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2 text-caption text-text-muted">
-                        {rec.format && <span>{rec.format}</span>}
-                        {rec.episodes_total != null && (
-                          <span>{t('show:episode_count_short', { count: rec.episodes_total })}</span>
-                        )}
-                        {rec.score != null && (
-                          <span className="inline-flex items-center gap-0.5 text-accent">
-                            <Star className="size-3" aria-hidden="true" />
-                            {t('show:score_percent', { score: rec.score })}
-                          </span>
-                        )}
-                      </div>
-                      {avail?.has_files && (
-                        <div className="pt-0.5">
-                          <Badge icon={<HardDrive />} tone="accent">
-                            {avail.movie_count > 0 && avail.episode_count === 0
-                              ? t('local:badge.on_disk_movie')
-                              : avail.episode_count > 0
-                                ? t('local:badge.on_disk_episodes', { count: avail.episode_count })
-                                : t('local:badge.on_disk')}
-                          </Badge>
-                        </div>
-                      )}
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <Shows title={t('overlay.more_like_this')}>
+          {recommendations.slice(0, 8).map((show) => (
+            <ShowLink
+              key={show.anilist_id}
+              id={show.anilist_id}
+              title={titled(show)}
+              facts={[
+                formatOf(show),
+                show.episodes_total !== null && t('show:episode_count_short', { count: show.episodes_total }),
+                show.score !== null && t('show:score', { score: score.format(show.score / 10) }),
+              ]}
+              assetUrl={show.cover_url}
+              color={show.cover_color}
+            />
+          ))}
+        </Shows>
       )}
 
       {relations.length > 0 && (
-        <section className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-2 p-4">
-          <h2 className="text-heading">{t('overlay.related')}</h2>
-          <ul className="flex flex-col gap-2">
-            {relations.slice(0, 6).map((rel) => {
-              const avail = localMap.get(rel.anilist_id)?.availability;
-              return (
-                <li key={rel.anilist_id}>
-                  <Link
-                    to={`/show/${rel.anilist_id}`}
-                    className="flex items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-surface-3"
-                  >
-                    <Thumb anilistId={rel.anilist_id} />
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <p className="truncate text-body font-medium text-text">
-                        {rel.title_english ?? rel.title_romaji}
-                      </p>
-                      <p className="text-caption text-text-muted">{rel.relation}</p>
-                      {avail?.has_files && (
-                        <div className="pt-0.5">
-                          <Badge icon={<HardDrive />} tone="accent">
-                            {t('local:badge.on_disk')}
-                          </Badge>
-                        </div>
-                      )}
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <Shows title={t('overlay.related')}>
+          {relations.slice(0, 6).map((show) => (
+            <ShowLink
+              key={show.anilist_id}
+              id={show.anilist_id}
+              title={titled(show)}
+              facts={[t(RELATIONS[show.relation as keyof typeof RELATIONS] ?? RELATIONS.OTHER), formatOf(show)]}
+              assetUrl={show.cover_url}
+              color={show.cover_color}
+            />
+          ))}
+        </Shows>
       )}
     </>
   );

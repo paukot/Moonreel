@@ -91,7 +91,7 @@ function SubtitleColorRow() {
                   }
                 }}
                 className={cn(
-                  'size-7 rounded-full border-2 transition-transform',
+                  'size-9 rounded-full border-2 transition-transform duration-(--duration-fast) controller:size-12',
                   preset.swatch,
                   active ? 'scale-110 border-accent ring-2 ring-accent/40' : 'border-border hover:scale-105',
                 )}

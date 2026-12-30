@@ -166,7 +166,7 @@ Notes for the builder:
   root's font size, which the text-scale setting changes, and a rem in a viewport query is
   the browser's own. They replace Tailwind's container sizes, whose names they share: so
   `max-w-md` and the like are not for use, and widths are steps of the spacing
-  (`max-w-112`). `scripts/theme-names.test.mjs` refuses both a width by name and a container
+  (`max-w-112`). `scripts/theme-names.test.mjs` refuses a transition without a duration of the theme, a width by name and a container
   query the theme does not have. Tailwind's viewport variants (`md:`) are still there for the
   screens that have not moved to the classes.
 - A style under `fluid` grows in a straight line from the size given there, at the first

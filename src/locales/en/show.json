@@ -97,7 +97,7 @@
     "favorites": "Favorites",
     "hashtag": "Hashtag",
     "tags": "Tags",
-    "show_spoilers": "Show spoiler tags ({{count}})",
+    "show_spoilers": "Show spoiler tags ({{count, number}})",
     "hide_spoilers": "Hide spoiler tags",
     "tag_rank": "{{rank}}%",
     "sources": {
@@ -167,8 +167,8 @@
   "select": "Select",
   "select_done": "Done",
   "unwatched_only": "Unwatched only",
-  "selected_one": "{{count}} selected",
-  "selected_other": "{{count}} selected",
+  "selected_one": "{{count, number}} selected",
+  "selected_other": "{{count, number}} selected",
   "mark_watched": "Mark watched",
   "mark_unwatched": "Mark unwatched",
   "jump": "Jump to episode",
@@ -181,8 +181,8 @@
     "many": "Mark episodes {{from}}–{{to}} as watched too?",
     "accept": "Mark watched",
     "dismiss": "Not now",
-    "count_one": "Mark {{count}} earlier episode as watched too?",
-    "count_other": "Mark {{count}} earlier episodes as watched too?"
+    "count_one": "Mark {{count, number}} earlier episode as watched too?",
+    "count_other": "Mark {{count, number}} earlier episodes as watched too?"
   },
   "match_to_anilist": "Match to AniList",
   "wrong_show": {

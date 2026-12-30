@@ -37,7 +37,7 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 
 function trackLabel(track: TrackInfo, fallback: string): string {
   const parts = [track.title, track.lang?.toUpperCase(), track.codec?.toUpperCase()].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : fallback;
+  return parts.length > 0 ? parts.join(', ') : fallback;
 }
 
 export function WatchControls({

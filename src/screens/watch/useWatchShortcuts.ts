@@ -13,7 +13,7 @@ const ZOOM_STEPS = [0, 0.1, 0.25, 0.5] as const;
 
 function trackName(track: TrackInfo, fallback: string): string {
   const parts = [track.title, track.lang?.toUpperCase()].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : fallback;
+  return parts.length > 0 ? parts.join(', ') : fallback;
 }
 
 function nextTrackInCycle(tracks: TrackInfo[]): TrackInfo | null {

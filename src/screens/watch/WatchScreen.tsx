@@ -21,6 +21,7 @@ import { IconButton } from '../../components/ui/IconButton';
 import { cn } from '../../components/ui/cn';
 import { sendPlayer } from '../../features/player/play';
 import { usePlayerStore } from '../../features/player/store';
+import { Facts } from '../../components/Facts';
 import { cardFacts } from '../../features/show/facts';
 import { wantedShow } from '../../features/show/show';
 import { PlayerContextMenu } from './PlayerContextMenu';
@@ -285,7 +286,7 @@ export function WatchScreen() {
   const skipKey = snapshot.skip_offer ? SKIP_LABEL[snapshot.skip_offer.kind] : null;
   const info = catalog?.info;
   const poster = anilistId !== null ? safeImg(() => coverOf(anilistId)) : null;
-  const facts = info ? cardFacts(info).join(' · ') : '';
+  const episodeName = t('overlay.episode', { episode: snapshot.episode });
 
   const stageOverlay = (
     <>
@@ -311,11 +312,11 @@ export function WatchScreen() {
               onClick={handleExitFullscreen}
             />
             <div className="min-w-0">
-              <ScreenHeading>{snapshot.title}</ScreenHeading>
+              <ScreenHeading>
+                <span className="line-clamp-1">{snapshot.title}</span>
+              </ScreenHeading>
               <p className="truncate text-caption text-on-video/80">
-                {currentFile?.title
-                  ? `${t('overlay.episode', { episode: snapshot.episode })} · ${currentFile.title}`
-                  : t('overlay.episode', { episode: snapshot.episode })}
+                <Facts facts={[episodeName, ...(currentFile?.title ? [currentFile.title] : [])]} />
               </p>
             </div>
           </div>
@@ -397,7 +398,7 @@ export function WatchScreen() {
           {paused && (
             <span
               aria-hidden="true"
-              className="flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas shadow-raised transition-transform hover:scale-105"
+              className="flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas shadow-raised"
             >
               <Play className="ms-1 size-7 fill-current" />
             </span>
@@ -449,7 +450,7 @@ export function WatchScreen() {
 
   const dim = lightsOff
     ? 'opacity-20 hover:opacity-100 transition-opacity duration-(--duration-base)'
-    : 'transition-opacity';
+    : 'transition-opacity duration-(--duration-base)';
 
   return (
     <div ref={scrollerRef} className="@container h-dvh overflow-y-auto bg-transparent select-none">
@@ -460,12 +461,14 @@ export function WatchScreen() {
         <div className="flex min-w-0 items-center gap-3">
           <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={handleBack} />
           <div className="min-w-0">
-            <ScreenHeading>{snapshot.title}</ScreenHeading>
+            <ScreenHeading>
+              <span className="line-clamp-1">{snapshot.title}</span>
+            </ScreenHeading>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[2400px] flex-col gap-4 bg-transparent p-4 @md:flex-row @md:items-start @lg:gap-6 @lg:p-6">
+      <main className="mx-auto flex w-full max-w-600 flex-col gap-4 bg-transparent p-4 @md:flex-row @md:items-start @lg:gap-6 @lg:p-6">
         <div data-nav-group="episode" className="flex min-w-0 flex-1 flex-col gap-4">
           <section className="overflow-hidden rounded-xl border border-border/70 bg-transparent">
             <div
@@ -473,7 +476,7 @@ export function WatchScreen() {
               onMouseMove={revealControls}
               onClick={revealControls}
               className={cn(
-                'relative flex aspect-video w-full flex-col justify-between overflow-hidden',
+                'relative isolate flex aspect-video w-full flex-col justify-between overflow-hidden',
                 embedded ? 'bg-transparent' : 'bg-video',
                 showChrome ? '' : 'cursor-none',
               )}
@@ -506,12 +509,14 @@ export function WatchScreen() {
             )}
             <div className="flex min-w-48 flex-1 flex-col gap-1">
               <h2 className="text-title text-text">
-                {currentFile?.title
-                  ? `${t('overlay.episode', { episode: snapshot.episode })} · ${currentFile.title}`
-                  : t('overlay.episode', { episode: snapshot.episode })}
+                <Facts facts={[episodeName, ...(currentFile?.title ? [currentFile.title] : [])]} />
               </h2>
               <p className="text-body font-medium text-text-secondary">{snapshot.title}</p>
-              {facts && <p className="text-caption text-text-muted">{facts}</p>}
+              {info && (
+                <p className="text-caption text-text-muted">
+                  <Facts facts={cardFacts(info)} />
+                </p>
+              )}
               {currentFile?.synopsis && (
                 <p className="mt-1 line-clamp-3 text-body text-text-secondary">{currentFile.synopsis}</p>
               )}
@@ -523,7 +528,11 @@ export function WatchScreen() {
                 )}
                 {currentFile?.resolution && (
                   <span className="rounded-full bg-surface-3 px-2.5 py-1 text-caption text-text-secondary">
-                    {[currentFile.resolution, currentFile.codec, currentFile.audio].filter(Boolean).join(' · ')}
+                    <Facts
+                      facts={[currentFile.resolution, currentFile.codec, currentFile.audio].filter(
+                        (fact) => fact !== null,
+                      )}
+                    />
                   </span>
                 )}
               </div>

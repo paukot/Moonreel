@@ -16,7 +16,7 @@ afterEach(() => {
   useInputModeStore.setState(useInputModeStore.getInitialState(), true);
 });
 
-const hints = () => screen.findByRole('group', { name: 'Controller hints' });
+const hints = () => screen.findByRole('region', { name: 'Controller hints' });
 /** A button and what it does, as they are read out one after the other. */
 const says = async (hint: string) => waitFor(async () => expect((await hints()).textContent).toContain(hint));
 

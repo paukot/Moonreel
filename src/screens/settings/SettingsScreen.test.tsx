@@ -38,7 +38,7 @@ it('names the settings, the page that is open, local folders, and export/import 
   const pages = screen.getByRole('navigation', { name: 'Settings pages' });
   expect(within(pages).getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
   for (const [group, first] of [
-    ['Library & Watching', 'Library'],
+    ['Library and watching', 'Library'],
     ['Interface', 'General'],
     ['System', 'Privacy'],
   ]) {

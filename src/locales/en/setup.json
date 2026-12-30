@@ -4,7 +4,7 @@
   "finish": "Finish",
   "welcome": {
     "title": "Moonreel",
-    "source": "Moonreel is a local-first desktop anime library and video player wrapper. Your media folders stay strictly read-only.",
+    "source": "Moonreel plays the anime on this computer and keeps your place in it. It only reads your folders, and never changes a file in them.",
     "accept": "I understand that Moonreel plays my local media files and fetches metadata from AniList and Kitsu.",
     "what": "What does this mean?"
   },

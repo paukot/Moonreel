@@ -97,9 +97,8 @@ function Hints() {
   const make = chosen === 'auto' ? (used ?? (onDeck ? 'steamdeck' : 'xbox')) : chosen;
 
   return (
-    <div
+    <section
       ref={bar}
-      role="group"
       aria-label={t('controller.hints_label')}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-(--z-video) flex flex-wrap items-center justify-center gap-x-6 gap-y-1 border-t border-border bg-surface-1 px-4 py-2 text-caption text-text-secondary"
     >
@@ -113,6 +112,6 @@ function Hints() {
           <span>{label}</span>
         </span>
       ))}
-    </div>
+    </section>
   );
 }

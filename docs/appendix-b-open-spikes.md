@@ -15,7 +15,7 @@ not used again.
 
 **Who runs them.** Most spikes use no network or only public APIs, and whoever builds the
 app can run them. S9, S11 and the signed-in parts of S12 and S21 need a real account with a
-service: a person signs in, never an agent. S15, S18, S27 and what is left of S8 and S19
+service: a person signs in, never an agent. S15, S18 and what is left of S8 and S19
 need a Steam Deck or a graphics card that the build machine does not have.
 
 | ID | Question | State | Needed before | Risk if wrong |
@@ -36,7 +36,7 @@ need a Steam Deck or a graphics card that the build machine does not have.
 | [S24](#s24-a-floating-bar-and-artwork) | Does a bar floating over the content leave focus clear, and does a picture behind a long grid scroll evenly? | Closed | | Medium |
 | [S25](#s25-caching-of-moonreel-img) | Does WebKitGTK cache a custom scheme's answers when told to? | Closed | [Stage B](16-roadmap.md#stage-b-foundations) | Medium |
 | [S26](#s26-the-redirect-myanimelist-accepts) | Which redirect does MyAnimeList accept? | Closed by reading | Stage D | Medium |
-| [S27](#s27-view-transitions-in-the-linux-webview) | Does WebKitGTK run same-document view transitions smoothly on a Steam Deck? | Open | Stage E | Low |
+| [S27](#s27-view-transitions-in-the-linux-webview) | Does WebKitGTK run same-document view transitions smoothly on a Steam Deck? | Done: no, by the limit set, on a faster machine too. A new screen fades in | Stage E | Low |
 
 ---
 
@@ -523,3 +523,20 @@ when a transition is cut short by the next one.
 **If it fails, or only on the Deck:** routes cross-fade by opacity alone, which
 [`DESIGN.md`](../DESIGN.md#motion--micro-interaction) allows already, and nothing grows
 from one screen into the next.
+
+### Result: 2026-12-30, tried on the build machine; not smooth enough
+
+WebKitGTK 2.54 in a window of 1280×800 under `gamescope` at 60 Hz, with a development build of the
+page and the mock host, on a desktop graphics card (Radeon RX 9070):
+
+| What ran, 20 times each | Frames | Over 25 ms | Longest |
+|---|---|---|---|
+| Nothing, for a second | 61 | 0 | 17 ms |
+| A change of route, nothing animated | 446 | 12 | 56 ms |
+| The same as a cross-fade by view transition | 383 | 21 | 63 ms |
+| A poster growing into the show page and back | 424 | 21 | 71 ms |
+
+The API is there, and a transition cut short by the next one ends cleanly. But each one holds a
+frame while the page is captured, on top of the work of drawing the new screen, and it fails the
+limit on a machine far faster than a Steam Deck. So a new screen fades in by opacity alone, and
+nothing grows from one screen into the next. A Deck was not tried, and need not be for this.

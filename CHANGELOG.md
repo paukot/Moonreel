@@ -95,6 +95,9 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 
 ### Fixed
 
+- On the watch screen, the shows beside the video have the titles you chose in the settings, and the player's
+  controls no longer lie over the title when the page is scrolled.
+- With reduced motion, nothing turns or slides any more but the sign that something is waited for.
 - A folder that was not matched to a show opens on a page of its own from the player bar. It said that
   there was no such show.
 - The next airing of a show you are watching stays up to date without opening its page.

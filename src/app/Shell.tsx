@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Suspense, useLayoutEffect, useRef, useState } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { cn } from '../components/ui/cn';
 import { useHeightVariable } from '../components/useHeightVariable';
 import { useScanProgressListener } from '../features/local/scanStore';
@@ -23,6 +23,8 @@ export function Shell() {
       state.snapshot.state !== 'idle' &&
       state.snapshot.state !== 'error',
   );
+  const location = useLocation();
+  const [first] = useState(location);
   useScrollRestoration(screen);
   useScanProgressListener();
   // The screen begins below what lies over it, which is as tall as its banner and the text size
@@ -55,6 +57,7 @@ export function Shell() {
         </div>
         <main
           ref={screen}
+          data-went={location === first ? undefined : ''}
           className={cn(
             'relative isolate min-h-0 flex-1 scroll-pt-(--shell-top) overflow-auto px-(--page-padding) pt-(--page-top) pb-8 [--page-top:calc(var(--shell-top)+(--spacing(6)))]',
             // The end of a page, and what has the focus, come clear of the mini player.

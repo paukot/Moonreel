@@ -96,7 +96,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
       )}
 
       {gridView ? (
-        <ul className="grid max-h-[520px] grid-cols-5 gap-1.5 overflow-y-auto p-3 @lg:max-h-[740px] @xl:max-h-[940px]">
+        <ul className="grid max-h-130 grid-cols-5 gap-1.5 overflow-y-auto p-3 @lg:max-h-185 @xl:max-h-235">
           {episodes.map((ep) => {
             const current = ep.episode === currentEpisode;
             return (
@@ -106,7 +106,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
                   aria-current={current ? 'true' : undefined}
                   onClick={() => onPlay(ep)}
                   className={cn(
-                    'flex h-10 w-full items-center justify-center rounded-lg text-label tabular-nums transition-colors',
+                    'flex h-10 w-full items-center justify-center rounded-lg text-label tabular-nums transition-colors duration-(--duration-fast) controller:h-12',
                     current
                       ? 'bg-accent font-semibold text-on-accent'
                       : ep.watched
@@ -148,7 +148,7 @@ function EpisodeListItem({
       aria-current={current ? 'true' : undefined}
       onClick={() => onPlay(ep)}
       className={cn(
-        'flex w-full items-start gap-3 rounded-xl p-2 text-start transition-colors',
+        'flex w-full items-start gap-3 rounded-xl p-2 text-start transition-colors duration-(--duration-fast)',
         current ? 'bg-accent-subtle ring-1 ring-accent' : 'bg-surface-1/60 hover:bg-surface-3',
       )}
     >
@@ -159,7 +159,7 @@ function EpisodeListItem({
           width={{ base: 28, '2xl': 36, wide: 42 }}
           className="w-28 rounded-lg @lg:w-36 @xl:w-42"
         />
-        <span className="rounded absolute start-1.5 bottom-1.5 bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-text tabular-nums">
+        <span className="absolute start-1.5 bottom-1.5 rounded-sm bg-canvas/85 px-1.5 py-0.5 text-caption font-semibold text-text tabular-nums">
           {t('overlay.ep_badge', { episode: ep.episode })}
         </span>
       </div>
@@ -173,10 +173,18 @@ function EpisodeListItem({
         {ep.synopsis ? (
           <p className="line-clamp-2 text-caption text-text-secondary">{ep.synopsis}</p>
         ) : (
-          <span className="truncate text-caption text-text-muted">{ep.fileName}</span>
+          <span className={cn('truncate text-caption', current ? 'text-text-secondary' : 'text-text-muted')}>
+            {ep.fileName}
+          </span>
         )}
-        <div className="flex flex-wrap items-center gap-2 text-caption text-text-muted">
-          {ep.resolution && <span>{[ep.resolution, ep.codec].filter(Boolean).join(' · ')}</span>}
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-2 text-caption',
+            current ? 'text-text-secondary' : 'text-text-muted',
+          )}
+        >
+          {ep.resolution && <span>{ep.resolution}</span>}
+          {ep.codec && <span>{ep.codec}</span>}
           {ep.airdate && <span className="ms-auto tabular-nums">{ep.airdate}</span>}
         </div>
       </div>
@@ -203,7 +211,7 @@ function EpisodeListView(props: ListProps) {
   const { episodes, currentEpisode, ...rest } = props;
   if (episodes.length <= VIRTUALIZE_THRESHOLD) {
     return (
-      <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5 @lg:max-h-[760px] @xl:max-h-[960px]">
+      <ul className="flex max-h-135 flex-col gap-2 overflow-y-auto p-2.5 @lg:max-h-190 @xl:max-h-240">
         {episodes.map((ep) => (
           <li key={ep.episode}>
             <EpisodeListItem {...rest} ep={ep} current={ep.episode === currentEpisode} />
@@ -230,7 +238,7 @@ function VirtualizedEpisodeListView({ episodes, currentEpisode, ...rest }: ListP
   const rows = virtualizer.getVirtualItems();
 
   return (
-    <div ref={scrollRef} className="max-h-[540px] overflow-y-auto p-2.5 @lg:max-h-[760px] @xl:max-h-[960px]">
+    <div ref={scrollRef} className="max-h-135 overflow-y-auto p-2.5 @lg:max-h-190 @xl:max-h-240">
       <ul className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {rows.map((vRow) => {
           const ep = episodes[vRow.index]!;

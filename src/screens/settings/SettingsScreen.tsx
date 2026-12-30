@@ -211,10 +211,7 @@ export function SettingsScreen() {
           <nav aria-label={t('pages')} className="flex flex-col gap-5">
             {filteredGroups.map(({ group, pages }) => (
               <div key={group} className="flex flex-col gap-1">
-                <p
-                  id={`settings-${group}`}
-                  className="px-3 text-caption font-semibold tracking-wider text-text-muted uppercase"
-                >
+                <p id={`settings-${group}`} className="px-3 text-caption font-semibold text-text-muted">
                   {t(group)}
                 </p>
                 <ul aria-labelledby={`settings-${group}`} className="flex flex-col gap-0.5">
@@ -228,7 +225,7 @@ export function SettingsScreen() {
                           state={{ heading: 'settings-page' }}
                           className={({ isActive }) =>
                             cn(
-                              'flex min-h-9 items-center gap-2.5 rounded-lg px-3 py-1.5 text-label wrap-anywhere transition-colors controller:min-h-12',
+                              'flex min-h-9 items-center gap-2.5 rounded-lg px-3 py-1.5 text-label wrap-anywhere transition-colors duration-(--duration-fast) controller:min-h-12',
                               isActive
                                 ? 'bg-accent-subtle font-medium text-accent'
                                 : 'text-text-secondary hover:bg-surface-3 hover:text-text',

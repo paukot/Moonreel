@@ -78,6 +78,22 @@
     --animate-shimmer: none;
   }
 
+  /* A sign of work that has words beside it. Only the spinner is alone, and keeps turning. */
+  [data-motion='reduced'] .lucide-refresh-cw {
+    animation: none;
+  }
+
+  /*
+   * A new screen fades in. Only what a person goes to: the first one is there with the window.
+   */
+  main[data-went] > * {
+    transition: opacity var(--duration-slow) var(--ease-standard);
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
   /* The focus ring of DESIGN.md (Shapes), for everything that can be focused. */
   :focus-visible,
   [data-input='keyboard'] :focus {

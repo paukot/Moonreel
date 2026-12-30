@@ -126,15 +126,34 @@ it.each([
   expect(strangers(`className="${name}"`)).toEqual(strange);
 });
 
-it('has no class in src/ that is built on a name the theme does not have', () => {
+/** What `look` finds in the sources of the interface. */
+function foundIn(look) {
   const folder = new URL('../src/', import.meta.url);
   const files = fs
     .readdirSync(folder, { recursive: true })
     .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !/^api\/|\.generated\./.test(name));
+  return files.flatMap((name) => look(fs.readFileSync(new URL(name, folder), 'utf8')).map((one) => `${name}: ${one}`));
+}
 
-  const found = files.flatMap((name) =>
-    strangers(fs.readFileSync(new URL(name, folder), 'utf8')).map((stranger) => `${name}: ${stranger}`),
-  );
+it('has no class in src/ that is built on a name the theme does not have', () => {
+  expect(foundIn(strangers)).toEqual([]);
+});
 
-  expect(found).toEqual([]);
+/** Movement that a reduced motion could not shorten, or that moves whatever happens to change. */
+const untimed = (source) =>
+  [...source.matchAll(TEXT)]
+    .map(([, ...kinds]) => kinds.find((kind) => kind !== undefined))
+    .filter((text) => /(?<![\w-])transition-[a-z[]/.test(text))
+    .filter((text) => text.includes('transition-all') || !text.includes('duration-(--duration-'));
+
+it.each([
+  ['transition-colors', true],
+  ['transition-all duration-(--duration-fast)', true],
+  ['transition-opacity duration-(--duration-fast)', false],
+])('tells whether the transition is untimed: %s', (name, is) => {
+  expect(untimed(`className="flex ${name}"`)).toHaveLength(is ? 1 : 0);
+});
+
+it('has no transition in src/ without a duration of the theme', () => {
+  expect(foundIn(untimed)).toEqual([]);
 });

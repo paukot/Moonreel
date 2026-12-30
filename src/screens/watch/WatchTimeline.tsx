@@ -106,7 +106,7 @@ export function WatchTimeline({
       )}
 
       {/* Visual track */}
-      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-on-video/25 transition-all duration-(--duration-fast) group-focus-within/timeline:ring-2 group-focus-within/timeline:ring-focus group-focus-within/timeline:ring-offset-2 group-hover/timeline:h-2">
+      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-on-video/25 group-focus-within/timeline:ring-2 group-focus-within/timeline:ring-focus group-focus-within/timeline:ring-offset-2 group-hover/timeline:h-2">
         {hover && (
           <span
             aria-hidden="true"

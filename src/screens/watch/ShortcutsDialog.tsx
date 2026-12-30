@@ -23,16 +23,16 @@ const GROUPS = [
     titleKey: 'shortcuts.group_seeking',
     rows: [
       { keys: 'Shift + ← / →', labelKey: 'shortcuts.seek_tiny' },
-      { keys: '← / → · Alt + ← / →', labelKey: 'shortcuts.seek_small' },
+      { keys: '← / →, Alt + ← / →', labelKey: 'shortcuts.seek_small' },
       { keys: 'Ctrl + ← / →', labelKey: 'shortcuts.seek_medium' },
       { keys: 'Ctrl + Alt + ← / →', labelKey: 'shortcuts.seek_long' },
-      { keys: 'Shift + N / P · PgUp / PgDn', labelKey: 'shortcuts.chapters' },
+      { keys: 'Shift + N / P, PgUp / PgDn', labelKey: 'shortcuts.chapters' },
     ],
   },
   {
     titleKey: 'shortcuts.group_audio_subs',
     rows: [
-      { keys: '↑ / ↓ · Ctrl + ↑ / ↓', labelKey: 'shortcuts.volume' },
+      { keys: '↑ / ↓, Ctrl + ↑ / ↓', labelKey: 'shortcuts.volume' },
       { keys: 'M', labelKey: 'shortcuts.mute' },
       { keys: 'B', labelKey: 'shortcuts.audio_track' },
       { keys: 'J / K', labelKey: 'shortcuts.audio_delay' },
@@ -64,7 +64,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
       title={t('shortcuts.title')}
       actions={<Button onClick={() => onOpenChange(false)}>{t('common:close')}</Button>}
     >
-      <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pe-1">
+      <div className="flex flex-col gap-4">
         {GROUPS.map((group) => (
           <section key={group.titleKey} className="flex flex-col gap-2">
             <h3 className="text-caption font-semibold text-text-muted">{t(group.titleKey)}</h3>

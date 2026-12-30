@@ -233,8 +233,8 @@ button that plays the group's first file and one that shows it in its folder (`l
 A press on the row opens the dialog "Match “…”", which searches AniList for the parsed title and then
 for what is typed (`catalog_search_metadata`). A press on a show settles it (`local_group_match`).
 
-States: without folders "No media folders added yet. Point Moonreel at your anime folder
-to index it read-only." with "Add folder"; skeletons in the shape of each tab; an error box with
+States: without folders "No folder yet. Add the one with your anime: Moonreel only reads
+it." with "Add folder"; skeletons in the shape of each tab; an error box with
 "Retry"; "No local anime match your current filter." with "Clear filters"; "No files yet. Scan your
 folders to see what takes up space."; "Everything in your library is matched to AniList."
 
@@ -754,7 +754,7 @@ go, such as a proxy or the user's own command.
 
 | Group | Page | Holds | Reset |
 |---|---|---|---|
-| Library & Watching | Library | Folders: "Add folder", "Scan folders", a switch and "Remove" for each. Scan on start-up, watch the folders, add shows to Watching, move finished shows to Completed, how far back "Continue watching" looks, notifications. "Export library" and "Import library" (`library_export`, `library_import`) | yes |
+| Library and watching | Library | Folders: "Add folder", "Scan folders", a switch and "Remove" for each. Scan on start-up, watch the folders, add shows to Watching, move finished shows to Completed, how far back "Continue watching" looks, notifications. "Export library" and "Import library" (`library_export`, `library_import`) | yes |
 | | Playback | Default player, hardware decoding, pause when minimised, volume, speed. Languages of sound and subtitles, subtitle size, colour and outline. Resume, "Watched after", seek steps. Next episode and its countdown. AniSkip and the three automatic skips | yes |
 | | Players | The players found, each with its path, version, "Ready" or "Not found", and "Use as default"; "Re-scan players". The in-window player: "Load user mpv.conf". mpv: program, the Flatpak switch, extra arguments, the three keys. VLC and Syncplay programs (`settings_choose_path`). The user's own player: name and command | yes |
 | | Trackers | A card each for AniList and MyAnimeList: "Sign in with …" opens the browser (`trackers_begin_login`), and the card waits for it with "Cancel" and a way to paste the answer (`trackers_finish_login`). "Use my own client ID" opens a field and the redirect addresses to register; it is open where no client is built in, and where the service has taken back the one that was used ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). After a sign-in: how many shows are only here, only there, the same and different (`trackers_compare`), "Merge the lists" and "Not now" ([08](08-metadata-and-trackers.md#the-first-sync)). From 14 days before a sign-in ends, its date and the sign-in button again. The card of MyAnimeList says in a line what its service does not let other apps have. Then "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, sync notes, whose scores are written (with both connected), how often to pull. Conflicts, each as a table of the fields that differ with both sides, "Keep mine" and "Keep AniList's" (`trackers_conflict_resolve`). "Not on MyAnimeList" and "Not on AniList": the shows of the lists that have no entry on a tracker (`trackers_missing`) | yes |
