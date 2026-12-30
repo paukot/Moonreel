@@ -11,11 +11,12 @@ import { Mark } from '../components/ui/Mark';
 import { Menu, MenuLink } from '../components/ui/Menu';
 import { Tooltip } from '../components/ui/Tooltip';
 import { useScanStore } from '../features/local/scanStore';
+import { NotificationBell } from '../features/notifications/NotificationBell';
 import { inSettings, isCurrent, MAIN_BAR, PAGES, type Page } from './pages';
 import { openSearch } from './search';
 
 /**
- * The one bar over every screen: the mark and the pages, then search and the menu with the
+ * The one bar over every screen: the mark and the pages, then search, the bell and the menu with the
  * settings. It gives way by the layout class: the pages are in a menu, then icons, then have all
  * their labels.
  */
@@ -50,6 +51,7 @@ export function TopNav() {
         <div className="flex flex-1 items-center justify-end gap-2">
           <ScanIndicator />
           <SearchButton />
+          <NotificationBell />
           <ProfileMenu />
         </div>
       </nav>

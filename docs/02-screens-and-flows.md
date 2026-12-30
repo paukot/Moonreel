@@ -49,6 +49,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/studio/:id`, `/staff/:id`, `/character/:id` | A studio, a person, a character, by AniList's number | |
 | `/watchlist` | My List | My List |
 | `/history` | History | History |
+| `/stats` | Statistics | A button on History |
 | `/settings/:page?` | Settings | The menu at the end |
 | `/watch` | The watch screen, outside the shell | |
 | `/setup` | First-run setup, outside the shell | |
@@ -71,7 +72,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 ```
-   ◐   Home  My Library  Browse  Schedule  My List  History              ⟳ Scanning…  [ Search anime… ]  (◯)
+   ◐   Home  My Library  Browse  Schedule  My List  History              ⟳ Scanning…  [ Search anime… ]  (!) (◯)
  [ banner, at most one ]
  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
  │  the screen: the only part that scrolls                                              ┌─────────┐ │
@@ -83,8 +84,15 @@ Every screen but `/watch` and `/setup` is drawn inside the shell.
 ```
 
 **Top bar.** One bar over the screen, which scrolls under it: the mark and the six pages,
-then a scan indicator, the button of the search and the menu "Accounts and settings". The menu leads
-to Settings, and to its page for the accounts at AniList and MyAnimeList.
+then a scan indicator, the button of the search, the bell and the menu "Accounts and settings". The
+menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList.
+
+**The bell** carries the number of unread notifications, "9+" from ten on, and opens the list of them,
+the newest first ([08](08-metadata-and-trackers.md#airing-and-notifications)). A row says what
+happened and when. A click marks it as read and goes to the show, or to where something can be done:
+Settings for a conflict, a sign-in or an update, My Library for files of several shows. "Mark all as
+read" leaves the list open. Opening the list alone marks nothing. Empty: "Nothing new." and what
+comes here.
 
 The bar is clear over the picture at the top of Home and of a show, and solid everywhere
 else, and as soon as the page has scrolled. By the
@@ -618,8 +626,32 @@ under headings for each day: "Today", "Yesterday", then the date.
 | "Recent searches" | History, watched episodes, the lists |
 | "Everything above" | The lists |
 
+"Statistics" leads to [the sums over it](#statistics).
+
 States: skeleton rows; error box with "Retry"; "Episodes you watch appear here." with
 "Search".
+
+## Statistics
+
+`/stats`. Sums over the history on this computer (`stats_overview`); nothing is asked of a tracker.
+
+- A switch: "30 days", "12 months" (at first) or "All time". The choice is in the address as `range`.
+- Four numbers: time watched, episodes and of how many shows, shows finished, and the days in a row
+  with the longest row there was. A row of days goes on until a whole day has passed without
+  watching. It is counted over everything, as is the longest.
+- "The last year": a cell for each day of 53 weeks, in five shades from nothing to more than two
+  hours. A sentence above it says on how many days something was watched, and on which most.
+- "Most watched", ten shows, each a way to its page. Then bars for genres, studios, formats and
+  release years, by the time that went to them, ten of each at most. A show counts in full for each
+  of its genres and studios. What nothing is known of is left out.
+- "Your scores": how many shows of the whole list have each score. One between two tens counts
+  for the higher.
+
+A flagged show counts in the time and is named nowhere.
+
+States: skeleton; error box with "Retry"; "Nothing was watched in this time." below the zeros of a
+time span; without any history and scores, "What you watch here is counted here. It stays on this
+computer." with "Open My Library".
 
 ## Settings
 

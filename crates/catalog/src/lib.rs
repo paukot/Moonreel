@@ -45,7 +45,10 @@ pub use error::CatalogError;
 pub use home::HomeShow;
 pub use identity::{Moves, Rematch};
 pub use images::{FrameRoute, Image, ImageRoute};
-pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState, LocalShow};
+pub use lists::{
+    HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState, LocalShow, NotificationItem,
+    StatsOverview, WatchedShow,
+};
 pub use rows::{CatalogRow, CatalogTaste, RowId};
 pub use search::{OwnResults, SearchResults};
 pub use shows::{CachedShow, ShowInfo, display_title};

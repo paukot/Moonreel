@@ -128,7 +128,7 @@ fn without_a_database_the_page_gets_the_defaults_and_the_reason() {
     std::fs::write(folder.path().join("moonreel.db"), "rubbish ".repeat(200)).unwrap();
     let state = open(folder.path());
 
-    let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+    let answer = serde_json::to_value(block_on(bootstrap(&state))).unwrap();
 
     assert_eq!(answer["version"], "1.2.3");
     assert_eq!(answer["settings"]["ui.theme"], "dark");
@@ -145,7 +145,7 @@ fn a_damaged_database_is_replaced_once_and_only_then() {
     std::fs::write(folder.path().join("moonreel.db.bak-1"), "a backup").unwrap();
     let state = open(folder.path());
 
-    let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+    let answer = serde_json::to_value(block_on(bootstrap(&state))).unwrap();
     assert!(answer["backup_date"].as_i64().is_some_and(|date| date > 0));
 
     block_on(replace_damaged(&state, start_fresh)).unwrap();
@@ -164,7 +164,7 @@ fn a_database_that_works_is_never_replaced() {
     assert_eq!(refused.code, "app.internal");
     assert!(folder.path().join("moonreel.db").exists());
     assert_eq!(
-        serde_json::to_value(bootstrap(&state))
+        serde_json::to_value(block_on(bootstrap(&state)))
             .unwrap()
             .get("backup_date"),
         None

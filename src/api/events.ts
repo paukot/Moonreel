@@ -7,6 +7,7 @@ import type { ConnectionState } from './bindings/ConnectionState';
 import type { GamepadEvent } from './bindings/GamepadEvent';
 import type { LibraryChanged } from './bindings/LibraryChanged';
 import type { NextOffer } from './bindings/NextOffer';
+import type { NotificationsChanged } from './bindings/NotificationsChanged';
 import type { PlayerSnapshot } from './bindings/PlayerSnapshot';
 import type { ScanProgress } from './bindings/ScanProgress';
 import type { SkipSegment } from './bindings/SkipSegment';
@@ -19,6 +20,7 @@ interface Payloads {
   'moonreel://input/gamepad': GamepadEvent;
   'moonreel://library/changed': LibraryChanged;
   'moonreel://library/scan-progress': ScanProgress;
+  'moonreel://notifications/changed': NotificationsChanged;
   'moonreel://notify/toast': Toast;
   'moonreel://player/next-offer': NextOffer;
   'moonreel://player/skip-offer': SkipSegment;

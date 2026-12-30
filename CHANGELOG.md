@@ -39,6 +39,10 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   on the show's page can forget them.
 - When an episode ends, the built-in player shows a picture of the next one. After the last it offers the next
   season, or three similar shows, and you can rate the show. The list next to the video can switch to other seasons.
+- Statistics, from the History page: how long and how many episodes you watched, days in a row, a year of
+  days, and your time by genre, studio, format and year. All of it is counted on this computer.
+- A bell in the bar lists new episodes of what you watch, new files, trouble with a tracker and new
+  versions of Moonreel.
 
 ### Improved
 

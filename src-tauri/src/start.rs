@@ -15,6 +15,7 @@ use tauri_plugin_notification::NotificationExt;
 use crate::commands::local_library::run_local_scan;
 use crate::commands::trackers::sync_tracker_now;
 use crate::folders::Folders;
+use crate::notifications;
 use crate::state::AppState;
 use crate::updater;
 
@@ -101,7 +102,7 @@ pub async fn keep_debug_bounded(state: &AppState) {
 /// 1. Startup auto-scan (`library.auto_scan_on_startup`)
 /// 2. Strictly read-only folder watcher (`library.watch_folders`)
 /// 3. Periodic tracker pull (`trackers.pull_interval_min`)
-/// 4. New-episode desktop notifier (`notifications.new_episodes`)
+/// 4. New-episode notifier, on the desktop only with `notifications.new_episodes`
 pub fn start_automation(app: AppHandle) {
     // 1. Startup auto-scan.
     let scan_app = app.clone();
@@ -147,7 +148,7 @@ pub fn start_automation(app: AppHandle) {
         run_periodic_tracker_pull(tracker_app).await;
     });
 
-    // 4. Airing episode desktop notifier.
+    // 4. Airing episode notifier.
     let notify_app = app;
     tauri::async_runtime::spawn(async move {
         run_airing_notifier(notify_app).await;
@@ -250,9 +251,6 @@ async fn run_airing_notifier(app: AppHandle) {
     let mut interval = tokio::time::interval(CHECK_EVERY);
     loop {
         interval.tick().await;
-        if !state.settings().notify_new_episodes {
-            continue;
-        }
         let Ok(db) = state.database() else {
             continue;
         };
@@ -272,6 +270,10 @@ async fn run_airing_notifier(app: AppHandle) {
             };
             // Notify once an episode's scheduled airing time has arrived (within the last 24h).
             if airing_at <= now && now - airing_at <= 86_400 {
+                notifications::aired(&app, item.anilist_id, ep).await;
+                if !state.settings().notify_new_episodes {
+                    continue;
+                }
                 let ep_key = format!("airing:{ep}");
                 if matches!(
                     db.was_episode_notified(item.anilist_id, &ep_key).await,

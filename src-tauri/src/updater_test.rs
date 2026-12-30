@@ -313,7 +313,7 @@ mod e2e {
         });
 
         block_on(state.updater().unwrap().service.check(1)).unwrap();
-        let page = serde_json::to_value(bootstrap(&state)).unwrap();
+        let page = serde_json::to_value(block_on(bootstrap(&state))).unwrap();
         assert_eq!(page["app_update"]["offer"]["version"], "99.0.0");
         block_on(state.close());
     }

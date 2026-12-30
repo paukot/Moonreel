@@ -34,6 +34,9 @@ pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
 /// installation.
 pub const APP_UPDATE_EVENT: &str = "moonreel://updates/app";
 
+/// Carries a [`NotificationsChanged`], when one came, went or was read.
+pub const NOTIFICATIONS_CHANGED_EVENT: &str = "moonreel://notifications/changed";
+
 /// Carries a [`GamepadEvent`], when a gamepad button or stick direction fires.
 pub const GAMEPAD_EVENT: &str = "moonreel://input/gamepad";
 
@@ -98,6 +101,13 @@ pub(crate) fn library_changed(app: &AppHandle, anilist_id: impl Into<Option<Anil
     let anilist_id = anilist_id.into();
     // An event that cannot be sent has no page to reach.
     let _ = app.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id });
+}
+
+/// The list behind the bell is another one now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct NotificationsChanged {
+    pub unread: u32,
 }
 
 /// A logical gamepad action using Xbox button names (docs/14-i18n-and-accessibility.md).

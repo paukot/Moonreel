@@ -17,6 +17,7 @@ mod left_behind;
 mod library;
 mod local_library;
 mod migrate;
+mod notifications;
 mod progress;
 mod recovery;
 mod replace;
@@ -26,6 +27,7 @@ mod show_playback;
 mod shows;
 mod skip_times;
 mod sources;
+mod stats;
 mod trackers;
 
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
@@ -45,6 +47,7 @@ pub use local_library::{
     FolderShare, GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMakeup,
     LocalMediaFile, MatchStatus, MediaFileKind, NewLocalGroup, NewLocalMediaFile,
 };
+pub use notifications::{Notice, StoredNotification};
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
 };
@@ -58,6 +61,7 @@ pub use shows::{
 };
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};
+pub use stats::{DayWatched, ScoreShare, ShowWatched, StatsRange, TimeShare, WatchStats};
 pub use trackers::{
     SyncConflictKind, SyncConflictRow, TrackerAccount, TrackerAccountStatus, TrackerKind,
     TrackerLink,

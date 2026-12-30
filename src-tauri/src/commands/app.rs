@@ -46,6 +46,8 @@ pub struct Bootstrap {
     /// Null without a database.
     app_update: Option<AppUpdate>,
     setup: SetupRecord,
+    /// For the bell, whose list is asked for when it opens.
+    unread_notifications: u32,
     /// Set when the data cannot be read, or can be read but not changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -56,7 +58,7 @@ pub struct Bootstrap {
     backup_date: Option<i64>,
 }
 
-pub fn bootstrap(state: &AppState) -> Bootstrap {
+pub async fn bootstrap(state: &AppState) -> Bootstrap {
     Bootstrap {
         version: state.version().into(),
         install_kind: InstallKind::of_this_program(),
@@ -66,6 +68,10 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         settings: (*state.settings()).clone(),
         app_update: state.updater().ok().map(|updater| updater.service.status()),
         setup: setup::record(state),
+        unread_notifications: match state.database() {
+            Ok(database) => database.unread_notifications().await.unwrap_or_default(),
+            Err(_) => 0,
+        },
         storage_error: state.storage_error(),
         backup_date: state
             .damaged_database()
@@ -79,7 +85,7 @@ pub async fn app_bootstrap(
     state: State<'_, AppState>,
     clock: State<'_, StartClock>,
 ) -> Result<Bootstrap, CommandError> {
-    let answer = guarded(async { Ok(bootstrap(&state)) }).await;
+    let answer = guarded(async { Ok(bootstrap(&state).await) }).await;
     clock.first_command_is_answered();
     answer
 }

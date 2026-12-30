@@ -20,12 +20,14 @@ import type { LocalShow } from '../bindings/LocalShow';
 import type { CatalogSchedule } from '../bindings/CatalogSchedule';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { LocalAvailability } from '../bindings/LocalAvailability';
+import type { NotificationItem } from '../bindings/NotificationItem';
 import type { Person } from '../bindings/Person';
 import type { RowId } from '../bindings/RowId';
 import type { SearchResults } from '../bindings/SearchResults';
 import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { StaffPage } from '../bindings/StaffPage';
+import type { StatsOverview } from '../bindings/StatsOverview';
 import type { StudioPage } from '../bindings/StudioPage';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
@@ -37,6 +39,7 @@ import { backendsFixture } from './player';
 import { cardOf, discoverFixture, filtersFixture, foundFixture, ownFixture, rowFixture } from './rows';
 import { licencesFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
+import { statsFixture } from './stats';
 import { appOfferFixture, type AppUpdateScene } from './updates';
 
 interface Scenario {
@@ -49,7 +52,9 @@ interface Scenario {
 }
 
 /** What the start says about data that cannot be used. */
-export type StorageScene = Partial<Pick<Bootstrap, 'storage_error' | 'backup_date' | 'app_update'>>;
+export type StorageScene = Partial<
+  Pick<Bootstrap, 'storage_error' | 'backup_date' | 'app_update' | 'unread_notifications'>
+>;
 
 const withoutTools: SetupScene['system'] = {};
 
@@ -371,6 +376,38 @@ const longLists: Answers = {
 };
 
 const worst: Answers = {
+  notifications_list: (): NotificationItem[] =>
+    Array.from({ length: 200 }, (_, at) => {
+      const title = TITLES[at % TITLES.length]!;
+      return {
+        id: 200 - at,
+        notice: at % 2 ? { kind: 'new_files', count: 1_234_567 } : { kind: 'aired', episode: 100_000 },
+        show: { anilist_id: at + 1, title, info: titled(at + 1, title) },
+        created_at: now() - at * 40_000,
+        read: false,
+      };
+    }),
+  stats_overview: (): StatsOverview => {
+    const names = Array.from({ length: 10 }, (_, at) => `${TITLES[at % TITLES.length]} ${at}`);
+    const shares = names.map((name, at) => ({ name, seconds: 1_000_000_000 / (at + 1) }));
+    return {
+      watched: {
+        seconds: 1_234_567_890,
+        episodes: 1_234_567,
+        shows: 123_456,
+        finished: 123_456,
+        streak: 12_345,
+        longest_streak: 12_345,
+        days: statsFixture().watched.days.map(({ day }) => ({ day, seconds: 86_400 })),
+        genres: shares,
+        formats: shares,
+        studios: shares,
+        years: shares,
+        scores: Array.from({ length: 10 }, (_, at) => ({ score: 10 * (at + 1), shows: 1_234_567 })),
+      },
+      most_watched: longCards().map(({ show }, at) => ({ show, seconds: 1_000_000_000 / (at + 1), episodes: 99_999 })),
+    };
+  },
   app_licences: () => ({
     ...licencesFixture,
     packages: Array.from({ length: 460 }, (_, at) => ({
@@ -454,6 +491,24 @@ const empty: Answers = {
     entries: [],
   }),
   history_list: (): HistoryPage => ({ items: [], next: null }),
+  notifications_list: () => [],
+  stats_overview: (): StatsOverview => ({
+    watched: {
+      seconds: 0,
+      episodes: 0,
+      shows: 0,
+      finished: 0,
+      streak: 0,
+      longest_streak: 0,
+      days: [],
+      genres: [],
+      formats: [],
+      studios: [],
+      years: [],
+      scores: [],
+    },
+    most_watched: [],
+  }),
   catalog_search_metadata: () => [],
   catalog_search_own: () => ({ on_disk: [], on_list: [] }),
   catalog_search: () => ({ shows: [], studios: [], people: [] }),
@@ -661,8 +716,8 @@ const updateScenarios = {
 
 export const scenarios = {
   ...updateScenarios,
-  worst: { answers: worst },
-  empty: { answers: empty },
+  worst: { answers: worst, storage: { unread_notifications: 1234 } },
+  empty: { answers: empty, storage: { unread_notifications: 0 } },
   /** 2,000 shows on the lists and on this computer. */
   large: { answers: large() },
   /** Someone who has not watched anything yet. */

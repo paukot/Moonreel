@@ -659,7 +659,8 @@ number of cards in a row or a grid go by them; which grids do is said
   clear of it at the foot in the same way. The now-playing bar is 64 px tall, or more where its
   parts need a second row, and the hint bar 40 px. Both take their height from the content.
 - **The bar** is 56 px tall (`bar-height`) and as wide as the window: the mark and the pages, then
-  search and a menu with the accounts and Settings. *Planned.* Notifications, before that menu.
+  search, the bell and a menu with the accounts and Settings. The bell carries the number of unread
+  notifications in a pill of `accent`.
   It is clear over a billboard or a show's header, and its words are then `on-video`. Behind them
   lies a `wash` that thins out to nothing at twice the height of the bar. It is solid `surface-1`
   with a `border` hairline below it everywhere else, and there too as soon as the page has
@@ -830,12 +831,13 @@ has it in this form yet.
 | Filter bar | | nothing set, some set, narrow | One line above a grid: the text field, the filters used most as menus, the sort, and "More filters", which opens a drawer. Below it stand the filters that are set, as removable chips with "Clear all" at the end. At `xs` and `sm` only the text field, the sort and "More filters" stay, and that button says how many are set |
 | Search over the page | | before typing, results, waiting for some of them, nothing found | One field on `surface-4` near the top of the window, 640 px wide, with a scrim behind it, and what it finds below a hairline: groups with their name in `caption`, each result a link or a button of one or two lines with a picture or an icon before it. The arrows go through the results and the focus shows where they are. It is never taller than five sixths of the window, and scrolls inside |
 | Calendar cell | rest, today | rest, hover, focus, past, loading | One day of the schedule: its name and date in `label`, then its episodes, each with time, title and number. `surface-2`, `rounded.lg`; today is `accent-subtle` and says "Today", and nothing in it is `text-muted`. Past episodes are `text-secondary`. "In My List" and "On disk" are icons with words in a tooltip. Seven columns from `lg`, one day with tabs above it below that |
-| Notification row | with a picture, with an icon | unread, read, hover, focus | *Planned.* As a list row of two lines: what happened, and when in `caption`. The unread ones have an `accent` dot and "Unread" for a screen reader, and their first line is in `label` |
+| Notification row | of a show, of something else | unread, read, hover, focus | A list row behind an icon for its kind: the show in `label`, what happened, and when in `caption`. The unread ones have an `accent` dot and "Unread" for a screen reader |
 | List editor | with an account, without | open, saving, error, conflict | *Planned.* A dialog of the 640 px width: status, score, progress with "+1", dates, rewatches, notes, collections, in two columns from `sm` and in one below. What only an account has is left out without one, not disabled. Save is its gold button; Remove stands apart from it at the start of the row |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. The action goes below the words where they do not fit beside each other. It floats below the top bar, with `rounded.lg` and the shadow of level 3 |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
-| Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
+| Popover | above, below | open | Controls or a list that do not fit beside their trigger. `surface-4`, level 3 elevation; Escape closes and returns focus |
+| Year of days | | | 53 columns of seven cells, one for each day, at most 1024 px wide. Five shades: `surface-3` for nothing, then `accent` at 30, 50, 75 and 100 %. The months stand above in `caption`, and what the shades mean below. A sentence says the same for a screen reader |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
 | Top bar item | page, menu | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. The [bar](#parts-of-a-page) goes by the layout class: at `xs` one "Menu" with all pages, at `sm` icons and the label of the current page, from `md` all labels. An item without its label has it as a tooltip. Where a language needs more room than there is, the button of the search narrows first, then labels are cut and have a tooltip. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
 | Now-playing bar, mini player | | | Level 3 elevation |

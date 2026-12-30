@@ -21,6 +21,7 @@ import {
 } from '../api/mocks/catalog';
 import { castFixture, characterFixture, filtersFixture, foundFixture, staffFixture } from '../api/mocks/rows';
 import { settingsFixture } from '../api/mocks/settings';
+import { statsFixture } from '../api/mocks/stats';
 import { systemCopiesFixture } from '../api/mocks/setup';
 import { opening } from '../features/home/opening';
 import { TOOL_NAMES } from '../features/setup/tools';
@@ -68,6 +69,7 @@ const SCREENS = [
   ['/character/11', 'The Keeper'],
   ['/watchlist', 'My List'],
   ['/history', 'History'],
+  ['/stats', 'Statistics'],
   ['/settings/general', 'Settings'],
   ['/settings/playback', 'Settings'],
   ['/settings/players', 'Settings'],
@@ -166,6 +168,7 @@ const DATA = new Set([
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
   ...continueFixture().map((card) => card.show.title),
+  ...statsFixture().watched.studios.map(({ name }) => name),
   // The changelog is English, and its days are written by `Intl`.
   ...changelog.flatMap((entry) => [
     ...entry.intro,
@@ -207,7 +210,7 @@ const DATA = new Set([
 
 /** Numbers, sizes, times of a video or of a day, and the day itself, are written by `Intl`. */
 const BY_INTL =
-  /^(\d+|\d{1,3}(,\d{3})+|[A-Z][a-z]{2} \d{1,2}, \d{4}|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|in \d+ (day|hour|minute)s?|[A-Z][a-z]+ \d{1,2}(, \d{4})?\s–\s([A-Z][a-z]+ )?\d{1,2}, \d{4}|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+  /^(\d+|\d+ hr(, \d+ min)?|[A-Z][a-z]{2}|\d{1,3}(,\d{3})+|[A-Z][a-z]{2} \d{1,2}, \d{4}|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|in \d+ (day|hour|minute)s?|[A-Z][a-z]+ \d{1,2}(, \d{4})?\s–\s([A-Z][a-z]+ )?\d{1,2}, \d{4}|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
@@ -467,6 +470,8 @@ it('reaches the pages, the search, and the menu with Settings with Tab, in that 
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Menu' }));
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search anime…' }));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Notifications/ }));
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Accounts and settings' }));
 });

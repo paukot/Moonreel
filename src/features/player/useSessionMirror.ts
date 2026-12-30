@@ -119,9 +119,10 @@ export function useSessionMirror(): void {
         // AniList is not asked.
         void client.invalidateQueries({ queryKey: ['catalog_discover'] });
         void client.invalidateQueries({ queryKey: ['catalog_schedule'] });
-        // And so are the lists and the history.
+        // And so are the lists, the history and the sums over it.
         void client.invalidateQueries({ queryKey: ['library_list'] });
         void client.invalidateQueries({ queryKey: ['history_list'] });
+        void client.invalidateQueries({ queryKey: ['stats_overview'] });
       }),
     ];
     const failed = (error: unknown) =>

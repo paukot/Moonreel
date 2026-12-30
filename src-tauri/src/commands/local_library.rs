@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use moonreel_catalog::{Catalog, DiscoverPage, DiscoverQuery, LocalShow, ShowInfo};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
+use moonreel_common::time::unix_now;
 use moonreel_library::{
     CandidateShow, LibraryError, LibraryService, MetadataLookup, RelatedShow, ScanProgress,
     ScanSummary,
@@ -23,6 +24,7 @@ use ts_rs::TS;
 use crate::desktop;
 use crate::dialog;
 use crate::events::{LIBRARY_SCAN_PROGRESS_EVENT, library_changed};
+use crate::notifications;
 use crate::state::AppState;
 
 /// One local show entry with its availability summary and cached AniList metadata (if any).
@@ -183,6 +185,7 @@ pub(crate) async fn run_local_scan(
         }
     });
 
+    let began = unix_now();
     let result = service
         .scan_all(lookup.as_ref().map(|l| l as &dyn MetadataLookup), Some(&tx))
         .await;
@@ -196,6 +199,7 @@ pub(crate) async fn run_local_scan(
     {
         library_changed(app, None);
     }
+    notifications::files_came(app, began).await;
     Ok(summary)
 }
 

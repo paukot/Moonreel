@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::events::{APP_UPDATE_EVENT, forward};
 use crate::lifecycle;
+use crate::notifications;
 use crate::overrides::Overrides;
 use crate::state::AppState;
 
@@ -73,10 +74,24 @@ pub fn begin(updates: &Arc<AppUpdates>, accepted: impl Future<Output = ()> + Sen
 
 pub fn forward_events(app: &AppHandle, updates: &AppUpdates) {
     let app = app.clone();
+    let page = app.clone();
     tauri::async_runtime::spawn(forward(updates.changes(), move |update| {
         // An event that cannot be sent has no page to reach.
-        let _ = app.emit(APP_UPDATE_EVENT, update);
+        let _ = page.emit(APP_UPDATE_EVENT, update);
     }));
+    let mut changes = updates.changes();
+    tauri::async_runtime::spawn(async move {
+        let mut last = None;
+        while changes.changed().await.is_ok() {
+            let update = changes.borrow_and_update().clone();
+            // A download changes it many times a second.
+            let known = (update.answered, update.offer.clone());
+            if last.as_ref() != Some(&known) {
+                notifications::follow_updates(&app, &update).await;
+                last = Some(known);
+            }
+        }
+    });
 }
 
 /// What a restart would interrupt.

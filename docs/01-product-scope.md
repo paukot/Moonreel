@@ -157,8 +157,8 @@ the older row goes and its number stays unused.
 | F-LIB-8 | planned | Collections of the user's own, as tabs of the list and as rows on Home |
 | F-LIB-9 | built | The list as a compact table with a +1 button, and changes to several shows at once |
 | F-LIB-10 | built | History with a frame for each episode, and resume or replay from there |
-| F-LIB-11 | planned | Statistics from the local history: time, episodes, days, genres, formats, studios, years and scores |
-| F-LIB-12 | planned | A notification centre in the app: airings, new files, sync conflicts, sign-ins that run out, updates |
+| F-LIB-11 | built | Statistics from the local history: time, episodes, days, genres, formats, studios, years and scores |
+| F-LIB-12 | built | A notification centre in the app: airings, new files, sync conflicts, sign-ins that run out, updates |
 
 ### Accounts: AniList and MyAnimeList
 

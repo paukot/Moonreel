@@ -26,6 +26,10 @@ steam_gaming_mode: boolean, settings: Settings,
  */
 app_update: AppUpdate | null, setup: SetupRecord, 
 /**
+ * For the bell, whose list is asked for when it opens.
+ */
+unread_notifications: number, 
+/**
  * Set when the data cannot be read, or can be read but not changed.
  */
 storage_error?: CommandError, 

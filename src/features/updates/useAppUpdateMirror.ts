@@ -7,6 +7,7 @@ import type { Bootstrap } from '../../api/bindings/Bootstrap';
 import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { useBannerStore } from '../../app/bannerStore';
+import { keepInBootstrap } from '../../app/queries';
 import { showToast } from '../../components/ui/toasts';
 import { isPutAway, stageOf, stillAway, topicOf } from './state';
 
@@ -18,20 +19,12 @@ export function useAppUpdateMirror(): boolean {
   useEffect(() => {
     let left = false;
     let notifiedVersion: string | null = null;
-    const keep = (change: Partial<Bootstrap>) => {
-      const queryKey = ['app_bootstrap'];
-      if (client.getQueryData(queryKey)) {
-        client.setQueryData<Bootstrap>(queryKey, (was) => was && { ...was, ...change });
-      } else {
-        void client.invalidateQueries({ queryKey });
-      }
-    };
     const listening = [
       onHostEvent('moonreel://updates/app', (update) => {
         const prevVersion = client.getQueryData<Bootstrap>(['app_bootstrap'])?.app_update?.offer?.version;
         const topic = topicOf(update);
         const putAway = stillAway(useBannerStore.getState().update, topic);
-        keep({ app_update: update });
+        keepInBootstrap(client, { app_update: update });
         useBannerStore.setState({ update: putAway });
         if (
           stageOf(update) === 'offer' &&

@@ -18,6 +18,7 @@ mod licences;
 mod lifecycle;
 mod local_runtime;
 mod logging;
+mod notifications;
 mod overrides;
 mod player;
 mod reset;
@@ -140,6 +141,8 @@ pub fn run() -> tauri::Result<()> {
             commands::library::library_remove_many,
             commands::library::library_set_entry,
             commands::library::library_set_statuses,
+            commands::notifications::notifications_list,
+            commands::notifications::notifications_mark_read,
             commands::player::player_command,
             commands::player::player_list_backends,
             commands::player::player_pick_subtitle,
@@ -157,6 +160,7 @@ pub fn run() -> tauri::Result<()> {
             commands::setup::setup_clear_path,
             commands::setup::setup_finish,
             commands::setup::setup_status,
+            commands::stats::stats_overview,
             commands::trackers::trackers_begin_login,
             commands::trackers::trackers_conflict_resolve,
             commands::trackers::trackers_conflicts_list,

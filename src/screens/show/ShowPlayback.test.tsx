@@ -43,9 +43,11 @@ it('has the queue in the menu of an episode only while something plays', async (
 });
 
 it('forgets the tracks and speed of a show that has its own', async () => {
-  const forget = vi.fn(() => null);
+  let own: object | null = { audio: null, subtitles: 'off', subtitle_delay: null, speed: 1.25 };
+  // The menu asks again each time it opens.
+  const forget = vi.fn(() => (own = null));
   installMocks({
-    player_show_playback: () => ({ audio: null, subtitles: 'off', subtitle_delay: null, speed: 1.25 }),
+    player_show_playback: () => own,
     player_forget_playback: forget,
   });
   const user = userEvent.setup();

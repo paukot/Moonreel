@@ -273,6 +273,13 @@ three titles.
   shows on the Watching list that air or are still to: those whose named airing is over an
   hour past, and those it was not asked about for 6 hours. The hour leaves the notification
   below its time.
+- **Notifications in the app.** The bell lists what happened while nobody looked, whatever the
+  settings say. The host stores each in `notifications` once: an episode of a show on the Watching list
+  that has aired, by the same check as below; new files after a scan, one line for each show, or one in
+  all where they are of more than five shows (the first files of a library are no news); a conflict of
+  the sync; a sign-in that a tracker takes no longer; a new version of Moonreel that was not skipped.
+  The last three go again when they are settled. Rows go after 90 days, and the oldest where there
+  are more than 200. Only codes and numbers are stored: the page has the words.
 - **Desktop notification.** With `notifications.new_episodes` on (default off), a task
   checks every 15 minutes, from the moment the first-run notice is accepted. For each show
   with status `watching` whose stored `next_airing_at` has passed by no more than a day, it

@@ -2,13 +2,28 @@
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import type { ReactElement, ReactNode } from 'react';
 
-/** Controls that there is no room for where their trigger is. Opens above it. */
-export function Popover({ trigger, label, children }: { trigger: ReactElement; label: string; children: ReactNode }) {
+/** What there is no room for where its trigger is: controls, or a list. */
+export function Popover({
+  trigger,
+  label,
+  children,
+  side = 'top',
+  open,
+  onOpenChange,
+}: {
+  trigger: ReactElement;
+  label: string;
+  children: ReactNode;
+  side?: 'top' | 'bottom';
+  /** With `onOpenChange`, for one that something else closes too. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   return (
-    <BasePopover.Root>
+    <BasePopover.Root open={open} onOpenChange={onOpenChange}>
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal>
-        <BasePopover.Positioner side="top" align="end" sideOffset={8}>
+        <BasePopover.Positioner side={side} align="end" sideOffset={8}>
           <BasePopover.Popup
             aria-label={label}
             className="flex max-h-(--available-height) w-80 flex-col gap-3 overflow-y-auto rounded-lg bg-surface-4 p-4 text-body text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border"

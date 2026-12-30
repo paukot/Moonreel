@@ -29,6 +29,7 @@ use tauri::{AppHandle, State};
 use crate::error::guarded;
 use crate::events::library_changed;
 use crate::folders::Folders;
+use crate::notifications;
 use crate::state::AppState;
 
 fn token_store(folders: &Folders) -> Arc<dyn TokenStore> {
@@ -94,6 +95,7 @@ pub async fn trackers_begin_login(
 
 #[tauri::command]
 pub async fn trackers_finish_login(
+    app: AppHandle,
     state: State<'_, AppState>,
     folders: State<'_, Folders>,
     tracker: TrackerKind,
@@ -107,6 +109,7 @@ pub async fn trackers_finish_login(
         let client = tracker_client(&state, &folders, tracker)?;
         let account = client.finish_login(payload, client_id.as_deref()).await?;
         state.database()?.tracker_account_upsert(&account).await?;
+        notifications::follow_trackers(&app).await;
         Ok(account)
     })
     .await
@@ -114,6 +117,7 @@ pub async fn trackers_finish_login(
 
 #[tauri::command]
 pub async fn trackers_disconnect(
+    app: AppHandle,
     state: State<'_, AppState>,
     folders: State<'_, Folders>,
     tracker: TrackerKind,
@@ -121,6 +125,7 @@ pub async fn trackers_disconnect(
     guarded(async {
         let _ = token_store(&folders).delete(tracker);
         state.database()?.tracker_account_delete(tracker).await?;
+        notifications::follow_trackers(&app).await;
         Ok(())
     })
     .await
@@ -148,7 +153,7 @@ pub(crate) async fn sync_tracker_now(
     let client = tracker_client(state, folders, tracker)?;
     let settings = state.settings();
     let rules = LibraryRules::from(&*settings);
-    let report = sync_tracker(
+    let result = sync_tracker(
         db,
         client.as_ref(),
         &CatalogLookup(catalog),
@@ -156,7 +161,10 @@ pub(crate) async fn sync_tracker_now(
         rules,
         settings.trackers_sync_scores,
     )
-    .await?;
+    .await;
+    // Also after a failure, which may have ended the sign-in.
+    notifications::follow_trackers(app).await;
+    let report = result?;
     if report.pulled > 0 || report.merged > 0 {
         library_changed(app, None);
     }
@@ -247,6 +255,7 @@ pub async fn trackers_conflict_resolve(
             settings.trackers_sync_scores,
         )
         .await?;
+        notifications::follow_trackers(&app).await;
         if let Some(anilist_id) = changed {
             library_changed(&app, Some(anilist_id));
         }

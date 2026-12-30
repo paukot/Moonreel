@@ -1,6 +1,7 @@
 {
   "empty": "Episodes you watch appear here.",
   "clear": "Clear…",
+  "statistics": "Statistics",
   "today": "Today",
   "yesterday": "Yesterday",
   "episode": "Episode {{episode}}",

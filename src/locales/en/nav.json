@@ -10,6 +10,23 @@
   "settings": "Settings",
   "profile": "Accounts and settings",
   "accounts": "Accounts",
+  "notifications": {
+    "title": "Notifications",
+    "unread_one": "Notifications, {{count, number}} unread",
+    "unread_other": "Notifications, {{count, number}} unread",
+    "more_than": "{{count, number}}+",
+    "mark_all": "Mark all as read",
+    "none": "Nothing new. New episodes, new files and trouble with a tracker show up here.",
+    "new": "Unread",
+    "aired": "Episode {{episode}} has aired",
+    "new_files_one": "{{count, number}} new file in My Library",
+    "new_files_other": "{{count, number}} new files in My Library",
+    "conflict": "Your list and {{tracker}} say different things",
+    "sign_in_ended": "Sign in to {{tracker}} again",
+    "app_update": "Moonreel {{version}} is available",
+    "anilist": "AniList",
+    "mal": "MyAnimeList"
+  },
   "show": "Show",
   "player": "Player"
 }

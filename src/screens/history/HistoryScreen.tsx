@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What was watched, by day, the newest first (docs/02, History).
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, Info, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { ChartColumn, Ellipsis, Info, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { memo, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -170,6 +170,7 @@ export function HistoryScreen() {
     getNextPageParam: (last) => last.next ?? undefined,
   });
   const naming = useNaming();
+  const navigate = useNavigate();
   const now = useToday();
   const items = pages.data?.pages.flatMap((page) => page.items);
   const error = useHeldError(pages);
@@ -275,7 +276,12 @@ export function HistoryScreen() {
     <div ref={root} className="flex flex-col gap-6" {...holding}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ScreenHeading>{t('nav:history')}</ScreenHeading>
-        <ClearDialog />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" icon={<ChartColumn />} onClick={() => void navigate('/stats')}>
+            {t('statistics')}
+          </Button>
+          <ClearDialog />
+        </div>
       </div>
       {shown}
     </div>

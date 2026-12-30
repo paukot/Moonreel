@@ -6,6 +6,7 @@ export const EVENT_NAMES = [
   'moonreel://input/gamepad',
   'moonreel://library/changed',
   'moonreel://library/scan-progress',
+  'moonreel://notifications/changed',
   'moonreel://notify/toast',
   'moonreel://player/next-offer',
   'moonreel://player/skip-offer',

@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 17 migrations leave it: 22 tables. Columns that a later migration
+The schema as the 18 migrations leave it: 23 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only two foreign keys
 exist, both in the local library; no table refers to `shows`.
@@ -289,6 +289,18 @@ CREATE TABLE continue_hidden (
 CREATE TABLE recent_searches (
   query        TEXT PRIMARY KEY,
   used_at      INTEGER NOT NULL
+);
+
+-- What the bell lists (08, Airing and notifications). `subject` keeps the same thing from being told twice.
+CREATE TABLE notifications (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind         TEXT    NOT NULL,                   -- aired | new_files | sync_conflict | sign_in_ended | app_update
+  subject      TEXT    NOT NULL,
+  anilist_id   INTEGER,                            -- the show it opens
+  notice       TEXT    NOT NULL,                   -- JSON: the kind and the parameters of its text
+  created_at   INTEGER NOT NULL,
+  read_at      INTEGER,
+  UNIQUE (kind, subject)
 );
 
 -- One desktop notification per episode.
@@ -541,7 +553,7 @@ Other columns without a use: `shows.kitsu_id` is neither read nor written;
   | `continue_hidden` | The later time |
   | `show_playback_prefs` | The row with the newest `updated_at` |
   | `local_groups`, `local_files` | The rows take the new ID |
-  | `tracker_links`, `sync_conflicts` | The rows take the new ID |
+  | `tracker_links`, `sync_conflicts`, `notifications` | The rows take the new ID |
 
   Whether the show is completed is judged again by the new ID's episodes, also when only the
   old ID had an entry. One that was completed when it reached the old show's last episode goes

@@ -5,7 +5,10 @@
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{HistoryCursor, LibraryCounts, LibraryEntry, LibraryStatus, LocalMakeup};
+use moonreel_storage::{
+    HistoryCursor, LibraryCounts, LibraryEntry, LibraryStatus, LocalMakeup, Notice, StatsRange,
+    WatchStats,
+};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -108,6 +111,34 @@ pub struct HistoryPage {
     pub next: Option<HistoryCursor>,
 }
 
+/// What happened while the user was elsewhere.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct NotificationItem {
+    pub id: i64,
+    pub notice: Notice,
+    /// The show it is about.
+    pub show: Option<HomeShow>,
+    pub created_at: i64,
+    pub read: bool,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct WatchedShow {
+    pub show: HomeShow,
+    pub seconds: f64,
+    pub episodes: u32,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct StatsOverview {
+    pub watched: WatchStats,
+    /// The ten with the most time, that one first.
+    pub most_watched: Vec<WatchedShow>,
+}
+
 impl Catalog {
     pub async fn library(&self, status: LibraryStatus) -> Result<LibraryList, CatalogError> {
         let rows = self.database.library_list(status).await?;
@@ -193,6 +224,50 @@ impl Catalog {
         Ok(HistoryPage {
             items: items.collect(),
             next,
+        })
+    }
+
+    /// The newest first.
+    pub async fn notifications(&self) -> Result<Vec<NotificationItem>, CatalogError> {
+        let stored = self.database.notifications().await?;
+        let mut ids: Vec<AnilistId> = stored.iter().filter_map(|one| one.anilist_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let shows = self.home_shows(&ids).await?;
+        Ok(stored
+            .into_iter()
+            .map(|one| NotificationItem {
+                id: one.id,
+                show: one
+                    .anilist_id
+                    .and_then(|id| ids.binary_search(&id).ok())
+                    .and_then(|index| shows.get(index).cloned()),
+                notice: one.notice,
+                created_at: one.created_at,
+                read: one.read,
+            })
+            .collect())
+    }
+
+    /// Sums over what was watched here.
+    pub async fn stats(&self, range: StatsRange) -> Result<StatsOverview, CatalogError> {
+        let now = unix_now();
+        let watched = self.database.watch_stats(range, now).await?;
+        let most = self.database.most_watched(range, now).await?;
+        let ids: Vec<AnilistId> = most.iter().map(|one| one.anilist_id).collect();
+        let shows = self.home_shows(&ids).await?;
+        let most_watched = most
+            .into_iter()
+            .zip(shows)
+            .map(|(one, show)| WatchedShow {
+                show,
+                seconds: one.seconds,
+                episodes: one.episodes,
+            })
+            .collect();
+        Ok(StatsOverview {
+            watched,
+            most_watched,
         })
     }
 }

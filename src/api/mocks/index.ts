@@ -10,6 +10,7 @@ import type { CommandName } from '../commands.generated';
 import { metadataFixture } from './catalog';
 import { libraryMock } from './library';
 import { localLibraryMock } from './localLibrary';
+import { notificationsMock } from './notifications';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import banner from './banner.svg';
 import poster from './poster.svg';
@@ -17,6 +18,7 @@ import { rowsMock } from './rows';
 import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
 import { setupMock, type SetupScene } from './setup';
+import { statsMock } from './stats';
 import { trackersMock } from './trackers';
 import { updatesMock, type AppUpdateScene } from './updates';
 
@@ -41,6 +43,7 @@ export function installMocks(
   let settings = settingsFixture;
   let fullscreen = false;
   const updates = updatesMock(updateScene);
+  const notifications = notificationsMock();
   const setup = setupMock(
     setupScene,
     () => settings,
@@ -58,6 +61,7 @@ export function installMocks(
       settings,
       app_update: updates.update(),
       setup: setup.record(),
+      unread_notifications: notifications.unread(),
       ...storageScene,
     }),
     app_log: ({ level, message }) => {
@@ -89,6 +93,8 @@ export function installMocks(
     ...libraryMock(() => settings),
     ...localLibraryMock(),
     ...rowsMock(),
+    ...notifications.commands,
+    ...statsMock(),
     ...playerMock(player),
     ...setup.commands,
     ...trackersMock(),

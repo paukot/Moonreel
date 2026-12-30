@@ -19,6 +19,7 @@ import type search from '../locales/en/search.json';
 import type settings from '../locales/en/settings.json';
 import type setup from '../locales/en/setup.json';
 import type show from '../locales/en/show.json';
+import type stats from '../locales/en/stats.json';
 import languages from '../locales/languages.json';
 
 declare module 'i18next' {
@@ -42,6 +43,7 @@ declare module 'i18next' {
       settings: typeof settings;
       setup: typeof setup;
       show: typeof show;
+      stats: typeof stats;
     };
   }
 }
