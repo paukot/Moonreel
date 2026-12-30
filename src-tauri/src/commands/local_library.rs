@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use moonreel_catalog::{Catalog, DiscoverPage, DiscoverQuery, ShowInfo};
+use moonreel_catalog::{Catalog, DiscoverPage, DiscoverQuery, LocalShow, ShowInfo};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_library::{
@@ -317,6 +317,13 @@ pub async fn local_availability(
         Ok(out)
     })
     .await
+}
+
+/// The shows of My Library, with what they are filtered by. `local_availability` is the short
+/// answer, which the badges of every page need.
+#[tauri::command]
+pub async fn local_shows(state: State<'_, AppState>) -> Result<Vec<LocalShow>, CommandError> {
+    crate::error::guarded(async { Ok(state.catalog()?.local_shows().await?) }).await
 }
 
 #[tauri::command]

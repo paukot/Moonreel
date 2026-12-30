@@ -96,7 +96,7 @@ function Category({
   set: number;
   children: ReactNode;
 }) {
-  const { t } = useTranslation('browse');
+  const { t } = useTranslation(['browse', 'common']);
   const id = useId();
   return (
     <>
@@ -107,7 +107,7 @@ function Category({
         onClick={onToggle}
         className="flex min-h-9 items-center justify-between gap-2 rounded-sm px-3 py-1.5 text-start hover:bg-surface-3 controller:min-h-12"
       >
-        <span className="min-w-0">{set > 0 ? t('chosen', { name, number: set }) : name}</span>
+        <span className="min-w-0">{set > 0 ? t('common:choice.chosen', { name, number: set }) : name}</span>
         <ChevronDown className={cn('shrink-0 text-text-muted', open && 'rotate-180')} />
       </button>
       {open && (

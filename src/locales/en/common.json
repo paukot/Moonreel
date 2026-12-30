@@ -34,6 +34,7 @@
   "retry": "Retry",
   "cancel": "Cancel",
   "close": "Close",
+  "remove": "Remove",
   "asking_source": "Asking the source…",
   "asking_anilist": "Asking AniList…",
   "loading": "Loading…",
@@ -97,5 +98,10 @@
     "space": "Space",
     "backspace": "Backspace",
     "done": "Done"
+  },
+  "choice": {
+    "set": "{{name}}: {{value}}",
+    "chosen": "{{name}} ({{number}})",
+    "any": "Any"
   }
 }

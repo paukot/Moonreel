@@ -27,6 +27,11 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   staff with the voices of each language, related shows and reviews. Episodes that are out but not on
   your disk are listed too, a menu leads to the other seasons, and the trailer opens in your browser.
 - Studios, voice actors, staff and characters have pages of their own with all their shows.
+- My Library has filters for format, what you have watched, folder, resolution, dual audio and shows with
+  episodes missing, a table, and a view of what takes up space on your disk.
+- The Watchlist is now called My List. It has a table where one press marks the next episode, and Select
+  moves or removes several shows at once.
+- The schedule shows a whole week, and the weeks before and after it.
 
 ### Improved
 
@@ -41,8 +46,8 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 - The app starts with less to load: each page is loaded when you open it, or when you point at
   its link. Long rows and grids do less work while you scroll.
 - Pictures are loaded in the size they are shown at, and fade in once they are there. Home, the
-  library and the watchlist open faster with many shows.
-- Continue watching shows a picture of the episode itself.
+  library and your list open faster with many shows.
+- Continue watching and History show a picture of the episode itself, and History says how much is left.
 - The show at the top of Home has its story and its picture at once. The rows of Home and the results
   of Browse are kept for an hour or longer, so opening them again needs no connection.
 - Leaving a long page of posters gives back most of the memory its pictures took.

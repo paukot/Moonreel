@@ -31,7 +31,6 @@ import {
   continueFixture,
   episodesFixture,
   homeShowFixture,
-  listingsFixture,
   progressFixture,
   rematchFixture,
 } from './catalog';
@@ -52,7 +51,7 @@ export const libraryEntry = (status: LibraryStatus, progress = 0, kept: Partial<
 });
 
 /** What a list shows of a show beside its entry. */
-type About = Pick<LibraryItem, 'added_at' | 'last_watched_at' | 'next' | 'started' | 'mode' | 'new'>;
+type About = Pick<LibraryItem, 'added_at' | 'last_watched_at' | 'next' | 'file_id' | 'started' | 'mode' | 'new'>;
 
 const DAY_S = 24 * 60 * 60;
 
@@ -62,6 +61,7 @@ const about = (added: number, watched: number | null, more: Partial<About> = {})
     added_at: now - added * DAY_S,
     last_watched_at: watched === null ? null : now - watched * DAY_S,
     next: null,
+    file_id: null,
     started: false,
     mode: watched === null ? null : 'sub',
     new: false,
@@ -75,7 +75,7 @@ const listed = (): [AnilistId, LibraryState, About][] => [
   [
     31,
     libraryEntry('watching', 7, { score: 80, started_on: '2026-11-02' }),
-    about(20, 1, { next: '8', started: true, new: true }),
+    about(20, 1, { next: '8', file_id: 3108, started: true, new: true }),
   ],
   [32, libraryEntry('watching', 3), about(35, 4, { next: '4' })],
   [33, libraryEntry('watching', 11, { score: 65 }), about(60, 9)],
@@ -116,6 +116,11 @@ function sittings(): HistoryItem[] {
       seconds_watched: 60 * (3 + (at % 21)),
       backend: players[day % players.length],
       mode: 'sub',
+      // Every fourth is of an episode whose file is gone since, and every third was left midway.
+      file_id: at % 4 === 3 ? null : 100 + (at % 12),
+      position: at % 3 === 1 ? 600 : 0,
+      duration: at % 3 === 1 ? 1440 : null,
+      watched: at % 3 !== 1,
     };
   });
 }
@@ -203,7 +208,6 @@ export function libraryMock(settings: () => Settings) {
       }
       return answer;
     },
-    catalog_home: () => listingsFixture(),
     catalog_rows: ({ ids }: Record<string, unknown>) => (ids as RowId[]).map(row),
     catalog_show: ({ show }: Record<string, unknown>): CatalogShow => {
       const known = catalogFixture(show as WantedShow);
@@ -243,6 +247,22 @@ export function libraryMock(settings: () => Settings) {
       changed(id);
       return null;
     },
+    library_set_statuses: ({ anilistIds, status }: Record<string, unknown>) => {
+      for (const id of anilistIds as AnilistId[]) {
+        const known = entries.get(id);
+        if (known) entries.set(id, { ...known, status: status as LibraryStatus });
+      }
+      changed(null);
+      return null;
+    },
+    library_remove_many: ({ anilistIds }: Record<string, unknown>) => {
+      for (const id of anilistIds as AnilistId[]) {
+        entries.delete(id);
+        kept.delete(id);
+      }
+      changed(null);
+      return null;
+    },
     progress_set: ({ anilistId, episodes, watched }: Record<string, unknown>) => {
       const id = anilistId as AnilistId;
       const named = episodes as EpisodeNumber[];
@@ -251,8 +271,10 @@ export function libraryMock(settings: () => Settings) {
         ? named.map((episode) => ({ episode, position: 0, duration: null, watched: true, resume_at: null }))
         : [];
       marks.set(id, [...added, ...others]);
-      const progress = counted([...added, ...others]);
       const entry = entries.get(id);
+      // The lists of the mock begin with a count and without the marks it was made of.
+      const next = String((entry?.progress ?? 0) + 1);
+      const progress = watched && named.includes(next) ? Number(next) : counted([...added, ...others]);
       if (entry) entries.set(id, { ...entry, progress });
       else if (watched && settings()['library.auto_add']) {
         entries.set(id, libraryEntry('watching', progress));

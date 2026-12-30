@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The filters most used, in one line above the grid (docs/02, Browse). The narrower the window, the
 // more of them are only in the drawer, which has them all.
-import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { Search, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChoiceMenu, OneOf, SeveralOf } from '../../components/ChoiceMenu';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
-import { Menu, MenuCheckboxItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { SORTS, type BrowseFilters, type Sort } from '../../features/browse/filters';
 import { SORT_NAMES, useFilterWords } from '../../features/browse/words';
 import { useKeepSearch } from '../../features/search/recent';
@@ -54,7 +55,7 @@ function useText({ filters, onChange }: Pick<FilterProps, 'filters' | 'onChange'
 }
 
 export function FilterBar({ set, ...props }: FilterProps & { set: number }) {
-  const { t } = useTranslation(['browse', 'show']);
+  const { t } = useTranslation(['browse', 'show', 'common']);
   const { filters, onChange, genres } = props;
   const { text, setText, submit } = useText(props);
   const names = Object.keys(FORMATS) as (keyof typeof FORMATS)[];
@@ -81,7 +82,7 @@ export function FilterBar({ set, ...props }: FilterProps & { set: number }) {
         />
       </form>
       <div className="hidden flex-wrap items-center gap-2 @md:flex">
-        <Several
+        <SeveralOf
           name={t('genre')}
           options={genres.map((genre) => ({ value: genre, label: genreName(genre) }))}
           value={filters.genres}
@@ -102,7 +103,7 @@ export function FilterBar({ set, ...props }: FilterProps & { set: number }) {
           value={filters.season}
           onChange={(season) => onChange({ season })}
         />
-        <Several
+        <SeveralOf
           name={t('format')}
           options={names.map((format) => ({ value: format, label: t(FORMATS[format]) }))}
           value={filters.formats}
@@ -114,94 +115,11 @@ export function FilterBar({ set, ...props }: FilterProps & { set: number }) {
         {...props}
         trigger={
           <Button icon={<SlidersHorizontal />}>
-            {set > 0 ? t('chosen', { name: t('more_filters'), number: set }) : t('more_filters')}
+            {set > 0 ? t('common:choice.chosen', { name: t('more_filters'), number: set }) : t('more_filters')}
           </Button>
         }
       />
     </div>
-  );
-}
-
-interface Option {
-  value: string;
-  label: string;
-}
-
-function Choice({ words, children }: { words: string; children: ReactNode }) {
-  return (
-    <Menu
-      trigger={
-        <Button>
-          {words}
-          <ChevronDown />
-        </Button>
-      }
-    >
-      {children}
-    </Menu>
-  );
-}
-
-/** Any number of them, all of which hold. The menu stays open. */
-function Several({
-  name,
-  options,
-  value,
-  onChange,
-}: {
-  name: string;
-  options: readonly Option[];
-  value: readonly string[];
-  onChange: (value: string[]) => void;
-}) {
-  const { t } = useTranslation('browse');
-  return (
-    <Choice words={value.length > 0 ? t('chosen', { name, number: value.length }) : name}>
-      {options.map((option) => (
-        <MenuCheckboxItem
-          key={option.value}
-          checked={value.includes(option.value)}
-          onCheckedChange={(on) =>
-            onChange(on ? [...value, option.value] : value.filter((one) => one !== option.value))
-          }
-        >
-          {option.label}
-        </MenuCheckboxItem>
-      ))}
-    </Choice>
-  );
-}
-
-/** One of them, or none. */
-function OneOf({
-  name,
-  options,
-  value,
-  onChange,
-}: {
-  name: string;
-  options: readonly Option[];
-  value: string | null;
-  onChange: (value: string | null) => void;
-}) {
-  const { t } = useTranslation('browse');
-  const { set } = useFilterWords();
-  const chosen = options.find((option) => option.value === value)?.label ?? value;
-  return (
-    <Choice words={chosen === null ? name : set(name, chosen)}>
-      <MenuRadioGroup
-        aria-label={name}
-        value={value ?? ''}
-        onValueChange={(next) => onChange((next as string) || null)}
-      >
-        <MenuRadioItem value="">{t('any')}</MenuRadioItem>
-        {options.map((option) => (
-          <MenuRadioItem key={option.value} value={option.value}>
-            {option.label}
-          </MenuRadioItem>
-        ))}
-      </MenuRadioGroup>
-    </Choice>
   );
 }
 
@@ -215,7 +133,7 @@ function SortMenu({ filters, onChange }: Pick<FilterProps, 'filters' | 'onChange
   const sort = filters.sort ?? usual;
   const nameOf = (one: string) => (one === BEST ? t('sorts.match') : t(SORT_NAMES[one as Sort]));
   return (
-    <Choice words={set(t('sort'), nameOf(sort))}>
+    <ChoiceMenu words={set(t('sort'), nameOf(sort))}>
       <MenuRadioGroup
         aria-label={t('sort')}
         value={sort}
@@ -227,6 +145,6 @@ function SortMenu({ filters, onChange }: Pick<FilterProps, 'filters' | 'onChange
           </MenuRadioItem>
         ))}
       </MenuRadioGroup>
-    </Choice>
+    </ChoiceMenu>
   );
 }

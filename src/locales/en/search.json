@@ -18,6 +18,6 @@
   "forget": "Remove “{{query}}” from recent searches",
   "clear_all": "Clear all",
   "clear_title": "Clear recent searches?",
-  "clear_body": "What you searched for is forgotten. Your watchlist and what you watched are kept.",
+  "clear_body": "What you searched for is forgotten. Your list and what you watched are kept.",
   "clear": "Clear searches"
 }

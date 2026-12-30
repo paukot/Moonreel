@@ -1,9 +1,6 @@
 {
   "text": "Search the catalog",
   "text_placeholder": "Title…",
-  "set": "{{name}}: {{value}}",
-  "chosen": "{{name}} ({{number}})",
-  "any": "Any",
   "genre": "Genre",
   "tags": "Tags",
   "other_tags": "Other",
@@ -33,7 +30,7 @@
   "studio": "Studio",
   "about_studio": "About {{name}}",
   "on_disk": "On disk only",
-  "watchlist": "Watchlist",
+  "watchlist": "My List",
   "on_list": "In my list",
   "off_list": "Not in my list",
   "sort": "Sort",

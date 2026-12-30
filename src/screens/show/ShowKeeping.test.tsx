@@ -54,7 +54,7 @@ it('marks an episode, and the row and the watchlist button follow', async () => 
   openApp('/show/1');
   await title('The Lantern Keeper');
   expect((await row(1)).textContent).not.toContain('Watched');
-  expect(screen.getByRole('button', { name: 'Add to watchlist' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Add to My List' })).toBeTruthy();
 
   await user.click(within(await row(1)).getByRole('button', { name: 'Options for episode 2' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Mark as watched' }));
@@ -265,15 +265,15 @@ it('puts a show on a list, and takes it off after asking', async () => {
   openApp('/show/1');
   await title('The Lantern Keeper');
 
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
   await user.click(await screen.findByRole('button', { name: 'Planning' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Remove from watchlist' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Remove from watchlist?' });
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove from My List' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Remove from My List?' });
   await expectAccessible(dialog);
-  await user.click(within(dialog).getByRole('button', { name: 'Remove from watchlist' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Remove from My List' }));
 
-  expect(await screen.findByRole('button', { name: 'Add to watchlist' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Add to My List' })).toBeTruthy();
   // What was watched stays.
   expect((await row(0)).textContent).toContain('Watched');
 });
@@ -284,13 +284,13 @@ it('forgets the marks too where that was ticked', async () => {
   const user = userEvent.setup();
   openApp('/show/1');
   await title('The Lantern Keeper');
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
 
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Remove from watchlist' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove from My List' }));
   await user.click(screen.getByRole('checkbox', { name: 'Also forget watched episodes and resume positions' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove from watchlist' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove from My List' }));
 
   await waitFor(() =>
     expect(remove).toHaveBeenCalledWith({ anilistId: 1, options: { forget_progress: true, also_on_trackers: false } }),
@@ -302,7 +302,7 @@ it('changes the score from the watchlist button, which has the focus again', asy
   const user = userEvent.setup();
   openApp('/show/1');
   await title('The Lantern Keeper');
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
 
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
@@ -326,7 +326,7 @@ it('opens "Wrong show?" after the score dialog without their taking one place', 
   const user = userEvent.setup();
   openApp('/show/4');
   await title('Harbour Lights');
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
@@ -351,7 +351,7 @@ it('asks for the match of a show without an ID, and keeps nothing', async () => 
   expect(screen.getByRole('button', { name: 'Match to AniList' })).toBeTruthy();
   await expectAccessible();
 
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
 
   expect(await screen.findByRole('dialog', { name: 'Is this the right show?' })).toBeTruthy();

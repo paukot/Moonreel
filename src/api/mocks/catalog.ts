@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
-import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CharacterEntry } from '../bindings/CharacterEntry';
 import type { HomeShow } from '../bindings/HomeShow';
@@ -225,6 +224,8 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
   }),
   // With a wide picture and without a word about them, and the other way round.
   4: () => ({ banner: true, synopsis: null }),
+  // Half of it is on disk.
+  5: () => ({ episodes_total: 24 }),
   21: () => ({ banner: true, cover_color: '#7a4a35', synopsis: 'Two sisters keep the tables.' }),
   22: () => ({ cover_color: '#8c3b3b', synopsis: null }),
   23: () => ({ cover_color: null, poster: false }),
@@ -285,9 +286,8 @@ function listed(anilist: number, airs?: { episode: number; in: number }): ShowIn
   };
 }
 
-/** The trending and season lists as AniList last gave them. On two days of the week nothing airs. */
-export function listingsFixture(): CatalogHome {
-  const fetched_at = Math.floor(Date.now() / 1000);
+/** What is trending, and the shows of the season. On two days of the week nothing airs. */
+export function listingsFixture(): Record<'trending' | 'season', ShowInfo[]> {
   const airing = [
     listed(2),
     listed(21, { episode: 3, in: 5 * DAY_S }),
@@ -298,12 +298,8 @@ export function listingsFixture(): CatalogHome {
     ),
   ];
   return {
-    trending: {
-      shows: [listed(1), listed(2), ...airing.slice(1, 3), listed(31), listed(35), ...airing.slice(4, 8)],
-      fetched_at,
-      stale: false,
-    },
-    season: { shows: airing, fetched_at, stale: false },
+    trending: [listed(1), listed(2), ...airing.slice(1, 3), listed(31), listed(35), ...airing.slice(4, 8)],
+    season: airing,
   };
 }
 

@@ -106,6 +106,6 @@ it('opens the chosen screen once the record says that the setup is over', async 
     settings_get_all: () => ({ ...settingsFixture, 'ui.start_screen': 'watchlist' }),
   });
 
-  await heading('Watchlist');
+  await heading('My List');
   expect(router.state.location.pathname).toBe('/watchlist');
 });

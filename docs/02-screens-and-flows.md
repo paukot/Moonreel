@@ -47,7 +47,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/show/:anilistId` | Show page | |
 | `/show/local/:groupId` | Show page of a folder without a match | |
 | `/studio/:id`, `/staff/:id`, `/character/:id` | A studio, a person, a character, by AniList's number | |
-| `/watchlist` | Watchlist | Watchlist |
+| `/watchlist` | My List | My List |
 | `/history` | History | History |
 | `/settings/:page?` | Settings | The menu at the end |
 | `/watch` | The watch screen, outside the shell | |
@@ -71,7 +71,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 ```
-   ◐   Home  My Library  Browse  Schedule  Watchlist  History            ⟳ Scanning…  [ Search anime… ]  (◯)
+   ◐   Home  My Library  Browse  Schedule  My List  History              ⟳ Scanning…  [ Search anime… ]  (◯)
  [ banner, at most one ]
  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
  │  the screen: the only part that scrolls                                              ┌─────────┐ │
@@ -168,7 +168,7 @@ there is no wide picture, the poster stands beside the words.
 - **A press** on any other card opens the page of its show. In controller mode and at `xs`, where
   cards have no preview, it opens the quick view.
 - **A card's menu:** "Play episode N", "Open show", "More info", "Mark episode N as watched",
-  "Remove from Continue watching" (`history_hide_continue`), and the five watchlist statuses.
+  "Remove from Continue watching" (`history_hide_continue`), and the five list statuses.
 
 States: skeletons in the shape of the billboard and the rows; one box with "Retry" when the
 rows cannot be read; one line with "Retry" above AniList's rows when it cannot be asked, which
@@ -185,25 +185,36 @@ folder" and "Browse", below the billboard where there is one.
   across M folders (K matched)."
 - **While a scan runs**, a line with a spinner: "Scanning folders for anime files…", then
   "Found N files across M folders — matching with AniList…".
-- **Folders.** One chip for each folder with a button that removes it at once
-  (`local_root_remove`: the folder leaves the library, the files stay). Beside them "N
-  shows · M episodes · size", and "Clean up N missing" when files are gone from the disk
-  (`local_purge_missing`).
-- **Tabs.** "All", "TV", "Movies", "OVA & Specials", "Unmatched (N)".
-- **Filter and sort.** "Filter your library…" over the three titles; "Sort by": "Recently
-  added", "Title", "Score", "Year", "Episodes".
-- **Grid.** Poster cards with format, year and episode count, and the drive badge. A
-  click opens the show page.
-- **Unmatched.** One row for each group that has no match or needs a look
-  ([04](04-local-library.md#4-match)): the parsed title, "Needs review" or "Unmatched",
-  the path. "Play directly" plays the group's first file; "Reveal in folder"
-  (`local_reveal_file`); "Match on AniList" opens a search under the row
-  (`catalog_search_metadata`), and "Select" settles it (`local_group_match`).
+- **Folders.** "N shows", "M episodes" and the size of all, and "Clean up N missing" when files
+  are gone from the disk (`local_purge_missing`). Below, each folder with its size and its count of
+  files, "Not scanned" where it is switched off, and a button that removes it at once
+  (`local_root_remove`: the folder leaves the library, the files stay).
+- **Tabs.** "Shows", "Disk use", "Unmatched (N)".
+
+**"Shows"** (`local_shows`).
+
+- **Filters.** "Filter your library…" over the three titles; "Format"; "Watched" ("Not started",
+  "Started", "Finished"); "Folder"; "Resolution"; "Dual audio"; "Incomplete", which is a show with
+  fewer files than episodes that are out. A filter with nothing to choose between is not there.
+- **Sort.** "Recently added", "Title", "Score", "Year", "Episodes", "Size".
+- **Grid.** The poster cards of Home, with their preview, menu and quick view.
+- **Table.** Title, episodes on disk of those that are out, size, and the day the last file was added.
+
+The filters, the sort and the view are kept while the app runs.
+
+**"Disk use"** has a bar for each folder, as its part of all, and one for each show, the largest
+first. A press on a show opens its page.
+
+**"Unmatched"** has one row for each group that has no match or needs a look
+([04](04-local-library.md#4-match)): the parsed title, "Needs review" or "Unmatched", the path, a
+button that plays the group's first file and one that shows it in its folder (`local_reveal_file`).
+A press on the row opens the dialog "Match “…”", which searches AniList for the parsed title and then
+for what is typed (`catalog_search_metadata`). A press on a show settles it (`local_group_match`).
 
 States: without folders "No media folders added yet. Point Moonreel at your anime folder
-to index it read-only." with "Add folder"; a skeleton grid while loading; "No local anime
-match your current filter." with "All". The reads and actions of this screen have no
-error message yet.
+to index it read-only." with "Add folder"; skeletons in the shape of each tab; an error box with
+"Retry"; "No local anime match your current filter." with "Clear filters"; "No files yet. Scan your
+folders to see what takes up space."; "Everything in your library is matched to AniList."
 
 ## Browse
 
@@ -222,7 +233,7 @@ error message yet.
   also "Best match", which is then the order without a choice.
 - **Results.** The number of shows ("More than N shows" while there are more), and a grid of
   poster cards with the preview, the quick view and the menu they have on Home; or, with "List",
-  rows with format, year, episodes and score, the status on the watchlist and the drive badge.
+  rows with format, year, episodes and score, the status on My List and the drive badge.
   The next page is asked for near the end of the last one.
 - **"Exact match"**, while there are words, keeps the shows on the first page whose title is
   those words. It starts as the setting `search.exact` says.
@@ -271,9 +282,20 @@ with the other groups as they are; "N results" or "No results for “<query>”.
 
 ## Schedule
 
-`/schedule`. The shows of this season (`catalog_home`), filtered by the weekday of each show's next
-episode: tabs "All" and Monday to Sunday, and a switch "In my library only". Poster
-cards with "Ep N in 2 days". It is one day at a time, not a week's calendar.
+`/schedule`. What airs in one week, Monday to Sunday, in the time zone of the computer
+(`catalog_schedule`).
+
+- "Previous week", "Next week", the dates of the week, and "This week" while another one is shown.
+- "My shows only" leaves the shows that are on a list or have files here.
+- Where the content is as wide as the layout class `lg`, seven columns. Below that, one day with
+  tabs for the seven, which begins with today and has a small poster beside each entry.
+- An entry: its time, the title and the episode. Today's say how long they still take. An icon marks
+  what is on My List, which the tooltip names, and one what is on disk. What has aired is quieter. A
+  press opens the show page.
+- Today is tinted and says "Today".
+
+States: skeletons in every day; an error box with "Retry"; "Nothing airs." or, with the switch on,
+"Nothing of yours airs." in a day without entries.
 
 ## Show page
 
@@ -325,13 +347,13 @@ can); and "Play with…", the players that are available, for this play only.
 On a folder without a match "Match to AniList" is the gold button before it, and opens
 ["Wrong show?"](#wrong-show). It cannot play a range.
 
-**Watchlist button.** "Add to watchlist", or the status. Its menu: "Watching",
+**List button.** "Add to My List", or the status. Its menu: "Watching",
 "Planning", "Completed", "Paused", "Dropped" (`library_set_entry`), "Score and dates…"
-and "Remove from watchlist".
+and "Remove from My List".
 
 - "Score and dates": a score in half points up to 10 or "No score", "Started",
   "Finished", "Times rewatched", "Notes" ("Kept only on this computer.").
-- "Remove from watchlist?" has the checkbox "Also forget watched episodes and resume
+- "Remove from My List?" has the checkbox "Also forget watched episodes and resume
   positions" (`library_remove`).
 
 **"Trailer"** opens the trailer in the browser. It is there when AniList names one on YouTube or
@@ -538,40 +560,48 @@ own command (which cannot be told where to start).
 ```
 
 "Resume" has the focus and is what happens after ten seconds. Closing the dialog plays
-nothing. "Continue" buttons, History and the watchlist resume without asking; "Play from
+nothing. "Continue" buttons, History and My List resume without asking; "Play from
 the beginning" never asks.
 
-## Watchlist
+## My List
 
 `/watchlist`. The shows on the user's lists (`library_list`).
 
 - Tabs with counts: "Watching", "Planning", "Completed", "Paused", "Dropped".
-- "Sort: …" ("Last watched", "Title", "Score", "Progress", "Date added"); "Grid" or
-  "List"; "In my library only"; "Filter by title". These are kept while the app runs.
-- Grid: poster cards with "5 / 12", "New episode", and a progress bar.
+- "Sort: …" ("Last watched", "Title", "Score", "Progress", "Date added"); "Grid", "List" or
+  "Table"; "On disk"; "Filter by title". These are kept while the app runs.
+- Grid: poster cards with "5 / 12", "New episode", a progress bar, the preview and the quick view.
 - List: rows with title, score, progress, "Started", "Finished".
+- Table: rows with a small poster, title, score, progress and format, and "+1", which marks the next
+  episode as watched.
 - An entry's menu: "Play next episode", "Open show", "Score and dates…", "Remove from
-  watchlist", and "Change status".
+  My List", and "Change status".
+- "Select" turns the shows into rows with checkboxes, whichever view is chosen, and brings a bar with
+  "N selected", "Select all", "Move to" (`library_set_statuses`), "Remove" (`library_remove_many`,
+  after asking) and "Done". Removing keeps watched episodes, resume positions and the entries on
+  connected trackers.
 
 States: skeleton; error box with "Retry"; "Nothing here yet" with "Search"; "No show on
-this list matches that title." with "Clear filter".
+this list matches." with "Clear filters".
 
 ## History
 
 `/history`. What was played, newest first (`history_list`, a hundred rows at a time),
 under headings for each day: "Today", "Yesterday", then the date.
 
-- A row: the time, the show, "Episode N", "M min". A click plays the episode from its
-  saved position.
-- A row's menu: "Open show", "Remove from history" (`history_remove`).
+- A row: a frame of the episode, or its number where there is no file, with a bar when it was left
+  midway; the show, "Episode N", "M min left" or "Watched", the time and how long it was watched.
+- A click resumes what was left midway, or plays the episode again. Where the file is gone, the row
+  says "Not on this computer" and a click opens the show.
+- A row's menu: "Resume" or "Watch again", "Open show", "Remove from history" (`history_remove`).
 - "Clear…" asks what to forget (`history_clear`):
 
 | Choice | Kept |
 |---|---|
-| "History list only" (preselected) | Watched episodes, resume positions, the watchlist, recent searches |
-| "History, watched episodes and resume positions" | The watchlist with its counts, recent searches |
-| "Recent searches" | History, watched episodes, the watchlist |
-| "Everything above" | The watchlist |
+| "History list only" (preselected) | Watched episodes, resume positions, the lists, recent searches |
+| "History, watched episodes and resume positions" | The lists with their counts, recent searches |
+| "Recent searches" | History, watched episodes, the lists |
+| "Everything above" | The lists |
 
 States: skeleton rows; error box with "Retry"; "Episodes you watch appear here." with
 "Search".
@@ -601,7 +631,7 @@ go, such as a proxy or the user's own command.
 | | Updates | The installed version and how it was installed; the state of an update with "Check now", "Install and restart" or "Open download page", "Skip this version", "What's new" ([12](12-updates.md)). Automatic checks, and which versions to look for | |
 | | About | Version, "What's new", the source of this version, "Read the licence", "Report a problem", the disclaimer | |
 
-"Delete all data" removes the watchlist, history, settings, caches and logs and closes
+"Delete all data" removes the lists, history, settings, caches and logs and closes
 Moonreel. The media folders are never touched.
 
 ## First-run setup

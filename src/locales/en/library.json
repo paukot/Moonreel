@@ -16,8 +16,8 @@
   "empty_tab": "Nothing here yet",
   "count_one": "{{count}} show",
   "count_other": "{{count}} shows",
-  "no_match": "No show on this list matches that title.",
-  "clear_filter": "Clear filter",
+  "no_match": "No show on this list matches.",
+  "clear_filter": "Clear filters",
   "progress": "{{watched, number}} / {{total, number}}",
   "progress_unknown": "{{watched, number}} / ?",
   "new_episode": "New episode",
@@ -26,13 +26,15 @@
     "score": "Score",
     "progress": "Progress",
     "started": "Started",
-    "finished": "Finished"
+    "finished": "Finished",
+    "format": "Format"
   },
   "cell": {
     "score": "Score: {{value}}",
     "progress": "Progress: {{value}}",
     "started": "Started: {{value}}",
-    "finished": "Finished: {{value}}"
+    "finished": "Finished: {{value}}",
+    "format": "Format: {{value}}"
   },
   "none": "—",
   "menu": {
@@ -55,5 +57,24 @@
     "wrong_date": "Write a full date, or clear the field.",
     "wrong_count": "Write a whole number from 0 to {{most}}.",
     "save": "Save"
-  }
+  },
+  "table": "Table",
+  "plus_one": "Mark episode {{episode}} of {{title}} as watched",
+  "plus": "+1",
+  "select": {
+    "start": "Select",
+    "done": "Done",
+    "all": "Select all",
+    "none": "Select none",
+    "bar": "Selected shows",
+    "count_one": "{{count, number}} selected",
+    "count_other": "{{count, number}} selected",
+    "move": "Move to",
+    "remove_title_one": "Remove {{count, number}} show from My List?",
+    "remove_title_other": "Remove {{count, number}} shows from My List?",
+    "remove_body": "Watched episodes and resume positions are kept, and so are the entries on connected trackers.",
+    "removed_one": "{{count, number}} show removed.",
+    "removed_other": "{{count, number}} shows removed."
+  },
+  "on_disk": "On disk"
 }

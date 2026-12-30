@@ -75,7 +75,7 @@ it('puts the show on a list with the keyboard alone, and stays', async () => {
 it('has no button to play what cannot be played, and invites to a list where it is on none', () => {
   draw({ play: undefined });
   expect(screen.queryByRole('button', { name: 'Continue Ep 7' })).toBeNull();
-  expect(button('Add to watchlist')).toBeTruthy();
+  expect(button('Add to My List')).toBeTruthy();
 });
 
 it('takes the poster where there is no wide picture or it fails, and none after that', () => {

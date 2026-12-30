@@ -3,6 +3,7 @@ import type { AnilistId } from '../bindings/AnilistId';
 import type { LibraryRoot } from '../bindings/LibraryRoot';
 import type { LocalGroup } from '../bindings/LocalGroup';
 import type { LocalMediaFile } from '../bindings/LocalMediaFile';
+import type { LocalShow } from '../bindings/LocalShow';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { ScanSummary } from '../bindings/ScanSummary';
 import type { CommandName } from '../commands.generated';
@@ -23,5 +24,7 @@ export const localLibraryCommands = {
   local_purge_missing: () => invoke<number>('local_purge_missing'),
   local_group_files: (groupId: number) => invoke<LocalMediaFile[]>('local_group_files', { groupId }),
   local_availability: () => invoke<LocalShowSummary[]>('local_availability'),
+  /** The shows of My Library, with what they are filtered by. */
+  local_shows: () => invoke<LocalShow[]>('local_shows'),
   local_reveal_file: (fileId: number) => invoke<null>('local_reveal_file', { fileId }),
 } satisfies Partial<Record<CommandName, unknown>>;

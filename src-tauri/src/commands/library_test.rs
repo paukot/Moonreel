@@ -77,6 +77,31 @@ fn many_episodes_are_marked_in_one_call_and_bring_the_watchlist_along() {
 }
 
 #[test]
+fn many_shows_change_their_list_together_and_leave_it_together() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let shows = [SHOW, AnilistId(8), AnilistId(9)];
+    let patch = LibraryPatch {
+        status: Some(LibraryStatus::Paused),
+        ..LibraryPatch::default()
+    };
+    let paused = || {
+        let filter = LibraryFilter {
+            status: LibraryStatus::Paused,
+        };
+        block_on(super::list(&state, filter)).unwrap().counts.paused
+    };
+
+    block_on(super::set_entries(&state, &shows, &patch)).unwrap();
+    assert_eq!(paused(), 3);
+
+    let places = folders(folder.path());
+    block_on(super::remove_many(&state, &places, &shows[1..])).unwrap();
+    assert_eq!(paused(), 1);
+    assert!(entry(&state).is_some());
+}
+
+#[test]
 fn a_status_is_set_and_taken_away_with_or_without_the_progress() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());

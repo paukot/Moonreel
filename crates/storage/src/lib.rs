@@ -41,8 +41,8 @@ pub use library::{
     ListedEntry,
 };
 pub use local_library::{
-    GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMediaFile, MatchStatus,
-    MediaFileKind, NewLocalGroup, NewLocalMediaFile,
+    FolderShare, GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMakeup,
+    LocalMediaFile, MatchStatus, MediaFileKind, NewLocalGroup, NewLocalMediaFile,
 };
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,

@@ -4,9 +4,8 @@
 
 use moonreel_catalog::anilist::Priority;
 use moonreel_catalog::{
-    CatalogHome, CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, LibraryState,
-    OwnResults, Rematch, RowId, SearchResults, ShowInfo, StaffPage, StudioPage, VoicedCharacter,
-    WorksSort,
+    CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, LibraryState, OwnResults,
+    Rematch, RowId, SearchResults, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
 };
 use moonreel_common::error::CommandError;
 use moonreel_common::http::outside_link;
@@ -165,23 +164,6 @@ pub async fn catalog_show(
     refresh: Option<bool>,
 ) -> Result<CatalogShow, CommandError> {
     guarded(self::show(&state, show, refresh.unwrap_or(false))).await
-}
-
-/// The trending and season lists as they are known. With `refresh`, AniList is asked first for
-/// the old ones.
-#[tauri::command]
-pub async fn catalog_home(
-    state: State<'_, AppState>,
-    refresh: Option<bool>,
-) -> Result<CatalogHome, CommandError> {
-    guarded(async {
-        let catalog = state.catalog()?;
-        if refresh.unwrap_or(false) {
-            catalog.refresh_home().await?;
-        }
-        Ok(catalog.home().await?)
-    })
-    .await
 }
 
 /// These rows of Home, as they are known. With `refresh`, AniList is asked first for the old ones,

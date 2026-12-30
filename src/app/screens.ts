@@ -22,7 +22,7 @@ export const SHELL_SCREENS: readonly Screen[] = [
   { path: '/', words: ['home', 'library'], load: async () => HomeScreen },
   {
     path: '/library',
-    words: ['home'],
+    words: ['home', 'library'],
     load: async () => (await import('../screens/library/LocalLibraryScreen')).LocalLibraryScreen,
   },
   {
@@ -32,7 +32,7 @@ export const SHELL_SCREENS: readonly Screen[] = [
   },
   {
     path: '/schedule',
-    words: ['home'],
+    words: ['schedule'],
     load: async () => (await import('../screens/schedule/ScheduleScreen')).ScheduleScreen,
   },
   { path: '/show/:anilistId', words: ['library'], load: showScreen },
@@ -54,7 +54,7 @@ export const SHELL_SCREENS: readonly Screen[] = [
   },
   {
     path: '/watchlist',
-    words: ['library'],
+    words: ['library', 'home'],
     load: async () => (await import('../screens/watchlist/WatchlistScreen')).WatchlistScreen,
   },
   {

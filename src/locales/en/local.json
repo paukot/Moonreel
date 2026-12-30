@@ -6,22 +6,6 @@
   "no_folders": "No media folders added yet. Point Moonreel at your anime folder to index it read-only.",
   "empty_filtered": "No local anime match your current filter.",
   "filter_placeholder": "Filter your library…",
-  "tabs": {
-    "all": "All",
-    "tv": "TV",
-    "movies": "Movies",
-    "ova": "OVA & Specials",
-    "unmatched": "Unmatched ({{count}})"
-  },
-  "sort": {
-    "label": "Sort by",
-    "recent": "Recently added",
-    "title": "Title",
-    "score": "Score",
-    "year": "Year",
-    "episodes": "Episodes"
-  },
-  "stats_summary": "{{shows}} shows · {{episodes}} episodes · {{size}}",
   "clean_missing": "Clean up {{count}} missing",
   "missing_cleaned": "Removed {{count}} missing entries from the library index.",
   "badge": {
@@ -44,21 +28,20 @@
     "empty": "Everything in your library is matched to AniList.",
     "needs_review": "Needs review",
     "unmatched": "Unmatched",
-    "match_action": "Match on AniList",
-    "play_directly": "Play directly",
-    "files_count": "{{count}} files",
     "search_placeholder": "Search AniList title…",
-    "pick": "Select",
-    "cancel": "Cancel"
-  },
-  "discover": {
-    "in_library_only": "In my library only",
-    "empty": "No anime found for these filters."
+    "title": "Match “{{name}}”",
+    "body": "Choose the show these files belong to.",
+    "none": "AniList has no show by that name.",
+    "list": "Folders without a show",
+    "results": "Shows on AniList",
+    "play": "Play {{name}}",
+    "reveal": "Show {{name}} in its folder"
   },
   "roots": {
     "title": "Library folders",
     "description": "Moonreel scans these folders strictly read-only and never renames or moves your files.",
-    "remove": "Remove"
+    "remove": "Remove",
+    "remove_named": "Remove {{name}} from the library"
   },
   "show": {
     "reveal_folder": "Reveal in folder",
@@ -72,5 +55,62 @@
     "title": "Your anime folders",
     "body": "Choose the folders where you keep your downloaded anime. Moonreel scans them strictly read-only and never renames or moves your files.",
     "skip_hint": "You can skip this for now and add folders anytime from My Library or Settings."
+  },
+  "views": {
+    "shows": "Shows",
+    "disk": "Disk use",
+    "unmatched": "Unmatched ({{count, number}})"
+  },
+  "show_count_one": "{{count, number}} show",
+  "show_count_other": "{{count, number}} shows",
+  "episode_count_one": "{{count, number}} episode",
+  "episode_count_other": "{{count, number}} episodes",
+  "file_count_one": "{{count, number}} file",
+  "file_count_other": "{{count, number}} files",
+  "off": "Not scanned",
+  "sort": "Sort",
+  "sorts": {
+    "recent": "Recently added",
+    "title": "Title",
+    "score": "Score",
+    "year": "Year",
+    "episodes": "Episodes",
+    "size": "Size"
+  },
+  "view": "View",
+  "grid": "Grid",
+  "table": "Table",
+  "filters": {
+    "format": "Format",
+    "watch": "Watched",
+    "folder": "Folder",
+    "resolution": "Resolution",
+    "only": "Only",
+    "dual_audio": "Dual audio",
+    "incomplete": "Incomplete",
+    "clear": "Clear filters"
+  },
+  "watch": {
+    "unstarted": "Not started",
+    "started": "Started",
+    "finished": "Finished"
+  },
+  "columns": {
+    "title": "Title",
+    "episodes": "Episodes on disk",
+    "size": "Size",
+    "added": "Added"
+  },
+  "cell": {
+    "episodes": "Episodes on disk: {{value}}",
+    "size": "Size: {{value}}",
+    "added": "Added: {{value}}"
+  },
+  "of_total": "{{here, number}} / {{total, number}}",
+  "menu_of": "Options for {{title}}",
+  "disk": {
+    "folders": "By folder",
+    "shows": "By show",
+    "nothing": "No files yet. Scan your folders to see what takes up space."
   }
 }

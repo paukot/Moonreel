@@ -12,6 +12,7 @@ import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
 export const localKeys = {
   roots: ['local_roots_list'] as const,
   availability: ['local_availability'] as const,
+  shows: ['local_shows'] as const,
   unmatched: ['local_unmatched_list'] as const,
   showFiles: (id: AnilistId) => ['local_show_files', id] as const,
   showGroups: (id: AnilistId) => ['local_show_groups', id] as const,
@@ -30,6 +31,13 @@ export const localRootsQuery = queryOptions({
 export const localAvailabilityQuery = queryOptions({
   queryKey: localKeys.availability,
   queryFn: () => commands.local_availability(),
+  staleTime: UNTIL_TOLD,
+});
+
+/** The shows of My Library. */
+export const localShowsQuery = queryOptions({
+  queryKey: localKeys.shows,
+  queryFn: () => commands.local_shows(),
   staleTime: UNTIL_TOLD,
 });
 
@@ -60,7 +68,9 @@ export function usePurgeMissingFiles() {
     mutationFn: () => commands.local_purge_missing(),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: localKeys.availability });
+      void client.invalidateQueries({ queryKey: localKeys.shows });
       void client.invalidateQueries({ queryKey: localKeys.unmatched });
+      void client.invalidateQueries({ queryKey: localKeys.roots });
     },
   });
 }
@@ -91,6 +101,7 @@ export function useScanLocalLibrary() {
     mutationFn: () => commands.local_scan(),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: localKeys.availability });
+      void client.invalidateQueries({ queryKey: localKeys.shows });
       void client.invalidateQueries({ queryKey: localKeys.unmatched });
       void client.invalidateQueries({ queryKey: localKeys.roots });
     },
@@ -116,6 +127,7 @@ export function useRemoveLibraryRoot() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: localKeys.roots });
       void client.invalidateQueries({ queryKey: localKeys.availability });
+      void client.invalidateQueries({ queryKey: localKeys.shows });
       void client.invalidateQueries({ queryKey: localKeys.unmatched });
     },
   });
@@ -129,6 +141,7 @@ export function useSetLibraryRootEnabled() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: localKeys.roots });
       void client.invalidateQueries({ queryKey: localKeys.availability });
+      void client.invalidateQueries({ queryKey: localKeys.shows });
       void client.invalidateQueries({ queryKey: localKeys.unmatched });
     },
   });
@@ -141,6 +154,7 @@ export function useMatchLocalGroup() {
       commands.local_group_match(groupId, anilistId),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: localKeys.availability });
+      void client.invalidateQueries({ queryKey: localKeys.shows });
       void client.invalidateQueries({ queryKey: localKeys.unmatched });
       void client.invalidateQueries({ queryKey: ['catalog_show'] });
       void client.invalidateQueries({ queryKey: ['local_show_files'] });

@@ -21,8 +21,8 @@ use tracing::{Event, Metadata, Subscriber};
 
 use common::{World, stored_show};
 
-/// The sizes of the lists, the list, its shows, their episodes, the source's lists, their names.
-const LIBRARY: usize = 6;
+/// The sizes of the lists, the list, its shows, their episodes, the source's lists, the files, the names.
+const LIBRARY: usize = 7;
 /// The shows and their episodes and the source's lists, then for the cards of all rows at once
 /// the names, the files, the lists, the episodes on disk, and what is next: three again.
 const ROWS: usize = 10;

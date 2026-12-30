@@ -421,7 +421,7 @@ it('puts a show on a list from the menu of its card and from the top', async () 
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 
   const top = await billboard('The Lantern Keeper');
-  await user.click(within(top).getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(within(top).getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
   expect(set).toHaveBeenLastCalledWith({ anilistId: 1, patch: { status: 'planning' } });
 });

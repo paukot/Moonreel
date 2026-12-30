@@ -54,6 +54,9 @@ pub struct LibraryRoot {
     pub label: String,
     pub enabled: bool,
     pub last_scanned_at: Option<i64>,
+    /// How many files of it are there, matched to a show or not, and their size.
+    pub files: i64,
+    pub bytes: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -135,6 +138,25 @@ pub struct LocalAvailability {
     pub last_added_at: i64,
     pub total_bytes: u64,
     pub missing_count: u32,
+}
+
+/// Where the files of a show are, and what their names say of them.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, TS)]
+#[ts(export)]
+pub struct LocalMakeup {
+    pub folders: Vec<FolderShare>,
+    /// Such as "1080p", each once, in no order of size.
+    pub resolutions: Vec<String>,
+    /// Whether some of the files say they have two sound tracks.
+    pub dual_audio: bool,
+}
+
+/// How much of a show one folder of the library holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct FolderShare {
+    pub root_id: i64,
+    pub bytes: i64,
 }
 
 #[derive(FromRow)]
@@ -228,7 +250,12 @@ impl From<FileRow> for LocalMediaFile {
 impl Database {
     pub async fn library_roots(&self) -> Result<Vec<LibraryRoot>, StorageError> {
         let rows = sqlx::query_as::<_, LibraryRoot>(
-            "SELECT id, path, label, enabled, last_scanned_at FROM library_roots ORDER BY id ASC",
+            "SELECT r.id, r.path, r.label, r.enabled, r.last_scanned_at,
+                    count(f.id) AS files, coalesce(sum(f.size_bytes), 0) AS bytes
+             FROM library_roots AS r
+             LEFT JOIN local_groups AS g ON g.root_id = r.id
+             LEFT JOIN local_files AS f ON f.group_id = g.id AND NOT f.missing
+             GROUP BY r.id ORDER BY r.id",
         )
         .fetch_all(self.reader())
         .await?;
@@ -254,6 +281,8 @@ impl Database {
             label: label.to_owned(),
             enabled: true,
             last_scanned_at: None,
+            files: 0,
+            bytes: 0,
         })
     }
 
@@ -610,6 +639,38 @@ impl Database {
         .fetch_all(self.reader())
         .await?;
         Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
+    /// What the files of each show are like. One of which nothing is there is left out.
+    pub async fn local_makeup(&self) -> Result<HashMap<AnilistId, LocalMakeup>, StorageError> {
+        let rows: Vec<(u32, i64, Option<String>, bool, i64)> = sqlx::query_as(
+            "SELECT f.anilist_id, g.root_id, f.resolution,
+                    coalesce(f.audio_tags LIKE '%dual%', 0), sum(f.size_bytes)
+             FROM local_files AS f JOIN local_groups AS g ON g.id = f.group_id
+             WHERE f.anilist_id IS NOT NULL AND NOT f.missing
+             GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut shows: HashMap<AnilistId, LocalMakeup> = HashMap::new();
+        for (id, root_id, resolution, dual_audio, bytes) in rows {
+            let show = shows.entry(AnilistId(id)).or_default();
+            match show
+                .folders
+                .iter_mut()
+                .find(|share| share.root_id == root_id)
+            {
+                Some(share) => share.bytes += bytes,
+                None => show.folders.push(FolderShare { root_id, bytes }),
+            }
+            if let Some(resolution) = resolution
+                && !show.resolutions.contains(&resolution)
+            {
+                show.resolutions.push(resolution);
+            }
+            show.dual_audio |= dual_audio;
+        }
+        Ok(shows)
     }
 
     /// The episodes of these shows that have a file, with the first one of each. A film has none

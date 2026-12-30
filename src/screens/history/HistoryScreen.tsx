@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What was watched, by day, the newest first (docs/02, History).
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, Info, Play, Trash2 } from 'lucide-react';
+import { Ellipsis, Info, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { memo, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -10,10 +10,13 @@ import type { HistoryItem } from '../../api/bindings/HistoryItem';
 import { commands } from '../../api/commands';
 import { UNTIL_TOLD } from '../../app/lifetimes';
 import { toIpcError } from '../../api/ipc';
+import { frameOf } from '../../api/images';
 import { errorText } from '../../app/errorText';
 import { useSettings } from '../../app/queries';
 import { openSearch } from '../../app/search';
+import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
+import { Picture } from '../../components/Picture';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
 import { ContextMenu } from '../../components/ui/ContextMenu';
@@ -21,6 +24,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
 import { Menu, MenuItem } from '../../components/ui/Menu';
+import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { showToast } from '../../components/ui/toasts';
@@ -33,12 +37,12 @@ import { titleLang } from '../../features/show/facts';
 import { useNaming } from '../../features/show/named';
 import { showPath } from '../../features/show/show';
 import { ClearDialog } from './ClearDialog';
-import { dayBefore, dayOf, useToday } from './days';
+import { dayBefore, dayOf, useToday } from '../../features/days';
 
 const PAGE = 100;
 /** A row, and one that carries the heading of its day. */
-const ROW = 44;
-const FIRST_ROW = 84;
+const ROW = 88;
+const FIRST_ROW = 128;
 
 function remove(id: number) {
   commands.history_remove(id).catch((error: unknown) => {
@@ -47,19 +51,62 @@ function remove(id: number) {
   });
 }
 
+/** The picture of the episode, or its number where there is none. */
+function Frame({ item: { file_id, episode, position, duration } }: { item: HistoryItem }) {
+  const { t } = useTranslation('a11y');
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-3 @sm:w-32">
+      {file_id !== null && !failed ? (
+        <Picture
+          image={frameOf(file_id)}
+          width={{ base: 32 }}
+          lazy
+          className="size-full"
+          onFail={() => setFailed(true)}
+        />
+      ) : (
+        <span aria-hidden="true" className="truncate p-2 text-title text-text-secondary">
+          {episode}
+        </span>
+      )}
+      {position > 0 && !!duration && (
+        <ProgressBar
+          value={position / duration}
+          label={t('watch_progress')}
+          onPicture
+          className="absolute inset-x-1 bottom-1 w-auto"
+        />
+      )}
+    </span>
+  );
+}
+
 /** Memoised: the list is drawn anew as it scrolls, and a row has its menus to build. */
 const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; title: string }) {
-  const { t, i18n } = useTranslation(['history', 'common']);
+  const { t, i18n } = useTranslation(['history', 'common', 'local']);
   const client = useQueryClient();
   const navigate = useNavigate();
   const settings = useSettings();
   const show = { anilist: item.show.anilist_id };
-  const { episode } = item;
+  const { episode, position, duration } = item;
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' }).format(item.started_at * 1000);
   const mode = item.mode ?? settings.data?.['playback.mode'] ?? 'sub';
+  const here = item.file_id !== null;
+  const left = position > 0 && duration ? Math.max(1, Math.ceil((duration - position) / 60)) : undefined;
+  const goesOn = position > 0;
+  const open = () => void navigate(showPath(show));
+  const start = () => void play(client, { show, title, episode, mode }, 'resume');
+  const does = t(goesOn ? 'resume' : 'replay');
+  const icon = goesOn ? <Play aria-hidden="true" /> : <RotateCcw aria-hidden="true" />;
   const menu = (
     <>
-      <MenuItem icon={<Info />} onClick={() => void navigate(showPath(show))}>
+      {here && (
+        <MenuItem icon={icon} onClick={start}>
+          {does}
+        </MenuItem>
+      )}
+      <MenuItem icon={<Info />} onClick={open}>
         {t('row.open')}
       </MenuItem>
       <MenuItem icon={<Trash2 />} onClick={() => remove(item.id)}>
@@ -70,7 +117,7 @@ const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; titl
 
   return (
     <ListRow
-      onClick={() => void play(client, { show, title, episode, mode }, 'resume')}
+      onClick={here ? start : open}
       wrap={(row) => (
         <ContextMenu menu={menu}>
           <Tooltip label={title}>{row}</Tooltip>
@@ -80,20 +127,33 @@ const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; titl
         <Menu trigger={<IconButton label={t('row.open_menu', { title, episode })} icon={<Ellipsis />} />}>{menu}</Menu>
       }
     >
-      {/* What follows the title takes a line of its own before the title is squeezed away. */}
-      <span className="flex flex-wrap items-center gap-x-3">
-        <span className="w-20 shrink-0 text-numeric">{time}</span>
-        <span className="flex min-w-0 grow basis-48 gap-x-2">
-          <span lang={titleLang(title)} className="min-w-0 truncate">
+      <span className="flex items-center gap-4 py-1">
+        <Frame item={item} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span lang={titleLang(title)} className="truncate text-label">
             {title}
           </span>
-          <span className="shrink-0 text-text-secondary">{t('episode', { episode })}</span>
-        </span>
-        <span className="ms-auto flex shrink-0 items-center gap-3 text-text-muted">
-          <span className="min-w-16 text-numeric whitespace-nowrap">
-            {t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })}
+          <span className="text-text-secondary">
+            <Facts
+              facts={[
+                t('episode', { episode }),
+                ...(left ? [t('left', { count: left })] : item.watched ? [t('watched')] : []),
+              ]}
+            />
           </span>
-          <Play aria-hidden="true" className="size-4 text-text" />
+          <span className="text-caption text-text-secondary">
+            <Facts facts={[time, t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })]} />
+          </span>
+        </span>
+        <span className="hidden shrink-0 items-center gap-2 text-label text-text-secondary @sm:flex">
+          {here ? (
+            <>
+              {icon}
+              {does}
+            </>
+          ) : (
+            t('local:show.not_here')
+          )}
         </span>
       </span>
     </ListRow>
@@ -165,7 +225,7 @@ export function HistoryScreen() {
       <Waiting on="computer">
         <div className="flex flex-col gap-2">
           {Array.from({ length: 8 }, (_, at) => (
-            <Skeleton key={at} className="h-11 w-full rounded-sm" />
+            <Skeleton key={at} className="h-20 w-full rounded-sm" />
           ))}
         </div>
       </Waiting>

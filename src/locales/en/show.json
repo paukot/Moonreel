@@ -139,11 +139,11 @@
     "other": "Other"
   },
   "watchlist": {
-    "add": "Add to watchlist",
-    "status": "Watchlist status",
-    "remove": "Remove from watchlist",
-    "remove_title": "Remove from watchlist?",
-    "remove_body": "<0/> leaves your watchlist. Watched episodes and resume positions are kept unless you choose to forget them too. History is not changed.",
+    "add": "Add to My List",
+    "status": "My List status",
+    "remove": "Remove from My List",
+    "remove_title": "Remove from My List?",
+    "remove_body": "<0/> leaves your list. Watched episodes and resume positions are kept unless you choose to forget them too. History is not changed.",
     "forget": "Also forget watched episodes and resume positions"
   },
   "row": {

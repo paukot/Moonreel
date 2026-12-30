@@ -21,7 +21,7 @@ import { years } from './years';
 const keysOf = <W extends object>(words: W) => Object.keys(words) as (keyof W & string)[];
 
 export function FilterDrawer({ filters, onChange, onClear, genres, trigger }: FilterProps & { trigger: ReactElement }) {
-  const { t } = useTranslation(['browse', 'show']);
+  const { t } = useTranslation(['browse', 'show', 'common']);
   const known = useGenresAndTags();
   const choices = <W extends Record<string, string>>(words: W, say: (key: W[keyof W]) => string) =>
     keysOf(words).map((value) => ({ value: value as string, label: say(words[value]) }));
@@ -33,7 +33,7 @@ export function FilterDrawer({ filters, onChange, onClear, genres, trigger }: Fi
         <Segmented
           label={t('watchlist')}
           options={[
-            { value: 'any', label: t('any') },
+            { value: 'any', label: t('common:choice.any') },
             { value: 'yes', label: t('on_list') },
             { value: 'no', label: t('off_list') },
           ]}
@@ -55,7 +55,10 @@ export function FilterDrawer({ filters, onChange, onClear, genres, trigger }: Fi
         <Select
           aria-labelledby="filter-year"
           value={filters.year ?? 0}
-          options={[{ value: 0, label: t('any') }, ...years().map((year) => ({ value: year, label: String(year) }))]}
+          options={[
+            { value: 0, label: t('common:choice.any') },
+            ...years().map((year) => ({ value: year, label: String(year) })),
+          ]}
           onChange={(year) => onChange({ year: year || null })}
         />
       </div>

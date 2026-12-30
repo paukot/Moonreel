@@ -398,7 +398,7 @@ issue.
 **Catalogue, list and trackers**
 
 - [ ] Home, Browse, the search and a show page with and without a connection
-- [ ] Watchlist statuses, score, history, the scopes of clearing the history
+- [ ] My List: statuses, several shows at once, score, history, the scopes of clearing the history
 - [ ] Export, wipe, import restores
 - [ ] Connect each tracker on a test account, with a client ID of one's own, by pasting; a
       change on the tracker's website arrives; a change here arrives there; a conflict can

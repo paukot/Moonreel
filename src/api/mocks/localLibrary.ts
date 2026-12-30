@@ -3,10 +3,25 @@ import { emit } from '@tauri-apps/api/event';
 import type { LibraryRoot } from '../bindings/LibraryRoot';
 import type { LocalGroup } from '../bindings/LocalGroup';
 import type { LocalMediaFile } from '../bindings/LocalMediaFile';
+import type { LocalShow } from '../bindings/LocalShow';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { ScanSummary } from '../bindings/ScanSummary';
 import { metadataFixture } from './catalog';
-import { ON_DISK } from './rows';
+import { ON_DISK, showCardFixture } from './rows';
+
+const GB = 1_000_000_000;
+
+/** The shows with files, each of another make, so that every filter keeps some and drops some. */
+export const localShowsFixture = (): LocalShow[] =>
+  Object.entries(ON_DISK).map(([id, episodes], at) => ({
+    card: showCardFixture(Number(id)),
+    makeup: {
+      folders: [{ root_id: 1, bytes: episodes * (0.4 + at * 0.35) * GB }],
+      resolutions: [['1080p'], ['1080p', '720p'], ['2160p'], []][at % 4]!,
+      dual_audio: at % 2 === 0,
+    },
+    watched: [3, 0, 0, 11][at % 4]!,
+  }));
 
 const TAGS = { resolution: '1080p', audio_tags: 'Dual Audio', video_codec: 'HEVC', release_group: 'EMBER' };
 
@@ -47,6 +62,8 @@ export function localLibraryMock() {
       label: 'Downloads',
       enabled: true,
       last_scanned_at: Math.floor(Date.now() / 1000) - 300,
+      files: 41,
+      bytes: 38.5 * GB,
     },
   ];
 
@@ -77,6 +94,8 @@ export function localLibraryMock() {
         label: `Anime ${nextRootId}`,
         enabled: true,
         last_scanned_at: null,
+        files: 0,
+        bytes: 0,
       };
       roots = [...roots, added];
       void emit('moonreel://library/changed', { anilist_id: null });
@@ -134,6 +153,7 @@ export function localLibraryMock() {
         info: metadataFixture.find((s) => s.anilist_id === 1) ?? null,
       },
     ],
+    local_shows: localShowsFixture,
     local_reveal_file: () => null,
   };
 }

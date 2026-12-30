@@ -169,6 +169,29 @@ impl Database {
             .collect())
     }
 
+    /// How many episodes of each of these shows were watched, by the marks or by the list,
+    /// whichever says more: a tracker brings a number without the marks.
+    pub async fn watched_counts(
+        &self,
+        ids: &[AnilistId],
+    ) -> Result<HashMap<AnilistId, u32>, StorageError> {
+        let rows: Vec<(u32, u32)> = sqlx::query_as(
+            "SELECT j.value, max(
+                      (SELECT count(*) FROM watch_progress
+                       WHERE anilist_id = j.value AND watched),
+                      coalesce((SELECT progress FROM library_entries
+                                WHERE anilist_id = j.value), 0))
+             FROM (SELECT DISTINCT value FROM json_each(?)) AS j",
+        )
+        .bind(id_list(ids))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, watched)| (AnilistId(id), watched))
+            .collect())
+    }
+
     /// Every show that is on one of these lists, the last changed first.
     pub async fn shows_on(
         &self,

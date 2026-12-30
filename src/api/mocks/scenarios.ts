@@ -14,6 +14,10 @@ import type { DiscoverQuery } from '../bindings/DiscoverQuery';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
+import type { LibraryRoot } from '../bindings/LibraryRoot';
+import type { LocalGroup } from '../bindings/LocalGroup';
+import type { LocalShow } from '../bindings/LocalShow';
+import type { CatalogSchedule } from '../bindings/CatalogSchedule';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { LocalAvailability } from '../bindings/LocalAvailability';
 import type { Person } from '../bindings/Person';
@@ -25,7 +29,7 @@ import type { StaffPage } from '../bindings/StaffPage';
 import type { StudioPage } from '../bindings/StudioPage';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
-import { catalogFixture, listingsFixture, showInfoFixture } from './catalog';
+import { catalogFixture, showInfoFixture } from './catalog';
 import { libraryEntry } from './library';
 import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
@@ -199,11 +203,10 @@ const rowOf = (id: RowId, shows: ShowCard[]): CatalogRow => ({
 });
 
 /**
- * The rows of Home and the lists of Browse. What is on this computer then no longer changes.
- * `ask` answers for AniList, where asking it anew does not simply go well.
+ * The rows of Home. What is on this computer then no longer changes. `ask` answers for AniList,
+ * where asking it anew does not simply go well.
  */
-const home = (listings: () => unknown, row: (id: RowId) => CatalogRow = rowFixture, ask?: () => unknown): Answers => ({
-  catalog_home: ({ refresh }) => (refresh && ask ? ask() : listings()),
+const home = (row: (id: RowId) => CatalogRow = rowFixture, ask?: () => unknown): Answers => ({
   catalog_rows: ({ ids, refresh }) => (refresh && ask ? ask() : (ids as RowId[]).map(row)),
 });
 
@@ -272,25 +275,60 @@ const longPerson = (id: number): Person => ({
 });
 
 const longHome: Answers = {
-  ...home(
-    () => {
-      const list = {
-        shows: TITLES.map((title, at) => airingFor(at + 1, title)),
-        fetched_at: now(),
-        stale: false,
-      };
-      return { season: list, trending: list };
-    },
-    (id) => rowOf(id, longCards()),
-  ),
+  ...home((id) => rowOf(id, longCards())),
   catalog_taste: (): CatalogTaste => ({
     because: TITLES.slice(0, 2).map((title, at) => ({ anilist_id: at + 1, title, info: titled(at + 1, title) })),
     genres: ['Psychological', TITLES[1]!],
   }),
 };
 
-/** The lists and the history with every title and number as long as it can come. */
+/** The library, the lists and the history with every title and number as long as it can come. */
 const longLists: Answers = {
+  local_roots_list: (): LibraryRoot[] =>
+    TITLES.slice(0, 3).map((title, at) => ({
+      id: at + 1,
+      path: `/run/media/user/${'a-folder-with-a-very-long-name/'.repeat(6)}${at}`,
+      label: title,
+      enabled: at !== 1,
+      last_scanned_at: null,
+      files: 1_234_567,
+      bytes: 98_765_432_109_876,
+    })),
+  local_shows: (): LocalShow[] =>
+    longCards().map((card, at) => ({
+      card,
+      makeup: {
+        folders: [{ root_id: 1 + (at % 3), bytes: 9_876_543_210_987 }],
+        resolutions: ['2160p', '1080p', '720p'],
+        dual_audio: true,
+      },
+      watched: 99_999,
+    })),
+  local_unmatched_list: (): LocalGroup[] =>
+    TITLES.map((title, at) => ({
+      id: at + 1,
+      root_id: 1,
+      rel_path: `${'A folder in a folder/'.repeat(8)}${title}`,
+      parsed_title: title,
+      parsed_season: null,
+      parsed_part: null,
+      parsed_year: null,
+      inferred_kind: 'series',
+      anilist_id: null,
+      match_status: at % 2 ? 'needs_review' : 'unmatched',
+      confidence: null,
+      manual: false,
+      updated_at: 1,
+    })),
+  /** Twenty at noon of the third day, and one now and then. */
+  catalog_schedule: ({ from }): CatalogSchedule => ({
+    shows: Array.from({ length: 28 }, (_, at) => ({
+      ...((card) => ({ ...card, show: { ...card.show, anilist_id: at + 1 } }))(longCards()[at % TITLES.length]!),
+      airing: { episode: 100_001, at: Number(from) + (at < 20 ? 10 : at - 20) * 6 * 60 * 60 },
+    })),
+    fetched_at: now(),
+    stale: false,
+  }),
   library_list: ({ filter }): LibraryList => {
     const now = Math.floor(Date.now() / 1000);
     return {
@@ -307,6 +345,7 @@ const longLists: Answers = {
         added_at: now - at,
         last_watched_at: now - at,
         next: '100000',
+        file_id: at + 1,
         started: at % 2 === 0,
         mode: 'sub',
         new: true,
@@ -322,6 +361,10 @@ const longLists: Answers = {
       seconds_watched: 1_000_000,
       backend: at % 2 ? 'custom' : 'embedded',
       mode: 'sub',
+      file_id: at % 3 === 2 ? null : at + 1,
+      position: at % 2 ? 5_000 : 0,
+      duration: at % 2 ? 1_000_000 : null,
+      watched: at % 2 === 0,
     })),
     next: null,
   }),
@@ -416,12 +459,11 @@ const empty: Answers = {
   catalog_search: () => ({ shows: [], studios: [], people: [] }),
   catalog_discover: () => ({ shows: [], current_page: 1, has_next_page: false, total: 0 }),
   history_recent_searches: () => [],
-  ...home(
-    () => ({ season: nothing(), trending: nothing() }),
-    (id) => rowOf(id, []),
-  ),
+  ...home((id) => rowOf(id, [])),
+  catalog_schedule: nothing,
   catalog_taste: noTaste,
   local_availability: () => [],
+  local_shows: () => [],
   local_roots_list: () => [],
 };
 
@@ -432,7 +474,6 @@ function large(): Answers {
   const info = (show: LargeShow): ShowInfo => ({ ...titled(show.anilist_id, show.title), ...show });
   const named = (show: LargeShow) => ({ anilist_id: show.anilist_id, title: show.title, info: info(show) });
   const on = (status: LibraryStatus) => shows.filter((show) => show.list === status);
-  const listing = (some: LargeShow[]) => ({ shows: some.map(info), fetched_at: at, stale: false });
   const counts: LibraryList['counts'] = {
     watching: on('watching').length,
     planning: on('planning').length,
@@ -476,10 +517,7 @@ function large(): Answers {
     return largeSeason(shows).map(card);
   };
   return {
-    ...home(
-      () => ({ season: listing(largeSeason(shows)), trending: listing(largeTrending(shows)) }),
-      (id) => rowOf(id, inRow(id)),
-    ),
+    ...home((id) => rowOf(id, inRow(id))),
     catalog_taste: (): CatalogTaste => ({
       because: on('completed').slice(0, 2).map(named),
       genres: ['Drama', 'Mystery', 'Fantasy'],
@@ -504,11 +542,38 @@ function large(): Answers {
         added_at: at - show.added,
         last_watched_at: show.progress > 0 ? at - show.added : null,
         next: null,
+        file_id: null,
         started: false,
         mode: 'sub',
         new: false,
       })),
     }),
+    local_shows: (): LocalShow[] =>
+      shows.map((show) => ({
+        card: { ...card(show), availability: diskOf(show.format === 'MOVIE' ? 1 : (show.episodes_total ?? 1)) },
+        makeup: {
+          folders: [{ root_id: 1, bytes: 850_000_000 * (show.episodes_total ?? 1) }],
+          resolutions: [show.anilist_id % 3 ? '1080p' : '720p'],
+          dual_audio: show.anilist_id % 4 === 0,
+        },
+        watched: show.progress,
+      })),
+    local_unmatched_list: (): LocalGroup[] =>
+      shows.slice(0, 400).map((show) => ({
+        id: show.anilist_id,
+        root_id: 1,
+        rel_path: `Unsorted/${show.title}`,
+        parsed_title: show.title,
+        parsed_season: null,
+        parsed_part: null,
+        parsed_year: null,
+        inferred_kind: 'series',
+        anilist_id: null,
+        match_status: 'unmatched',
+        confidence: null,
+        manual: false,
+        updated_at: 1,
+      })),
     local_availability: (): LocalShowSummary[] =>
       shows.map((show) => ({
         anilist_id: show.anilist_id,
@@ -537,7 +602,8 @@ const offline: Answers = {
   catalog_discover: unreached('anilist', 'catalog.network'),
   catalog_filters: unreached('anilist', 'catalog.network'),
   catalog_check_connection: unreached('anilist', 'catalog.network'),
-  ...home(unreached('anilist', 'catalog.network'), unknown, unreached('anilist', 'catalog.network')),
+  catalog_schedule: unreached('anilist', 'catalog.network'),
+  ...home(unknown, unreached('anilist', 'catalog.network')),
 };
 
 const THREE_DAYS_S = 3 * 24 * 60 * 60;
@@ -550,14 +616,7 @@ const aged = (show: CatalogShow): CatalogShow =>
 const stale: Answers = {
   catalog_show: ({ show, refresh }) =>
     refresh ? Promise.reject(error('catalog.network', undefined, true)) : aged(catalogFixture(show as WantedShow)),
-  ...home(
-    () => {
-      const { season, trending } = listingsFixture();
-      return { season: { ...season, stale: true }, trending: { ...trending, stale: true } };
-    },
-    (id) => ({ ...rowFixture(id), stale: !isOwn(id) }),
-    fails(error('catalog.network', undefined, true)),
-  ),
+  ...home((id) => ({ ...rowFixture(id), stale: !isOwn(id) }), fails(error('catalog.network', undefined, true))),
 };
 
 /** What is known of a newer Moonreel. */
@@ -609,9 +668,10 @@ export const scenarios = {
   /** Someone who has not watched anything yet. */
   'nothing-started': {
     answers: {
-      ...home(listingsFixture, (id) => (isOwn(id) ? rowOf(id, []) : rowFixture(id))),
+      ...home((id) => (isOwn(id) ? rowOf(id, []) : rowFixture(id))),
       catalog_taste: noTaste,
       local_availability: () => [],
+      local_shows: () => [],
       local_roots_list: () => [],
     },
   },
@@ -619,7 +679,8 @@ export const scenarios = {
   offline: { answers: offline },
   slow: {
     answers: {
-      catalog_home: never,
+      catalog_schedule: never,
+      local_shows: never,
       catalog_rows: never,
       catalog_taste: never,
       catalog_search_metadata: never,
@@ -634,15 +695,15 @@ export const scenarios = {
   'lists-fail': {
     answers: {
       library_list: fails(error('storage.io', undefined, true)),
+      local_shows: fails(error('storage.io', undefined, true)),
       history_list: fails(error('storage.io', undefined, true)),
     },
   },
   'listings-fail': {
-    answers: home(
-      fails(error('catalog.network', undefined, true)),
-      unknown,
-      fails(error('catalog.network', undefined, true)),
-    ),
+    answers: {
+      ...home(unknown, fails(error('catalog.network', undefined, true))),
+      catalog_schedule: fails(error('catalog.network', undefined, true)),
+    },
   },
   'home-fails': { answers: { catalog_rows: fails(error('storage.io', undefined, true)) } },
   'rematch-fails': { answers: { catalog_rematch: fails(error('storage.io', undefined, true)) } },

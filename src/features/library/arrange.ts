@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Which shows of a list are drawn, and in what order. The page does it, since a title is
-// ordered and searched as it is shown (docs/02, Watchlist).
+// ordered and searched as it is shown (docs/02, My List).
 import type { LibraryItem } from '../../api/bindings/LibraryItem';
 
 export const SORTS = ['watched', 'title', 'score', 'progress', 'added'] as const;
@@ -10,7 +10,7 @@ export type Sort = (typeof SORTS)[number];
 export type Named = LibraryItem & { title: string };
 
 /** Without case and accents. The marks of Japanese kana are part of the letter and stay. */
-const folded = (text: string) =>
+export const folded = (text: string) =>
   text
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -30,7 +30,7 @@ const through = ({ entry, show: { info } }: Named) =>
   info?.episodes_total ? entry.progress / info.episodes_total : undefined;
 
 /** The higher one first, and what has no value last. */
-const highest = (one: number | null | undefined, other: number | null | undefined) =>
+export const highest = (one: number | null | undefined, other: number | null | undefined) =>
   one === other ? 0 : (other ?? -Infinity) - (one ?? -Infinity);
 
 const orders: Record<Exclude<Sort, 'title'>, (one: Named, other: Named) => number> = {

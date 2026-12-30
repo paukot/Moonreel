@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The five lists (docs/02, Watchlist).
+// The five lists (docs/02, My List).
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronDown, HardDrive } from 'lucide-react';
+import { ChevronDown, HardDrive, ListChecks } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { ShowCard } from '../../api/bindings/ShowCard';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { commands } from '../../api/commands';
 import { openSearch } from '../../app/search';
 import { keyIsTaken, layerIsOpen } from '../../app/useShortcuts';
 import { CARD } from '../../components/card';
 import { LoadError } from '../../components/LoadError';
-import { PosterGridSkeleton } from '../../components/PosterCard';
+import { CardGridSkeleton } from '../../components/CardGridSkeleton';
+import { ShowPreview, useQuickView } from '../../features/home/showCards';
 import { RemoveDialog } from '../../components/RemoveDialog';
 import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { ScreenHeading } from '../../components/ScreenHeading';
@@ -32,7 +35,8 @@ import { LIST_STATUSES } from '../../features/show/facts';
 import { useNaming } from '../../features/show/named';
 import { catalogQuery } from '../../features/show/show';
 import { useShowActions } from '../../features/show/useShowActions';
-import { COLUMNS, EntryCard, EntryMenu, EntryRow } from './entries';
+import { COLUMNS, EntryCard, EntryMenu, EntryRow, SelectRow, TABLE, TableRow } from './entries';
+import { SelectBar } from './SelectBar';
 
 const STATUSES = Object.keys(LIST_STATUSES) as LibraryStatus[];
 
@@ -97,8 +101,14 @@ function EntryDialog({
 export function WatchlistScreen() {
   const { t, i18n } = useTranslation(['library', 'nav', 'common', 'local']);
   const localMap = useLocalAvailabilityMap();
-  const [onDiskOnly, setOnDiskOnly] = useState(false);
-  const { tab, sort, view, filter } = useLibraryStore();
+  const { tab, sort, view, filter, onDiskOnly } = useLibraryStore();
+  // Which shows are chosen, while several are looked for.
+  const [chosen, setChosen] = useState<ReadonlySet<AnilistId>>();
+  const [choosingOn, setChoosingOn] = useState(tab);
+  if (choosingOn !== tab) {
+    setChoosingOn(tab);
+    setChosen(undefined);
+  }
   const list = useQuery({
     queryKey: ['library_list', tab],
     queryFn: () => commands.library_list({ status: tab }),
@@ -120,6 +130,7 @@ export function WatchlistScreen() {
       i18n.language,
     );
 
+  const { look, quickView } = useQuickView();
   const root = useRef<HTMLDivElement>(null);
   const filterField = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState<Asked>();
@@ -170,7 +181,11 @@ export function WatchlistScreen() {
 
   // What the filter left of the list, for a screen reader, which is not looking at it.
   const found =
-    !filter.trim() || !all?.length ? '' : entries?.length ? t('count', { count: entries.length }) : t('no_match');
+    !(filter.trim() || onDiskOnly) || !all?.length
+      ? ''
+      : entries?.length
+        ? t('count', { count: entries.length })
+        : t('no_match');
 
   const tabs = STATUSES.map((status) => ({
     value: status,
@@ -189,6 +204,24 @@ export function WatchlistScreen() {
 
   const entryProps = (item: Named) => ({ item, onScore: ask('score', item), onRemove: ask('remove', item) });
   const menu = (item: Named) => <EntryMenu {...entryProps(item)} />;
+  /** What the cards of the other screens are made of. */
+  const cardOfItem = (item: Named): ShowCard => ({
+    show: item.show,
+    availability: localMap.get(item.show.anilist_id)?.availability ?? null,
+    status: item.entry.status,
+    next:
+      item.next === null
+        ? null
+        : {
+            episode: item.next,
+            file_id: item.file_id,
+            position: item.started ? 1 : 0,
+            duration: null,
+            mode: item.mode,
+            new: item.new,
+          },
+    airing: null,
+  });
   const keyOf = (item: Named) => String(item.show.anilist_id);
 
   let shown;
@@ -198,7 +231,7 @@ export function WatchlistScreen() {
     shown = (
       <Waiting on="computer">
         {view === 'grid' ? (
-          <PosterGridSkeleton />
+          <CardGridSkeleton />
         ) : (
           <div className="flex flex-col gap-2">
             {Array.from({ length: 8 }, (_, at) => (
@@ -227,7 +260,7 @@ export function WatchlistScreen() {
         action={
           <Button
             onClick={() => {
-              useLibraryStore.setState({ filter: '' });
+              useLibraryStore.setState({ filter: '', onDiskOnly: false });
               filterField.current?.focus();
             }}
           >
@@ -235,6 +268,69 @@ export function WatchlistScreen() {
           </Button>
         }
       />
+    );
+  } else if (chosen) {
+    const ids = entries.map(({ show }) => show.anilist_id);
+    // One that has left the list since, or that the filter hides, is not acted on.
+    const acted = ids.filter((id) => chosen.has(id));
+    shown = (
+      <div className="flex flex-col gap-4">
+        <VirtualRows key={`select-${tab}`} label={t(LIST_STATUSES[tab])} items={entries} keyOf={keyOf} rowHeight={60}>
+          {(item) => {
+            const id = item.show.anilist_id;
+            return (
+              <SelectRow
+                item={item}
+                selected={chosen.has(id)}
+                onToggle={() =>
+                  setChosen((before) => {
+                    const next = new Set(before);
+                    if (!next.delete(id)) next.add(id);
+                    return next;
+                  })
+                }
+              />
+            );
+          }}
+        </VirtualRows>
+        <SelectBar
+          chosen={acted}
+          from={tab}
+          all={acted.length === ids.length}
+          onAll={() => setChosen(new Set(ids))}
+          onNone={() => setChosen(new Set())}
+          onDone={() => setChosen(undefined)}
+        />
+      </div>
+    );
+  } else if (view === 'table') {
+    shown = (
+      <div className="@container flex flex-col gap-1">
+        <div aria-hidden="true" className="flex gap-1 text-caption text-text-muted">
+          <span className={`${TABLE} min-w-0 flex-1 px-3`}>
+            <span />
+            <span>{t('columns.title')}</span>
+            <span>{t('columns.score')}</span>
+            <span>{t('columns.progress')}</span>
+            <span>{t('columns.format')}</span>
+          </span>
+          <span className="w-24 shrink-0 controller:w-27" />
+        </div>
+        <VirtualRows
+          key={`table-${tab}`}
+          label={t(LIST_STATUSES[tab])}
+          items={entries}
+          keyOf={keyOf}
+          menu={menu}
+          rowHeight={60}
+        >
+          {(item) => (
+            <div data-show={item.show.anilist_id}>
+              <TableRow {...entryProps(item)} />
+            </div>
+          )}
+        </VirtualRows>
+      </div>
     );
   } else if (view === 'grid') {
     shown = (
@@ -244,9 +340,10 @@ export function WatchlistScreen() {
         items={entries}
         keyOf={keyOf}
         menu={menu}
-        cardWidth={CARD.width}
+        cards="poster"
         rowHeight={CARD.height}
-        gap={CARD.gap}
+        preview={(item) => <ShowPreview card={cardOfItem(item)} onMore={look} />}
+        onQuickView={(item) => look(cardOfItem(item))}
       >
         {(item) => (
           <div data-show={item.show.anilist_id}>
@@ -325,6 +422,7 @@ export function WatchlistScreen() {
               options={[
                 { value: 'grid', label: t('grid') },
                 { value: 'list', label: t('list') },
+                { value: 'table', label: t('table') },
               ]}
               value={view}
               onChange={(next) => useLibraryStore.setState({ view: next })}
@@ -334,9 +432,9 @@ export function WatchlistScreen() {
                 variant={onDiskOnly ? 'secondary' : 'ghost'}
                 icon={<HardDrive />}
                 aria-pressed={onDiskOnly}
-                onClick={() => setOnDiskOnly((v) => !v)}
+                onClick={() => useLibraryStore.setState({ onDiskOnly: !onDiskOnly })}
               >
-                {t('local:discover.in_library_only')}
+                {t('on_disk')}
               </Button>
             )}
             <Input
@@ -348,6 +446,11 @@ export function WatchlistScreen() {
               value={filter}
               onChange={(event) => useLibraryStore.setState({ filter: event.target.value })}
             />
+            {!chosen && !!entries?.length && (
+              <Button icon={<ListChecks />} onClick={() => setChosen(new Set())}>
+                {t('select.start')}
+              </Button>
+            )}
           </div>
           {/* Always there: a region that arrives with its text is not read out. */}
           <p role="status" className="sr-only">
@@ -356,6 +459,7 @@ export function WatchlistScreen() {
           {shown}
         </div>
       </Tabs>
+      {quickView}
       {asked && (
         <EntryDialog
           key={asked.openings}

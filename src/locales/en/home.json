@@ -25,9 +25,6 @@
   "airs": "Ep {{episode}} {{when}}",
   "aired": "Ep {{episode}} aired",
   "waiting": "No date yet",
-  "day": "Day of the week",
-  "all_days": "All",
-  "nothing_airs": "Nothing airs on {{day}}.",
   "billboard": {
     "new": "New episode",
     "details": "Details",
@@ -41,7 +38,7 @@
   "menu": {
     "play": "Play episode {{episode}}",
     "open": "Open show",
-    "watchlist": "Watchlist",
+    "watchlist": "My List",
     "mark": "Mark episode {{episode}} as watched",
     "remove": "Remove from Continue watching"
   }

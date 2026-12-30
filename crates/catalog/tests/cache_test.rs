@@ -9,7 +9,8 @@ mod common;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 
-use moonreel_catalog::{CatalogError, FrameRoute, ImageRoute};
+use moonreel_catalog::anilist::Priority;
+use moonreel_catalog::{CatalogError, CatalogRow, FrameRoute, ImageRoute, RowId, ShowCard};
 use moonreel_common::http::HttpClient;
 use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_common::time::unix_now;
@@ -123,6 +124,22 @@ async fn an_adult_entry_is_not_stored_and_takes_what_was_stored_with_it() {
     assert_eq!(files(&world), 0);
 }
 
+const LISTS: [RowId; 2] = [RowId::Trending, RowId::Season];
+
+async fn lists(world: &World) -> [CatalogRow; 2] {
+    let rows = world.catalog.rows(&LISTS).await.unwrap();
+    rows.try_into().unwrap()
+}
+
+async fn refresh_lists(world: &World) {
+    let asked = world.catalog.refresh_rows(&LISTS, Priority::Visible);
+    asked.await.unwrap();
+}
+
+fn shown(card: &ShowCard) -> u32 {
+    card.show.anilist_id.0
+}
+
 #[tokio::test]
 async fn the_home_lists_are_kept_and_not_asked_for_again_while_fresh() {
     let world = World::new().await;
@@ -132,25 +149,20 @@ async fn the_home_lists_are_kept_and_not_asked_for_again_while_fresh() {
             "season": { "media": [media(1)] }
         }))
         .await;
-    let before = world.catalog.home().await.unwrap();
-    assert!(before.trending.stale && before.season.stale);
-    assert!(before.trending.shows.is_empty());
+    let [trending, season] = lists(&world).await;
+    assert!(trending.stale && season.stale);
+    assert!(trending.shows.is_empty());
 
-    world.catalog.refresh_home().await.unwrap();
-    world.catalog.refresh_home().await.unwrap();
+    refresh_lists(&world).await;
+    refresh_lists(&world).await;
 
     assert_eq!(world.queries().await.len(), 1);
-    let home = world.catalog.home().await.unwrap();
-    assert!(!home.trending.stale && !home.season.stale);
-    assert!(home.trending.fetched_at.is_some());
-    let ids: Vec<_> = home
-        .trending
-        .shows
-        .iter()
-        .map(|show| show.data.anilist_id.0)
-        .collect();
+    let [trending, season] = lists(&world).await;
+    assert!(!trending.stale && !season.stale);
+    assert!(trending.fetched_at.is_some());
+    let ids: Vec<_> = trending.shows.iter().map(shown).collect();
     assert_eq!(ids, [2, 1]);
-    assert_eq!(home.season.shows.len(), 1);
+    assert_eq!(season.shows.len(), 1);
 }
 
 #[tokio::test]
@@ -162,7 +174,7 @@ async fn a_row_that_only_a_search_knows_is_not_listed_on_home() {
             "season": { "media": [] }
         }))
         .await;
-    world.catalog.refresh_home().await.unwrap();
+    refresh_lists(&world).await;
     // As after AniList flagged it: the row went, and a search of the source found it again.
     world
         .database
@@ -181,14 +193,9 @@ async fn a_row_that_only_a_search_knows_is_not_listed_on_home() {
     };
     world.database.remember_shows(&[found], 1).await.unwrap();
 
-    let home = world.catalog.home().await.unwrap();
+    let [trending, _] = lists(&world).await;
 
-    let ids: Vec<_> = home
-        .trending
-        .shows
-        .iter()
-        .map(|show| show.data.anilist_id.0)
-        .collect();
+    let ids: Vec<_> = trending.shows.iter().map(shown).collect();
     assert_eq!(ids, [2]);
 }
 
@@ -585,7 +592,7 @@ async fn clearing_what_was_fetched_keeps_the_shows_of_the_library() {
             "season": { "media": [] }
         }))
         .await;
-    world.catalog.refresh_home().await.unwrap();
+    refresh_lists(&world).await;
     world
         .database
         .set_library_status(SHOW, LibraryStatus::Watching, unix_now())
@@ -596,6 +603,6 @@ async fn clearing_what_was_fetched_keeps_the_shows_of_the_library() {
 
     assert!(world.database.show(SHOW).await.unwrap().is_some());
     assert_eq!(world.database.show(AnilistId(2)).await.unwrap(), None);
-    let home = world.catalog.home().await.unwrap();
-    assert!(home.trending.stale && home.trending.fetched_at.is_none());
+    let [trending, _] = lists(&world).await;
+    assert!(trending.stale && trending.fetched_at.is_none());
 }

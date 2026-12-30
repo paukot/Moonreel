@@ -46,7 +46,7 @@ it('shows the five lists with their sizes, and the shows being watched', async (
   open();
 
   await list();
-  expect(screen.getByRole('heading', { level: 1, name: 'Watchlist' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: 'My List' })).toBeTruthy();
   expect(screen.getAllByRole('tab').map((one) => one.textContent)).toEqual([
     'Watching 3',
     'Planning 1',
@@ -114,11 +114,64 @@ it('shows the title of a row as a tooltip on focus, since the row may cut it', a
   await list();
   await user.click(screen.getByRole('radio', { name: 'List' }));
   await user.click(screen.getByRole('textbox', { name: 'Filter by title' }));
+  await user.tab();
   expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(1);
 
   await user.tab();
 
   expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(2);
+});
+
+it('marks the next episode of a show in the table, and says how far it is then', async () => {
+  const marked = vi.spyOn(commands, 'progress_set');
+  open();
+  const user = userEvent.setup();
+  await list();
+  await user.click(screen.getByRole('radio', { name: 'Table' }));
+  await expectAccessible();
+
+  await user.click(await screen.findByRole('button', { name: 'Mark episode 8 of Lamp and Ledger as watched' }));
+
+  expect(marked).toHaveBeenCalledWith(31, ['8'], true);
+  expect(await screen.findByRole('button', { name: 'Mark episode 9 of Lamp and Ledger as watched' })).toBeTruthy();
+});
+
+it('moves the shows that were chosen to another list at once', async () => {
+  const moved = vi.spyOn(commands, 'library_set_statuses');
+  open();
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(screen.getByRole('button', { name: 'Select' }));
+  const bar = await screen.findByRole('group', { name: 'Selected shows' });
+  expect(within(bar).getByRole<HTMLButtonElement>('button', { name: 'Move to' }).disabled).toBe(true);
+  await user.click(screen.getByRole('checkbox', { name: /Lamp and Ledger/ }));
+  await user.click(screen.getByRole('checkbox', { name: /Salt Road/ }));
+  expect(within(bar).getByRole('status').textContent).toBe('2 selected');
+  await expectAccessible();
+  await user.click(within(bar).getByRole('button', { name: 'Move to' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Paused' }));
+
+  await waitFor(() => expect(tab(/^Paused/).textContent).toBe('Paused 3'));
+  expect(moved).toHaveBeenCalledWith(expect.arrayContaining([31, 32]), 'paused');
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+it('asks before it takes the chosen shows off the list', async () => {
+  const removed = vi.spyOn(commands, 'library_remove_many');
+  open();
+  const user = userEvent.setup();
+  await list();
+  await user.click(screen.getByRole('button', { name: 'Select' }));
+  await user.click(await screen.findByRole('button', { name: 'Select all' }));
+
+  await user.click(screen.getByRole('button', { name: 'Remove' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Remove 3 shows from My List?' });
+  expect(removed).not.toHaveBeenCalled();
+  await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+  await screen.findByText('Nothing here yet');
+  expect(removed.mock.calls[0]![0]).toHaveLength(3);
 });
 
 it('draws the shapes of the view that is loading', async () => {
@@ -180,9 +233,9 @@ it('keeps the titles that hold what was typed, and offers to clear the field', a
   expect(said()).toContain('1 show');
 
   await user.type(field, 'zz');
-  expect(said()).toContain('No show on this list matches that title.');
-  await user.click(screen.getByRole('button', { name: 'Clear filter' }));
-  expect(said()).not.toContain('No show on this list matches that title.');
+  expect(said()).toContain('No show on this list matches.');
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(said()).not.toContain('No show on this list matches.');
   expect(await items()).toHaveLength(3);
   expect(document.activeElement).toBe(field);
 });
@@ -244,17 +297,17 @@ it('asks before removing a show, and forgets its progress only when told to', as
   open();
   const user = userEvent.setup();
 
-  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from watchlist' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Remove from watchlist?' });
-  expect(dialog.textContent).toContain('Salt Road leaves your watchlist.');
+  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from My List' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Remove from My List?' });
+  expect(dialog.textContent).toContain('Salt Road leaves your list.');
   await expectAccessible(dialog);
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(async () => expect(document.activeElement).toBe(await card('Salt Road')));
   expect(removed).not.toHaveBeenCalled();
 
-  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from watchlist' }));
+  await user.click(within(await menu('Salt Road')).getByRole('menuitem', { name: 'Remove from My List' }));
   await user.click(await screen.findByRole('checkbox', { name: 'Also forget watched episodes and resume positions' }));
-  await user.click(screen.getByRole('button', { name: 'Remove from watchlist' }));
+  await user.click(screen.getByRole('button', { name: 'Remove from My List' }));
 
   await waitFor(async () => expect(await items()).toHaveLength(2));
   expect(removed).toHaveBeenCalledWith(32, { forget_progress: true, also_on_trackers: false });

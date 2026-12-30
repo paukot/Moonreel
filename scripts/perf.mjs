@@ -425,7 +425,7 @@ async function measure(folder, starts) {
     await goTo('/library', 'My Library');
     scrolled['a grid of 2,000'] = await scroll(app, MAIN);
     const grid = memory();
-    await goTo('/watchlist', 'Watchlist');
+    await goTo('/watchlist', 'My List');
     await app.click(
       'the tab "Completed"',
       `return [...document.querySelectorAll('[role=tab]')].find((one) => one.innerText.startsWith('Completed')) ?? null`,

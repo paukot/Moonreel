@@ -80,10 +80,9 @@ the older row goes and its number stays unused.
 | F-HOME-6 | built | Rows from the user's own library: up next on disk, new on disk, ready to start, airing today from the list, finish the franchise, watch again |
 | F-HOME-7 | built | Rows for finding something: top 10 of the week, "Because you watched", the genres watched most |
 | F-HOME-8 | built | Rows can be shown, hidden and put in order in the settings |
-| F-DISC-2 | built | Schedule: the shows of this season by weekday, or only those on disk |
 | F-DISC-3 | built | Browse: one catalogue of AniList with badges for what is on disk, and filters for genres, tags, year, season, format, status, score, episodes, duration, source, country, what is on disk and what is on the list. Back finds the same results at the same place |
 | F-DISC-4 | built | Search from anywhere, with results while typing: on disk, on the list, on AniList, studios and people, pages of the app |
-| F-DISC-5 | planned | A calendar of the week with times, countdowns and marks for what is on the list and on disk. Takes the place of F-DISC-2 |
+| F-DISC-5 | built | A calendar of the week with times, countdowns and marks for what is on the list and on disk |
 | F-DISC-6 | planned | Pages for studios, staff and characters, with their works and what of them is on disk |
 
 ### Cards
@@ -104,10 +103,10 @@ the older row goes and its number stays unused.
 | F-LOC-2 | built | Recursive scan in the background, at start, on request and when a folder changes, with live progress. Files that did not change are not read again |
 | F-LOC-3 | built | Parser for the names of files and folders: release groups, `S01E01`, `13.5`, `Part 2`, multi-season packs, standalone movies, alternate cuts, `Extras/`, sidecar subtitles |
 | F-LOC-4 | built | Automatic AniList matching that follows relations, with tiers of confidence |
-| F-LOC-5 | built | My Library: all, TV, movies, OVA and specials, or unmatched; sorted by recently added, title, score, year or episodes; with a filter by name |
+| F-LOC-5 | built | My Library: the shows as posters, sorted by recently added, title, score, year, episodes or size; with filters by name and format |
 | F-LOC-6 | built | Review of what was not matched: match it to AniList, or play it directly |
-| F-LOC-7 | planned | Filters for watch state, folder, resolution, dual audio and incomplete seasons, and a table beside the grid |
-| F-LOC-8 | planned | Disk use by show and by folder |
+| F-LOC-7 | built | Filters for watch state, folder, resolution, dual audio and incomplete seasons, and a table beside the grid |
+| F-LOC-8 | built | Disk use by show and by folder |
 
 ### Show page
 
@@ -156,8 +155,8 @@ the older row goes and its number stays unused.
 | F-LIB-6 | planned | Rewatching as a sixth status, begun with "Watch again?" and counted at the end |
 | F-LIB-7 | planned | One list editor for everything an entry holds, opened from cards, the show page and the list |
 | F-LIB-8 | planned | Collections of the user's own, as tabs of the list and as rows on Home |
-| F-LIB-9 | planned | The list as a compact table with a +1 button, and changes to several shows at once |
-| F-LIB-10 | planned | History with a frame for each episode, and resume or replay from there |
+| F-LIB-9 | built | The list as a compact table with a +1 button, and changes to several shows at once |
+| F-LIB-10 | built | History with a frame for each episode, and resume or replay from there |
 | F-LIB-11 | planned | Statistics from the local history: time, episodes, days, genres, formats, studios, years and scores |
 | F-LIB-12 | planned | A notification centre in the app: airings, new files, sync conflicts, sign-ins that run out, updates |
 

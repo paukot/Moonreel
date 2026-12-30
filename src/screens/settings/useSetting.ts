@@ -12,7 +12,6 @@ export const WRITES = { id: 'settings' };
 
 /** What the host fills with a title, which follows a setting. */
 const TITLED = [
-  'catalog_home',
   'catalog_rows',
   'catalog_taste',
   'catalog_show',
@@ -22,6 +21,8 @@ const TITLED = [
   'catalog_search_own',
   'library_list',
   'history_list',
+  'local_shows',
+  'catalog_schedule',
 ];
 
 /**

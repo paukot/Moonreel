@@ -27,7 +27,7 @@ it('has every page in one menu for a narrow window, with the current one marked'
     'My Library',
     'Browse',
     'Schedule',
-    'Watchlist',
+    'My List',
     'History',
   ]);
   expect(items.filter((item) => item.getAttribute('aria-current') === 'page')).toEqual([items[5]]);

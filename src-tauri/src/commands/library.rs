@@ -98,6 +98,18 @@ pub async fn set_entry(
     Ok(database.change_library_entry(id, patch, unix_now()).await?)
 }
 
+/// The same for many shows, until one of them fails.
+pub async fn set_entries(
+    state: &AppState,
+    ids: &[AnilistId],
+    patch: &LibraryPatch,
+) -> Result<(), CommandError> {
+    for id in ids {
+        set_entry(state, *id, patch).await?;
+    }
+    Ok(())
+}
+
 pub async fn remove(
     state: &AppState,
     id: AnilistId,
@@ -109,6 +121,22 @@ pub async fn remove(
         .await?;
     if options.forget_progress {
         state.marks_cleared(Some(id));
+    }
+    Ok(())
+}
+
+async fn remove_many(
+    state: &AppState,
+    folders: &Folders,
+    ids: &[AnilistId],
+) -> Result<(), CommandError> {
+    let options = RemoveOptions {
+        forget_progress: false,
+        also_on_trackers: false,
+    };
+    for id in ids {
+        remove(state, *id, options).await?;
+        forget_show_on_trackers(state, folders, *id, false).await?;
     }
     Ok(())
 }
@@ -206,6 +234,43 @@ pub async fn library_remove(
         remove(&state, anilist_id, options).await?;
         library_changed(&app, anilist_id);
         forget_show_on_trackers(&state, &folders, anilist_id, options.also_on_trackers).await
+    })
+    .await
+}
+
+/// Puts many shows on one list. The pages are told once, after all of them.
+#[tauri::command]
+pub async fn library_set_statuses(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    anilist_ids: Vec<AnilistId>,
+    status: LibraryStatus,
+) -> Result<(), CommandError> {
+    let patch = LibraryPatch {
+        status: Some(status),
+        ..LibraryPatch::default()
+    };
+    guarded(async {
+        let changed = set_entries(&state, &anilist_ids, &patch).await;
+        library_changed(&app, None);
+        changed
+    })
+    .await
+}
+
+/// Takes many shows off the lists. Their entries on trackers stay, and so does what was watched.
+#[tauri::command]
+pub async fn library_remove_many(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folders: State<'_, Folders>,
+    anilist_ids: Vec<AnilistId>,
+) -> Result<(), CommandError> {
+    guarded(async {
+        let removed = remove_many(&state, &folders, &anilist_ids).await;
+        // Also after a failure: those before it are gone.
+        library_changed(&app, None);
+        removed
     })
     .await
 }

@@ -15,11 +15,11 @@ const ROOM = { width: 1100, height: 700 };
 await Promise.all(SCREENS.map(loadScreen));
 
 /** The whole app at `path`, as `main.tsx` puts it together. */
-export function openApp(path = '/schedule') {
+export function openApp(path = '/schedule', room = ROOM) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <Providers client={createQueryClient()}>
-      <ListSize.Provider value={ROOM}>
+      <ListSize.Provider value={room}>
         <RouterProvider router={router} />
       </ListSize.Provider>
     </Providers>,

@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The days the history is grouped by: those of the computer's time zone, so that a day is
-// as long as the clock makes it.
+// The days the history and the schedule are grouped by: those of the computer's time zone, so that
+// a day is as long as the clock makes it.
 import { useEffect, useState } from 'react';
-import { LOOK_AGAIN_MS } from '../../features/time';
+import { LOOK_AGAIN_MS } from './time';
 
 /** The same for two moments of one day. */
 export const dayOf = (moment: Date) => `${moment.getFullYear()}-${moment.getMonth()}-${moment.getDate()}`;
 
-export const dayBefore = (moment: Date) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate() - 1);
+/** The start of the day so many days later, or earlier. */
+export const daysAfter = (moment: Date, days: number) =>
+  new Date(moment.getFullYear(), moment.getMonth(), moment.getDate() + days);
+
+export const dayBefore = (moment: Date) => daysAfter(moment, -1);
+
+/** The start of the week it is in. */
+export const mondayOf = (moment: Date) => daysAfter(moment, -((moment.getDay() + 6) % 7));
 
 /** The current moment, told anew once the day is over. */
 export function useToday(): Date {

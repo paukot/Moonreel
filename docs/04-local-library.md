@@ -193,9 +193,10 @@ subfolders, through the `notify` crate. It writes nothing.
 
 | Command | Gives |
 |---|---|
-| `local_roots_list`, `local_root_add`, `local_root_remove`, `local_root_set_enabled` | The library folders. A folder is picked in a dialog the host opens ([G41](17-decisions.md)); one that is listed already is refused with `library.root_duplicate` |
+| `local_roots_list`, `local_root_add`, `local_root_remove`, `local_root_set_enabled` | The library folders, each with how many files it has and their size. A folder is picked in a dialog the host opens ([G41](17-decisions.md)); one that is listed already is refused with `library.root_duplicate` |
 | `local_scan` | Starts a scan and returns its summary |
 | `local_availability` | For every matched show: counts of episodes, movies and extras, their size, the number of missing files and when the last file was added, with the cached AniList data |
+| `local_shows` | The same shows for My Library: each as a card, what its files take in each folder, their resolutions, whether one has several languages of sound, and how many episodes were watched |
 | `local_show_files`, `local_show_groups` | The files and the groups of one AniList ID |
 | `local_unmatched_list`, `local_group_files` | The groups that are unmatched or need review, and the files of one group |
 | `local_group_match` | Sets or clears a match by hand |

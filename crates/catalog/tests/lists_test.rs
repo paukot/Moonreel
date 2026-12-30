@@ -7,7 +7,7 @@ use std::net::TcpListener;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{HistoryEvent, LibraryFile, LibraryStatus, Position};
+use moonreel_storage::{HistoryEvent, LibraryFile, LibraryRules, LibraryStatus, Position};
 use serde_json::json;
 use tokio::sync::mpsc::unbounded_channel;
 use wiremock::matchers::method;
@@ -55,6 +55,64 @@ async fn a_page_names_each_show_and_says_whether_another_follows() {
     assert_eq!(times, [200, 100]);
     // The last page is full, and nothing follows it.
     assert_eq!(second.next, None);
+}
+
+#[tokio::test]
+async fn a_sitting_has_its_file_and_where_the_episode_stands_now() {
+    let world = World::new().await;
+    world.on_disk(AnilistId(7), "1", 10).await;
+    let one = EpisodeNumber("1".into());
+    let position = Position {
+        seconds: 300.0,
+        duration: Some(1440.0),
+        mode: Mode::Sub,
+    };
+    let kept = world
+        .database
+        .put_position(AnilistId(7), &one, position, 100);
+    kept.await.unwrap();
+    sat(&world, 7, "1", 100).await;
+    sat(&world, 7, "2", 200).await;
+
+    let items = world.catalog.history(None, 5).await.unwrap().items;
+
+    assert_eq!((items[0].file_id, items[0].position), (None, 0.0));
+    assert!(items[1].file_id.is_some());
+    assert_eq!(
+        (items[1].position, items[1].duration, items[1].watched),
+        (300.0, Some(1440.0), false)
+    );
+}
+
+#[tokio::test]
+async fn a_show_on_disk_says_where_its_files_are_and_how_much_was_watched() {
+    let world = World::new().await;
+    let database = &world.database;
+    world.on_disk(AnilistId(7), "1", 10).await;
+    world.on_disk(AnilistId(7), "2", 20).await;
+    world.on_disk(AnilistId(8), "1", 30).await;
+    let listed = database.set_library_status(AnilistId(8), LibraryStatus::Watching, 50);
+    listed.await.unwrap();
+    let first = [EpisodeNumber("1".into())];
+    let rules = LibraryRules {
+        auto_add: true,
+        auto_complete: true,
+    };
+    let marked = database.set_watched(AnilistId(8), &first, true, rules, 60);
+    marked.await.unwrap();
+
+    let shows = world.catalog.local_shows().await.unwrap();
+
+    let ids: Vec<u32> = shows
+        .iter()
+        .map(|show| show.card.show.anilist_id.0)
+        .collect();
+    assert_eq!(ids, [8, 7]);
+    assert_eq!((shows[0].watched, shows[1].watched), (1, 0));
+    let folder = shows[1].makeup.folders.as_slice();
+    assert_eq!((folder.len(), folder[0].bytes), (1, 2));
+    let roots = database.library_roots().await.unwrap();
+    assert_eq!((roots[0].files, roots[0].bytes), (3, 3));
 }
 
 #[tokio::test]

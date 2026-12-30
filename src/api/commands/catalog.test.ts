@@ -15,7 +15,6 @@ describe('the catalog commands', () => {
   const [named, unnamed] = searchFixture as [SourceShow, SourceShow];
   const calls = {
     catalog_show: () => commands.catalog_show(local),
-    catalog_home: () => commands.catalog_home(true),
     catalog_search_own: () => commands.catalog_search_own('a show'),
     catalog_search: () => commands.catalog_search('a show'),
     catalog_search_metadata: () => commands.catalog_search_metadata('a show'),
@@ -64,7 +63,6 @@ describe('the catalog commands', () => {
 
     expect(sent).toEqual([
       ['catalog_show', { show: local }],
-      ['catalog_home', { refresh: true }],
       ['catalog_search_own', { text: 'a show' }],
       ['catalog_search', { text: 'a show' }],
       ['catalog_search_metadata', { title: 'a show' }],

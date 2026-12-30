@@ -30,6 +30,8 @@ async function open(names: ScenarioName[], more: { answers?: Answers; path?: str
 
 const press = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click(await screen.findByRole('button', { name }));
+/** The history has bars of its own. */
+const bar = () => screen.getByRole('progressbar', { name: 'Download of the new version' });
 const tell = (update: Omit<AppUpdate, 'answered'>) =>
   act(() => emit('moonreel://updates/app', { ...update, answered: true }));
 
@@ -41,7 +43,7 @@ it('offers a new version, downloads it and can stop that', async () => {
   await press(user, 'Install and restart');
 
   await screen.findByText(/^Moonreel 0\.2\.0 is being downloaded/);
-  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
+  expect(bar().getAttribute('aria-valuenow')).toBe('40');
   await press(user, 'Cancel');
   await screen.findByText(AVAILABLE);
 });
@@ -56,7 +58,7 @@ it.each([
   await tell({ state: { kind: 'downloading', received: 0 }, offer: appOfferFixture });
 
   const cancel = await screen.findByRole('button', { name: 'Cancel' });
-  expect(cancel.compareDocumentPosition(screen.getByRole('progressbar'))).toBe(position);
+  expect(cancel.compareDocumentPosition(bar())).toBe(position);
 });
 
 it('asks before it stops downloads and playback, and does nothing without a yes', async () => {

@@ -76,7 +76,7 @@ const today = (id: number, episode: number, inSeconds: number) =>
 
 /** The shows of a row, and whether AniList was asked for them. */
 function rowOf(id: RowId): { shows: ShowCard[]; asked: boolean } {
-  const listing = (list: 'trending' | 'season') => listingsFixture()[list].shows.map(infoCard);
+  const listing = (list: 'trending' | 'season') => listingsFixture()[list].map(infoCard);
   if (id.startsWith('because:')) return { shows: cards(41, 42, 43, 44, 45, 46), asked: true };
   if (id.startsWith('genre:')) return { shows: cards(33, 34, 36, 37, 47, 48), asked: true };
   switch (id) {

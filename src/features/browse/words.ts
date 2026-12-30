@@ -38,20 +38,20 @@ export interface ActiveFilter {
 const word = <W extends object>(words: W, name: string) => words[name as keyof W];
 
 export function useFilterWords() {
-  const { t, i18n } = useTranslation(['browse', 'show']);
+  const { t, i18n } = useTranslation(['browse', 'show', 'common']);
   const number = (value: number) => new Intl.NumberFormat(i18n.language).format(value);
   const units: Record<Scale, (value: number) => string> = {
     score: (value) => t('percent', { number: number(value) }),
     episodes: number,
     minutes: (value) => t('show:minutes', { number: number(value) }),
   };
-  const set = (name: string, value: string) => t('set', { name, value });
+  const set = (name: string, value: string) => t('common:choice.set', { name, value });
 
   const range = (scale: Scale, [from, to]: Range) => {
     const say = units[scale];
     if (from !== null && to !== null) return t('between', { from: say(from), to: say(to) });
     if (from !== null) return t('from', { from: say(from) });
-    return to === null ? t('any') : t('to', { to: say(to) });
+    return to === null ? t('common:choice.any') : t('to', { to: say(to) });
   };
 
   /** Everything that is set but the text and the order, which are always in view. */

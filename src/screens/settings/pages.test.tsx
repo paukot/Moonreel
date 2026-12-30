@@ -583,7 +583,7 @@ it('names exactly the hosts the host allows, and no other', async () => {
 
 it.each([
   ['home', '/', 'Home'],
-  ['watchlist', '/watchlist', 'Watchlist'],
+  ['watchlist', '/watchlist', 'My List'],
 ] as const)('starts on %s', async (screenName, path, name) => {
   installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.start_screen': screenName }) });
   const router = openApp('/');

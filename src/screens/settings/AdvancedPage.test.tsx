@@ -230,7 +230,7 @@ it('resets every page at once, after saying what is lost', async () => {
 
   await user.click(button(/^Reset all settings/));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog.textContent).toContain('Your library folders, watchlist, history and local files stay.');
+  expect(dialog.textContent).toContain('Your library folders, lists, history and local files stay.');
   await user.click(within(dialog).getByRole('button', { name: 'Reset all' }));
 
   await waitFor(() => expect((screen.getByRole('textbox', { name: 'Proxy' }) as HTMLInputElement).value).toBe(''));

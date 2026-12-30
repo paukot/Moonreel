@@ -276,7 +276,7 @@
   },
   "library": {
     "title": "Library",
-    "subtitle": "Local anime folders, startup scanning, watchlist automation, and backups.",
+    "subtitle": "Local anime folders, startup scanning, automatic lists, and backups.",
     "root_toggle": "Enable {{name}}",
     "auto_scan": {
       "label": "Scan folders on startup",
@@ -307,7 +307,7 @@
     "actions": "Import and export",
     "export": {
       "title": "Export library",
-      "body": "Save your watchlist, watched episodes and history as one file.",
+      "body": "Save your list, watched episodes and history as one file.",
       "open": "Export…",
       "done_title": "Library exported",
       "done_one": "{{count, number}} show on your lists saved to {{file}}.",
@@ -336,7 +336,7 @@
   "trackers": {
     "title": "Trackers",
     "subtitle": "Optional two-way list and score sync with AniList and MyAnimeList.",
-    "intro": "Optionally sync your watchlist, watched episodes, and scores with AniList or MyAnimeList. Per-episode playback positions stay on this computer.",
+    "intro": "Optionally sync your list, watched episodes, and scores with AniList or MyAnimeList. Per-episode playback positions stay on this computer.",
     "anilist": "AniList",
     "mal": "MyAnimeList",
     "connected_as": "Signed in as {{username}}",
@@ -490,7 +490,7 @@
       "help": "Every page back to its defaults.",
       "open": "Reset all settings",
       "title": "Reset all settings?",
-      "body": "Every setting goes back to its default, including the proxy, your custom player command and chosen player paths. Your library folders, watchlist, history and local files stay.",
+      "body": "Every setting goes back to its default, including the proxy, your custom player command and chosen player paths. Your library folders, lists, history and local files stay.",
       "confirm": "Reset all",
       "done": "Settings reset."
     },
@@ -499,7 +499,7 @@
       "help": "Everything Moonreel keeps on this computer.",
       "open": "Delete all data",
       "title": "Delete all Moonreel data?",
-      "goes": "The watchlist, history, settings, caches and logs are deleted, and Moonreel closes. This cannot be undone.",
+      "goes": "Your list, history, settings, caches and logs are deleted, and Moonreel closes. This cannot be undone.",
       "downloads": "Your local media folders stay untouched on disk.",
       "stays": "Files you saved yourself, such as a library export, also stay.",
       "confirm": "Delete all data"

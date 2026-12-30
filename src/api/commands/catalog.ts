@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { AnilistId } from '../bindings/AnilistId';
-import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogRow } from '../bindings/CatalogRow';
 import type { CatalogSchedule } from '../bindings/CatalogSchedule';
 import type { CatalogShow } from '../bindings/CatalogShow';
@@ -29,8 +28,6 @@ export const catalogCommands = {
    * `engine.result_shifted` for a local ID that is gone.
    */
   catalog_show: (show: WantedShow, refresh?: boolean) => invoke<CatalogShow>('catalog_show', { show, refresh }),
-  /** The trending and season lists as they are known. With `refresh`, AniList is asked first for the old ones. */
-  catalog_home: (refresh?: boolean) => invoke<CatalogHome>('catalog_home', { refresh }),
   /**
    * The named rows of Home as they are known, in the order of `ids`. With `refresh`, AniList is asked first for the old
    * ones, in as few requests as that takes, so rows are best asked for together. `background` is for rows that are not

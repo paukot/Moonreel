@@ -13,6 +13,7 @@ import type local from '../locales/en/local.json';
 import type nav from '../locales/en/nav.json';
 import type notices from '../locales/en/notices.json';
 import type people from '../locales/en/people.json';
+import type schedule from '../locales/en/schedule.json';
 import type player from '../locales/en/player.json';
 import type search from '../locales/en/search.json';
 import type settings from '../locales/en/settings.json';
@@ -35,6 +36,7 @@ declare module 'i18next' {
       nav: typeof nav;
       notices: typeof notices;
       people: typeof people;
+      schedule: typeof schedule;
       player: typeof player;
       search: typeof search;
       settings: typeof settings;

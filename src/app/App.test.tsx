@@ -30,8 +30,9 @@ import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
 
 afterEach(async () => {
-  clearMocks();
+  // What is still drawn is drawn anew in English, for which its pictures need the host.
   await i18next.changeLanguage('en');
+  clearMocks();
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.motion;
 });
@@ -65,7 +66,7 @@ const SCREENS = [
   ['/staff/12', 'Hana Mori'],
   ['/staff/12?part=work', 'Hana Mori'],
   ['/character/11', 'The Keeper'],
-  ['/watchlist', 'Watchlist'],
+  ['/watchlist', 'My List'],
   ['/history', 'History'],
   ['/settings/general', 'Settings'],
   ['/settings/playback', 'Settings'],
@@ -197,9 +198,7 @@ const DATA = new Set([
   // Local library root fixture path and label.
   'Downloads',
   '/run/media/user/data/Downloads',
-  ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
-    list.shows.map((show) => show.title_english!),
-  ),
+  ...Object.values(listingsFixture()).flatMap((list) => list.map((show) => show.title_english!)),
   // Days of the week are written by `Intl`.
   ...Array.from({ length: 7 }, (_, day) =>
     new Intl.DateTimeFormat('en-XA', { weekday: 'short' }).format(new Date(2024, 0, day + 1)),
@@ -208,7 +207,7 @@ const DATA = new Set([
 
 /** Numbers, sizes, times of a video or of a day, and the day itself, are written by `Intl`. */
 const BY_INTL =
-  /^(\d+|\d{1,3}(,\d{3})+|[A-Z][a-z]{2} \d{1,2}, \d{4}|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+  /^(\d+|\d{1,3}(,\d{3})+|[A-Z][a-z]{2} \d{1,2}, \d{4}|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|in \d+ (day|hour|minute)s?|[A-Z][a-z]+ \d{1,2}(, \d{4})?\s–\s([A-Z][a-z]+ )?\d{1,2}, \d{4}|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
@@ -459,7 +458,7 @@ it('reaches the pages, the search, and the menu with Settings with Tab, in that 
   openApp('/history');
   await heading('History');
 
-  for (const name of ['Home', 'My Library', 'Browse', 'Schedule', 'Watchlist', 'History']) {
+  for (const name of ['Home', 'My Library', 'Browse', 'Schedule', 'My List', 'History']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }

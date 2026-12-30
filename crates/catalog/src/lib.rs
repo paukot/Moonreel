@@ -42,10 +42,10 @@ pub use anilist::{
 pub use answers::{CatalogSchedule, CharacterPage, DiscoverPage, StaffPage, StudioPage};
 pub use cards::{NextEpisode, ShowCard};
 pub use error::CatalogError;
-pub use home::{CatalogHome, HomeList, HomeShow};
+pub use home::HomeShow;
 pub use identity::{Moves, Rematch};
 pub use images::{FrameRoute, Image, ImageRoute};
-pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState};
+pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState, LocalShow};
 pub use rows::{CatalogRow, CatalogTaste, RowId};
 pub use search::{OwnResults, SearchResults};
 pub use shows::{CachedShow, ShowInfo, display_title};
