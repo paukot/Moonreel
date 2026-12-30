@@ -176,14 +176,26 @@ pub(super) fn parse_sxx_exx(lower: &str) -> Option<(u32, String)> {
     Some((season, ep))
 }
 
-/// `e01`, `ep1` or `ep01v2`. A single digit after `e` alone may be part of a title.
-pub(super) fn parse_marked_episode(lower: &str) -> Option<String> {
+/// `e01`, `ep1` or `ep01v2`. A single digit after `e` may be part of a title: it counts only
+/// where `single_digit` says that a number is expected.
+pub(super) fn parse_marked_episode(lower: &str, single_digit: bool) -> Option<String> {
     if let Some(number) = lower.strip_prefix("ep") {
         return parse_episode_number_token(number);
     }
     let number = lower.strip_prefix('e')?;
     let digits = number.chars().take_while(char::is_ascii_digit).count();
-    (digits >= 2).then(|| parse_episode_number_token(number))?
+    (digits >= 2 || single_digit).then(|| parse_episode_number_token(number))?
+}
+
+/// The number of `2nd`, `3rd` or `4th`.
+pub(super) fn parse_ordinal(lower: &str) -> Option<u32> {
+    let digits = ["st", "nd", "rd", "th"]
+        .iter()
+        .find_map(|ending| lower.strip_suffix(ending))?;
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 pub(super) fn parse_season_token(lower: &str) -> Option<u32> {
@@ -204,6 +216,11 @@ pub(super) fn parse_season_token(lower: &str) -> Option<u32> {
 pub(super) fn extract_season_from_text(lower: &str) -> Option<u32> {
     let words: Vec<&str> = lower.split_whitespace().collect();
     for (idx, &w) in words.iter().enumerate() {
+        if let Some(n) = parse_ordinal(w)
+            && words.get(idx + 1) == Some(&"season")
+        {
+            return Some(n);
+        }
         if (w == "season" || w == "seasons")
             && let Some(&next) = words.get(idx + 1)
         {
@@ -352,12 +369,41 @@ pub(super) fn is_version_tag(lower: &str) -> bool {
 }
 
 pub(super) fn is_extra_filename(lower: &str) -> bool {
-    has_word(lower, "ncop")
-        || has_word(lower, "nced")
+    has_numbered_word(lower, "ncop")
+        || has_numbered_word(lower, "nced")
         || has_word(lower, "creditless")
         || has_word(lower, "pv")
         || has_word(lower, "trailer")
         || has_word(lower, "menu")
+}
+
+/// `OVA`, `OVAs`, `OVA2` and the same of `OAD`.
+pub(super) fn names_ova(lower: &str) -> bool {
+    ["ova", "ovas", "oad", "oads"]
+        .iter()
+        .any(|word| has_numbered_word(lower, word))
+}
+
+pub(super) fn names_special(lower: &str) -> bool {
+    has_word(lower, "special") || has_word(lower, "specials")
+}
+
+pub(super) fn names_movie(lower: &str) -> bool {
+    ["movie", "movies", "film", "films"]
+        .iter()
+        .any(|word| has_word(lower, word))
+}
+
+/// Whether the word is what a release adds behind a `+`, as in `Show + OVA`.
+pub(super) fn is_addition(lower: &str) -> bool {
+    names_ova(lower) || names_special(lower) || names_movie(lower) || lower == "extras"
+}
+
+/// `OP`, `ED` or `ED2`: the name of an opening or ending.
+pub(super) fn is_theme(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    has_numbered_word(&lower, "op") && lower.starts_with("op")
+        || has_numbered_word(&lower, "ed") && lower.starts_with("ed")
 }
 
 pub(super) fn parse_year_exact(text: &str) -> Option<u32> {
@@ -382,6 +428,13 @@ pub(super) fn has_word(haystack: &str, needle: &str) -> bool {
     haystack
         .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|w| w == needle)
+}
+
+/// The word alone or with a number right behind it.
+fn has_numbered_word(haystack: &str, needle: &str) -> bool {
+    haystack
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()) == needle)
 }
 
 pub(super) fn push_unique(list: &mut Vec<String>, item: &str) {

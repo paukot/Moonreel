@@ -82,11 +82,13 @@ pub fn is_extra_dir_name(name: &str) -> bool {
 pub fn parse_folder_name(name: &str) -> ParsedFolder {
     let mut parsed = parse_common(name, None);
     let lower = name.to_ascii_lowercase();
-    let inferred_kind = if has_word(&lower, "movie") || has_word(&lower, "film") {
+    // What comes behind a `+` is there besides the show: `Show S01+OVA` is a series.
+    let main = lower.split('+').next().unwrap_or(&lower);
+    let inferred_kind = if names_movie(main) {
         GroupKind::Movie
-    } else if has_word(&lower, "ova") || has_word(&lower, "oad") {
+    } else if names_ova(main) {
         GroupKind::Ova
-    } else if has_word(&lower, "special") || has_word(&lower, "specials") {
+    } else if names_special(main) || parsed.season == Some(0) {
         GroupKind::Special
     } else {
         GroupKind::Series
@@ -120,20 +122,23 @@ pub fn parse_video_stem(stem: &str, place: Place) -> ParsedFile {
     let mut parsed = parse_common(stem, Some(place));
     let lower = stem.to_ascii_lowercase();
 
-    let kind = if place == Place::Extras || is_extra_filename(&lower) {
+    // `Show - ED` beside the episodes of a show.
+    let theme_of = parsed
+        .title
+        .rsplit_once(" - ")
+        .filter(|(_, last)| parsed.episode.is_none() && is_theme(last))
+        .map(|(show, _)| show.to_owned());
+
+    let kind = if place == Place::Extras || theme_of.is_some() || is_extra_filename(&lower) {
         MediaFileKind::Extra
-    } else if has_word(&lower, "ova") || has_word(&lower, "oad") {
+    } else if names_ova(&lower) {
         MediaFileKind::Ova
     } else if parsed.episode.is_none()
         && (has_word(&lower, "movie") || has_word(&lower, "film") || parsed.year.is_some())
     {
         MediaFileKind::Movie
-    } else if parsed.episode.is_some() {
-        if parsed
-            .episode
-            .as_ref()
-            .is_some_and(|ep| ep.0.contains('.') || ep.0 == "0")
-        {
+    } else if let Some(episode) = &parsed.episode {
+        if parsed.season == Some(0) || episode.0.contains('.') || episode.0 == "0" {
             MediaFileKind::Special
         } else {
             MediaFileKind::Episode
@@ -142,6 +147,9 @@ pub fn parse_video_stem(stem: &str, place: Place) -> ParsedFile {
         MediaFileKind::Movie
     };
 
+    if let Some(show) = theme_of {
+        parsed.title = show;
+    }
     if parsed.title.is_empty() {
         parsed.title = stem.trim().to_owned();
     }
@@ -276,6 +284,19 @@ fn parse_common(raw: &str, place: Option<Place>) -> CommonParse {
             continue;
         }
 
+        // Check "2nd Season"
+        if let Some(num) = parse_ordinal(&lower)
+            && tokens
+                .get(idx + 1)
+                .is_some_and(|next| next.eq_ignore_ascii_case("season"))
+        {
+            if season.is_none() {
+                season = Some(num);
+            }
+            title_end = title_end.min(idx);
+            continue;
+        }
+
         // Check "Season N" or "Part N" or "Cour N"
         if (lower == "season" || lower == "part" || lower == "cour")
             && let Some(next) = tokens.get(idx + 1)
@@ -323,6 +344,17 @@ fn parse_common(raw: &str, place: Option<Place>) -> CommonParse {
             continue;
         }
 
+        // Check "Show + OVA", and "Complete" or "Batch" where nothing of a title follows
+        let next = tokens.get(idx + 1).map(|next| next.to_ascii_lowercase());
+        if idx > 0
+            && (lower == "+" && next.as_deref().is_some_and(is_addition)
+                || matches!(lower.as_str(), "complete" | "batch")
+                    && next.as_deref().is_none_or(ends_a_title))
+        {
+            title_end = title_end.min(idx);
+            continue;
+        }
+
         // Check 4-digit year (1960..=2035) when not the very first token
         if idx > 0
             && let Some(y) = parse_year_exact(&lower)
@@ -339,7 +371,8 @@ fn parse_common(raw: &str, place: Option<Place>) -> CommonParse {
     if extract_episode && episode.is_none() {
         for idx in 0..tokens.len() {
             let tok = &tokens[idx];
-            if let Some(ep) = parse_marked_episode(&tok.to_ascii_lowercase()) {
+            let expected = place == Some(Place::Series) || idx > 0 && tokens[idx - 1] == "-";
+            if let Some(ep) = parse_marked_episode(&tok.to_ascii_lowercase(), expected) {
                 episode = Some(EpisodeNumber(ep));
                 ep_token_idx = Some(idx);
                 title_end = title_end.min(idx);
@@ -373,7 +406,7 @@ fn parse_common(raw: &str, place: Option<Place>) -> CommonParse {
         && episode.is_none()
         && !tokens
             .iter()
-            .any(|tok| tok.eq_ignore_ascii_case("movie") || tok.eq_ignore_ascii_case("film"))
+            .any(|tok| names_movie(&tok.to_ascii_lowercase()))
     {
         let last = title_end.checked_sub(1);
         for idx in [Some(0), last].into_iter().flatten() {
@@ -460,6 +493,16 @@ fn parse_common(raw: &str, place: Option<Place>) -> CommonParse {
         video_codec,
         release_group,
     }
+}
+
+/// Whether a word tells of the release and not of the show.
+fn ends_a_title(lower: &str) -> bool {
+    matches!(lower, "-" | "+")
+        || is_version_tag(lower)
+        || is_tech_stopword(lower)
+        || parse_resolution(lower).is_some()
+        || parse_codec(lower).is_some()
+        || parse_season_token(lower).is_some()
 }
 
 mod tokens;

@@ -96,23 +96,28 @@ count as spaces. It reads:
 
 | From | It takes |
 |---|---|
-| A folder name | Title, season (`S02`, `Season 2`), part (`Part 2`, `Cour 2`), year, release group, and a kind: `movie` (the words "movie" or "film"), `ova` ("OVA", "OAD"), `special`, else `series` |
+| A folder name | Title, season (`S02`, `Season 2`, `2nd Season`), part (`Part 2`, `Cour 2`), year, release group, and a kind: `movie` (the words "movie" or "film"), `ova` ("OVA", "OAD"), `special` (the word, or season 0), else `series`. What follows a `+` is there besides the show and names no kind: `Show S01+OVA` is a series |
 | A file name | The same, and the episode number (also `13.5`), a variant (`- color`), resolution, video codec, audio tags, and a kind (below) |
+
+The title ends at the first of these, and at "+ OVA", "+ Movies" or "+ Specials". It ends at
+"Complete" or "Batch" too, but only where nothing of a title follows: `The Complete Show`
+is one.
 
 The kind of a file, by the first rule that fits:
 
 1. `extra`: it is in an extras folder, or its name has `NCOP`, `NCED`, `Creditless`, `PV`,
-   `Trailer` or `Menu` as a word.
-2. `ova`: the name has "OVA" or "OAD".
+   `Trailer` or `Menu` as a word, or ends in `- OP` or `- ED`.
+2. `ova`: the name has "OVA" or "OAD", with or without a number (`OAD1`).
 3. `movie`: no episode number, and the name has "movie", "film" or a year.
-4. `special`: an episode number with a decimal point, or episode 0.
+4. `special`: an episode number with a decimal point, episode 0, or season 0 (`S00E15`).
 5. `episode`: any other episode number.
 6. `movie`: no episode number at all.
 
 An episode number has a mark: `S01E03`, `- 03`, `EP 3`, `E03`. A file with two episodes
 (`S01E01-E02`) counts as the first. Without a mark, the first or last number of the name
 counts (`01.mkv`, `Show 01.mkv`), but only where the folder has several videos and the
-name does not say "movie" or "film": alone, `Mob Psycho 100` is a title.
+name does not say "movie" or "film": alone, `Mob Psycho 100` is a title. In the same way
+a single digit after `E` (`E1`) counts behind a dash or beside other videos only.
 
 Names the parser is tested against (`crates/library/tests/parser_test.rs`):
 
@@ -123,6 +128,9 @@ Names the parser is tested against (`crates/library/tests/parser_test.rs`):
 | Decimal episodes and another cut of one episode | `… - S01E13.5.mkv`; `… - S01E10.mkv` beside `… - S01E10 - color.mkv` |
 | Dots as separators | `Chainsmoker.Cat.S01.1080p.NF.WEB-DL…` |
 | A movie directly in the library folder, with a year or other scripts in its name | `Colorful.Stage.The.Movie.A.Miku.Who.Cant.Sing.2025.1080p….mkv` |
+| A season in words, and an episode number that runs on over the seasons | `[Erai-raws] Kusuriya no Hitorigoto 3rd Season - 03 […].mkv`; `[SubsPlease] Kusuriya no Hitorigoto - 60 (1080p) […].mkv` |
+| What a release adds to the title | `[Reaktor] Serial Experiments Lain - Complete […]`; `[Reaktor] Fullmetal Alchemist Brotherhood + OVA Complete v2 […]/… - E01 v2 […].mkv` |
+| Specials as season 0, and an ending beside the episodes | `[Trix] Shingeki no Kyojin S00E07 (OAD1) (…).mkv`; `[DB]Nichijou_-_ED_(…).mkv` |
 | An extras folder | `Extras/…` gives `extra`, whatever the file is called |
 
 **Subtitle files.** A subtitle file in the same folder belongs to a video when its name

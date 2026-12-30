@@ -174,3 +174,161 @@ fn a_release_group_with_a_technical_word_in_its_name_is_kept() {
         assert_eq!(file.release_group, None, "{tag}");
     }
 }
+
+#[test]
+fn a_folder_is_named_by_its_show_and_not_by_what_the_release_adds() {
+    use GroupKind::{Movie, Ova, Series, Special};
+    let cases = [
+        (
+            "[Reaktor] Serial Experiments Lain - Complete [1080p][x265][10-bit][Dual-Audio]",
+            "Serial Experiments Lain",
+            None,
+            Series,
+        ),
+        (
+            "[Reaktor] Fullmetal Alchemist Brotherhood + OVA Complete v2 [1080p][x265][10-bit][Dual-Audio]",
+            "Fullmetal Alchemist Brotherhood",
+            None,
+            Series,
+        ),
+        (
+            "[Judas] Jujutsu Kaisen (Season 03) [1080p][HEVC x265 10bit][Dual-Audio][Multi-Subs]",
+            "Jujutsu Kaisen",
+            Some(3),
+            Series,
+        ),
+        (
+            "[SubsPlease] Spirit Circle (01-07) (1080p) [Batch]",
+            "Spirit Circle",
+            None,
+            Series,
+        ),
+        (
+            "[Trix] Shingeki no Kyojin - AV1",
+            "Shingeki no Kyojin",
+            None,
+            Series,
+        ),
+        (
+            "SNAFU S01+OVA 1080p Dual Audio BDRip 10 bits DD x265-EMBER",
+            "SNAFU",
+            Some(1),
+            Series,
+        ),
+        ("Show 2nd Season", "Show", Some(2), Series),
+        ("Show (3rd Season)", "Show", Some(3), Series),
+        ("Show OVAs", "Show OVAs", None, Ova),
+        ("Show Movies", "Show Movies", None, Movie),
+        ("Show S00", "Show", Some(0), Special),
+        // Words that belong to the title stay in it.
+        ("The Complete Show", "The Complete Show", None, Series),
+        (
+            "Show Complete Edition",
+            "Show Complete Edition",
+            None,
+            Series,
+        ),
+        ("The 2nd Show", "The 2nd Show", None, Series),
+        ("Mob Psycho 100", "Mob Psycho 100", None, Series),
+        ("86", "86", None, Series),
+    ];
+    for (name, title, season, kind) in cases {
+        let folder = parse_folder_name(name);
+        assert_eq!(
+            (folder.title.as_str(), folder.season, folder.inferred_kind),
+            (title, season, kind),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_files_of_real_releases_are_read() {
+    use MediaFileKind::{Episode, Extra, Movie, Ova, Special};
+    use Place::{Alone, Series};
+    let cases = [
+        (
+            "[Erai-raws] Kusuriya no Hitorigoto 3rd Season - 03 [1080p CR WEB-DL AVC AAC][MultiSub][A08588DE]",
+            Alone,
+            ("Kusuriya no Hitorigoto", Some(3), Some("3"), Episode),
+        ),
+        (
+            "[SubsPlease] Kusuriya no Hitorigoto - 60 (1080p) [15C3E967]",
+            Alone,
+            ("Kusuriya no Hitorigoto", None, Some("60"), Episode),
+        ),
+        (
+            "[SubsPlease] Dragon Ball Super - Beerus - 12 (1080p) [85F00880]",
+            Alone,
+            ("Dragon Ball Super - Beerus", None, Some("12"), Episode),
+        ),
+        (
+            "Cyberpunk.Edgerunners.S02E01.1080p.TWITCH.WEB-DL.ENG.AAC2.0.H.264-ToonsHub",
+            Alone,
+            ("Cyberpunk Edgerunners", Some(2), Some("1"), Episode),
+        ),
+        (
+            "THE.GHOST.IN.THE.SHELL.S01E10.EPISODE.10.BRAIN.DRAIN.iii.GHOST.COAST.EPILOGUE.1080p.AMZN.WEB-DL.DUAL.DDP2.0.H.265.MSubs-ToonsHub",
+            Alone,
+            ("THE GHOST IN THE SHELL", Some(1), Some("10"), Episode),
+        ),
+        (
+            "[Judas] JUJUTSU KAISEN - S03E01v2",
+            Series,
+            ("JUJUTSU KAISEN", Some(3), Some("1"), Episode),
+        ),
+        (
+            "[Reaktor] Fullmetal Alchemist Brotherhood - E64 v2 [1080p][x265][10-bit][Dual-Audio]",
+            Series,
+            ("Fullmetal Alchemist Brotherhood", None, Some("64"), Episode),
+        ),
+        (
+            "[Reaktor] Fullmetal Alchemist Brotherhood OVA - E1 v2 [1080p][x265][10-bit][Dual-Audio]",
+            Series,
+            ("Fullmetal Alchemist Brotherhood OVA", None, Some("1"), Ova),
+        ),
+        (
+            "Frieren- Beyond Journey's End E9 Aura the Guillotine 2160p B-Global WEB-DL x264 [Japanese] (AAC 2.0) MSubs_ToonsHub_",
+            Series,
+            ("Frieren- Beyond Journey's End", None, Some("9"), Episode),
+        ),
+        (
+            "[Trix] Shingeki no Kyojin S04E30 (89) END (BD 1080p AV1) [1BBF47E3]",
+            Series,
+            ("Shingeki no Kyojin", Some(4), Some("30"), Episode),
+        ),
+        (
+            "[Trix] Shingeki no Kyojin S00E07 (OAD1) (BD 1080p AV1) [8D20582B]",
+            Series,
+            ("Shingeki no Kyojin", Some(0), Some("7"), Ova),
+        ),
+        (
+            "[Trix] Shingeki no Kyojin S00E15 - No Regrets (Part 1) (BD 1080p AV1) [A19D8F2C]",
+            Series,
+            ("Shingeki no Kyojin", Some(0), Some("15"), Special),
+        ),
+        (
+            "[DB]Nichijou_-_00_(Dual Audio_10bit_BD1080p_x265)",
+            Series,
+            ("Nichijou", None, Some("0"), Special),
+        ),
+        (
+            "[DB]Nichijou_-_ED_(10bit_BD1080p_x265)",
+            Series,
+            ("Nichijou", None, None, Extra),
+        ),
+        ("Show - OP2", Series, ("Show", None, None, Extra)),
+        // Without a dash or other videos these are titles.
+        ("Vitamin E2", Alone, ("Vitamin E2", None, None, Movie)),
+        ("Show Ed", Alone, ("Show Ed", None, None, Movie)),
+    ];
+    for (name, place, expected) in cases {
+        let file = parse_video_stem(name, place);
+        let episode = file.episode.as_ref().map(|number| number.0.as_str());
+        assert_eq!(
+            (file.title.as_str(), file.season, episode, file.kind),
+            expected,
+            "{name}"
+        );
+    }
+}
