@@ -6,7 +6,7 @@ import { menuBox, menuBoxInstant } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
 const item =
-  'flex min-h-9 cursor-default items-center gap-2 rounded-sm px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
+  'flex min-h-7 cursor-default items-center gap-2 rounded-sm px-2 py-1 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
 
 /** Told by a link that leads to another screen, whose heading takes the focus. */
 const Leaving = createContext<() => void>(() => undefined);
@@ -114,7 +114,7 @@ export function MenuLink({
 export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <BaseMenu.Group className="mt-1 border-t border-border pt-1">
-      <BaseMenu.GroupLabel className="px-3 py-1 text-caption text-text-muted">{label}</BaseMenu.GroupLabel>
+      <BaseMenu.GroupLabel className="px-2 py-1 text-caption text-text-muted">{label}</BaseMenu.GroupLabel>
       {children}
     </BaseMenu.Group>
   );

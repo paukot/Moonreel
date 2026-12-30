@@ -613,8 +613,8 @@ Rules:
   cards.
 - **Window:** minimum 640×480, designed at 1280×800.
 - **Density:** one density. Controller mode is the only other size of a control.
-- **Targets:** at least 36×36 px for pointer controls, never below 24×24; 48 px tall in
-  controller mode.
+- **Targets:** at least 36×36 px for pointer controls, 28 px tall for the items of a menu,
+  never below 24×24; 48 px tall in controller mode.
 
 ### Layout classes
 
@@ -813,7 +813,7 @@ has it in this form yet.
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
 | Input | one line, several lines, for a search | rest, hover, focus, invalid, disabled | `rounded.md`, on one line or several. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. One for a search has its icon at the start and a button that empties it |
-| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.md`, 4 px padding, items 36 px tall with `rounded.sm`. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
+| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.md`, 4 px padding, items with `rounded.sm`: 28 px tall in a menu, 36 px in the list of a select, 48 px in both in controller mode. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, range, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. A range has two thumbs, which may meet and do not pass each other, with its name before and what is chosen after it on the line above; "Any" while both stand at the ends. Seek bar: the track grows to 6 px on hover; played `accent`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
 | Tabs | underline (in-page), segmented (the views of one page, the status lists of My List, the days of the schedule) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
