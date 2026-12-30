@@ -13,11 +13,11 @@ import { focusCurrentItem, inSettings, onPage, PAGES } from './pages';
 import { openSearch } from './search';
 import { SETUP_PAGE } from './setupState';
 
-const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit']);
+const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit', 'file']);
 
-export function isTextField(target: EventTarget | null): target is HTMLElement {
+export function isTextField(target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement {
   if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type);
-  return target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
+  return target instanceof HTMLTextAreaElement;
 }
 
 /** The mouse's back and forward buttons. */

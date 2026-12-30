@@ -10,7 +10,6 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { commands } from '../../api/commands';
 import { coverOf, type PictureSource } from '../../api/images';
-import { isFullscreen, setFullscreen, toggleFullscreen } from '../../api/window';
 import { settingsQuery, useSettings } from '../../app/queries';
 import { Picture } from '../../components/Picture';
 import { ScreenHeading } from '../../components/ScreenHeading';
@@ -21,7 +20,8 @@ import { IconButton } from '../../components/ui/IconButton';
 import { cn } from '../../components/ui/cn';
 import { sendPlayer } from '../../features/player/play';
 import { PlayerBar } from '../../features/player/PlayerBar';
-import { usePlayerStore } from '../../features/player/store';
+import { playsInWindow, usePlayerStore } from '../../features/player/store';
+import { useStageClicks } from '../../features/player/useStageClicks';
 import { Facts } from '../../components/Facts';
 import { cardFacts } from '../../features/show/facts';
 import { wantedShow } from '../../features/show/show';
@@ -33,6 +33,7 @@ import { QueuePanel } from './QueuePanel';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatsOverlay } from './StatsOverlay';
 import { UpNext } from './UpNext';
+import { useFullWindow } from './useFullWindow';
 import { useSeasons } from './useSeasons';
 import { useVideoStageRect } from './useVideoStageRect';
 import { useWatchShortcuts } from './useWatchShortcuts';
@@ -42,7 +43,6 @@ import { WatchQuickBar } from './WatchQuickBar';
 import { WatchRecommendations } from './WatchRecommendations';
 
 const HIDE_AFTER_MS = 3000;
-const SINGLE_CLICK_DELAY_MS = 220;
 const STATS_POLL_MS = 2000;
 
 const SKIP_LABEL = {
@@ -76,7 +76,8 @@ export function WatchScreen() {
   const offer = usePlayerStore((state) => state.offer);
 
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [fullWindow, setFullWindow] = useState(false);
+  const { fullWindow, toggle: handleToggleFullscreen, leave: handleExitFullscreen } = useFullWindow();
+  const clicks = useStageClicks(handleToggleFullscreen);
   const [lightsOff, setLightsOff] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -86,29 +87,20 @@ export function WatchScreen() {
 
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const osdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fullWindowRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    fullWindowRef.current = fullWindow;
-  }, [fullWindow]);
-
-  useEffect(() => {
-    return () => {
-      if (clickTimer.current) clearTimeout(clickTimer.current);
+  useEffect(
+    () => () => {
       if (osdTimer.current) clearTimeout(osdTimer.current);
-      if (fullWindowRef.current) {
-        void setFullscreen(false);
-      }
-    };
-  }, []);
+    },
+    [],
+  );
 
   const active = snapshot !== null && snapshot.state !== 'idle';
   const failed = snapshot?.state === 'error';
-  const embedded = active && !failed && snapshot.backend === 'embedded';
+  const embedded = playsInWindow(snapshot);
   const anilistId = snapshot?.anilist_id ?? null;
 
   const { catalog, own, episodes, seasons, season, chooseSeason, itemOf, playEpisode } = useSeasons(snapshot);
@@ -123,39 +115,9 @@ export function WatchScreen() {
 
   const currentFile = useMemo(() => own.find((e) => e.episode === snapshot?.episode) ?? null, [own, snapshot?.episode]);
 
-  // Sync fullWindow with OS/WM fullscreen changes (e.g. Hyprland Super+F or F11).
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    const syncOsFullscreen = () => {
-      void isFullscreen().then((fs) => {
-        if (alive) setFullWindow(fs);
-      });
-    };
-    window.addEventListener('resize', syncOsFullscreen);
-    return () => {
-      alive = false;
-      window.removeEventListener('resize', syncOsFullscreen);
-    };
-  }, [active]);
-
-  const handleToggleFullscreen = useCallback(() => {
-    setFullWindow((fw) => !fw);
-    void toggleFullscreen();
-  }, []);
-
-  const handleExitFullscreen = useCallback(() => {
-    setFullWindow(false);
-    void setFullscreen(false);
-  }, []);
-
   const miniSentRef = useRef(false);
 
   const handleMiniPlayer = useCallback(() => {
-    if (fullWindowRef.current) {
-      setFullWindow(false);
-      void setFullscreen(false);
-    }
     miniSentRef.current = true;
     void sendPlayer({ set_mini_player: true });
     const historyState = window.history.state as { idx?: number } | null;
@@ -175,10 +137,7 @@ export function WatchScreen() {
     void sendPlayer({ set_mini_player: false });
     return () => {
       if (miniSentRef.current) return;
-      const current = usePlayerStore.getState().snapshot;
-      if (current && current.backend === 'embedded' && current.state !== 'idle' && current.state !== 'error') {
-        void sendPlayer({ set_mini_player: true });
-      }
+      if (playsInWindow(usePlayerStore.getState().snapshot)) void sendPlayer({ set_mini_player: true });
     };
   }, [embedded]);
 
@@ -327,28 +286,13 @@ export function WatchScreen() {
           className="relative flex flex-1 items-center justify-center"
           onDoubleClick={(e) => {
             e.stopPropagation();
-            if (clickTimer.current) {
-              clearTimeout(clickTimer.current);
-              clickTimer.current = null;
-            }
-            handleToggleFullscreen();
+            clicks.onDoubleClick();
           }}
           onClick={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
-            if (e.detail > 1) {
-              if (clickTimer.current) {
-                clearTimeout(clickTimer.current);
-                clickTimer.current = null;
-              }
-              return;
-            }
             revealControls();
-            if (clickTimer.current) clearTimeout(clickTimer.current);
-            clickTimer.current = setTimeout(() => {
-              clickTimer.current = null;
-              void sendPlayer('toggle_pause');
-            }, SINGLE_CLICK_DELAY_MS);
+            clicks.onClick(e);
           }}
         >
           {showStats && <StatsOverlay snapshot={snapshot} fileName={currentFile?.fileName} />}

@@ -5,8 +5,10 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
+import type { ScanProgress } from '../../api/bindings/ScanProgress';
 import { installMocks } from '../../api/mocks';
 import { playingFixture } from '../../api/mocks/player';
+import { useScanStore } from '../../features/local/scanStore';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -264,4 +266,65 @@ it('opens the mpv/VLC-style context menu on right-click and dispatches commands'
   await user.keyboard('{Control>}i{/Control}');
   expect(await screen.findByRole('complementary', { name: 'Media info' })).toBeTruthy();
   expect(screen.getByText('1920×1080')).toBeTruthy();
+});
+
+it('draws the picture as the A and Z keys say, in the terms of mpv', async () => {
+  const sent = vi.fn(() => null);
+  const drawn = { ...embeddedSnapshot, aspect_ratio: '1:1', video_zoom: Math.log2(1.1) };
+  installMocks({ player_state: () => drawn, player_command: sent });
+  const user = userEvent.setup();
+  openApp('/watch');
+  await screen.findByRole('button', { name: 'Pause' });
+
+  await user.keyboard('a');
+  expect(sent).toHaveBeenLastCalledWith({ command: { set_aspect_ratio: '-1' } });
+  expect(screen.getByText('Auto')).toBeTruthy();
+
+  await user.keyboard('z');
+  expect(sent).toHaveBeenLastCalledWith({ command: { set_video_zoom: 0.3219 } });
+  expect(screen.getByText('125%')).toBeTruthy();
+});
+
+it('hears its keys while a slider has the focus, and leaves the slider its arrows', async () => {
+  const sent = vi.fn(() => null);
+  installMocks({ player_state: () => embeddedSnapshot, player_command: sent });
+  openApp('/watch');
+  const volume = await screen.findByRole('slider', { name: 'Volume' });
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { set_mini_player: false } }));
+  volume.focus();
+  sent.mockClear();
+
+  expect(fireEvent.keyDown(volume, { key: 'ArrowRight' })).toBe(true);
+  expect(sent).not.toHaveBeenCalled();
+  fireEvent.keyDown(volume, { key: 'm' });
+  expect(sent).toHaveBeenLastCalledWith({ command: { set_muted: true } });
+  fireEvent.keyDown(volume, { key: 'ArrowRight', ctrlKey: true });
+  expect(sent).toHaveBeenLastCalledWith({ command: { seek_by: 60 } });
+});
+
+it('knows an app that was on the whole screen before, and leaves it there', async () => {
+  const set = vi.fn(() => null);
+  installMocks({
+    player_state: () => embeddedSnapshot,
+    'plugin:window|is_fullscreen': () => true,
+    'plugin:window|set_fullscreen': set,
+  });
+  const router = openApp('/watch');
+  // What only the page around the video has is gone.
+  await screen.findByRole('button', { name: 'Pause' });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Lights off' })).toBeNull());
+
+  await act(() => router.navigate('/'));
+  expect(set).not.toHaveBeenCalled();
+});
+
+it('hears the end of a scan too', async () => {
+  installMocks({ player_state: () => embeddedSnapshot });
+  openApp('/watch');
+  await screen.findByRole('button', { name: 'Pause' });
+
+  const counted = { files_seen: 3, groups_total: 1, groups_matched: 1 };
+  const progress: ScanProgress = { root_id: 1, root_label: 'Anime', phase: 'done', ...counted };
+  await act(() => emit('moonreel://library/scan-progress', progress));
+  expect(useScanStore.getState().progress?.phase).toBe('done');
 });

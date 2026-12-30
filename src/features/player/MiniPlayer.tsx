@@ -2,51 +2,24 @@
 // Floating 320x180 overlay controls aligned with the native GtkGLArea mini-player slot
 // (docs/05-player.md, Player UI).
 import { Maximize2, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { IconButton } from '../../components/ui/IconButton';
 import { sendPlayer } from './play';
-import { usePlayerStore } from './store';
-
-const CLICK_DELAY_MS = 220;
+import { playsInWindow, usePlayerStore } from './store';
+import { useStageClicks } from './useStageClicks';
 
 export function MiniPlayer() {
   const { t } = useTranslation('player');
   const navigate = useNavigate();
   const snapshot = usePlayerStore((state) => state.snapshot);
-  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clicks = useStageClicks(() => void navigate('/watch'));
 
-  useEffect(
-    () => () => {
-      if (clickTimer.current) clearTimeout(clickTimer.current);
-    },
-    [],
-  );
-
-  if (!snapshot || snapshot.backend !== 'embedded' || snapshot.state === 'idle' || snapshot.state === 'error') {
-    return null;
-  }
+  if (!snapshot || !playsInWindow(snapshot)) return null;
 
   const paused = snapshot.paused || snapshot.state === 'paused';
   const duration = snapshot.duration ?? 0;
   const progress = duration > 0 ? Math.max(0, Math.min(100, (snapshot.position / duration) * 100)) : 0;
-
-  const handleStageClick = () => {
-    if (clickTimer.current) clearTimeout(clickTimer.current);
-    clickTimer.current = setTimeout(() => {
-      clickTimer.current = null;
-      void sendPlayer('toggle_pause');
-    }, CLICK_DELAY_MS);
-  };
-
-  const handleStageDoubleClick = () => {
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current);
-      clickTimer.current = null;
-    }
-    void navigate('/watch');
-  };
 
   return (
     <aside
@@ -69,7 +42,7 @@ export function MiniPlayer() {
       </div>
 
       {/* Clicking the transparent video region toggles pause; double-clicking expands to /watch. */}
-      <div className="flex-1 cursor-pointer" onClick={handleStageClick} onDoubleClick={handleStageDoubleClick} />
+      <div className="flex-1 cursor-pointer" {...clicks} />
 
       <div className="flex flex-col">
         <div className="flex items-center justify-center gap-1.5 bg-linear-to-t from-video/90 via-video/60 to-transparent px-2.5 py-2 text-on-video opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100">

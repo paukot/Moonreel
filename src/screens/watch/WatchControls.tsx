@@ -16,29 +16,17 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
-import type { TrackInfo } from '../../api/bindings/TrackInfo';
 import { commands } from '../../api/commands';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-} from '../../components/ui/Menu';
+import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../components/ui/Menu';
 import { sendPlayer } from '../../features/player/play';
 import { clockTime } from '../../features/time';
 import { SleepMenu } from './SleepMenu';
+import { TrackChoices } from './TrackChoices';
 import { WatchTimeline } from './WatchTimeline';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
-
-function trackLabel(track: TrackInfo, fallback: string): string {
-  const parts = [track.title, track.lang?.toUpperCase(), track.codec?.toUpperCase()].filter(Boolean);
-  return parts.length > 0 ? parts.join(', ') : fallback;
-}
 
 export function WatchControls({
   snapshot,
@@ -58,8 +46,6 @@ export function WatchControls({
   const position = Math.min(snapshot.position, duration || snapshot.position);
   const audioTracks = snapshot.tracks.filter((tr) => tr.kind === 'audio');
   const subtitleTracks = snapshot.tracks.filter((tr) => tr.kind === 'sub');
-  const activeAudio = audioTracks.find((tr) => tr.selected);
-  const activeSub = subtitleTracks.find((tr) => tr.selected);
   const activeChapter =
     snapshot.chapters.length > 0 ? [...snapshot.chapters].reverse().find((ch) => ch.time <= position + 0.5) : undefined;
 
@@ -136,19 +122,7 @@ export function WatchControls({
 
             {audioTracks.length > 1 && (
               <Menu trigger={<IconButton variant="on-video" label={t('overlay.audio_tracks')} icon={<AudioLines />} />}>
-                <MenuRadioGroup
-                  value={activeAudio ? String(activeAudio.id) : 'none'}
-                  onValueChange={(value) =>
-                    void sendPlayer({ set_audio_track: value === 'none' ? null : Number(value) })
-                  }
-                >
-                  <MenuRadioItem value="none">{t('menu.track_off')}</MenuRadioItem>
-                  {audioTracks.map((track) => (
-                    <MenuRadioItem key={track.id} value={String(track.id)}>
-                      {trackLabel(track, t('menu.track_unnamed', { id: track.id }))}
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
+                <TrackChoices tracks={audioTracks} kind="audio" />
               </Menu>
             )}
 
@@ -171,19 +145,7 @@ export function WatchControls({
               {subtitleTracks.length > 0 && (
                 <>
                   <MenuSeparator />
-                  <MenuRadioGroup
-                    value={activeSub ? String(activeSub.id) : 'none'}
-                    onValueChange={(value) =>
-                      void sendPlayer({ set_subtitle_track: value === 'none' ? null : Number(value) })
-                    }
-                  >
-                    <MenuRadioItem value="none">{t('menu.track_off')}</MenuRadioItem>
-                    {subtitleTracks.map((track) => (
-                      <MenuRadioItem key={track.id} value={String(track.id)}>
-                        {trackLabel(track, t('menu.track_unnamed', { id: track.id }))}
-                      </MenuRadioItem>
-                    ))}
-                  </MenuRadioGroup>
+                  <TrackChoices tracks={subtitleTracks} kind="sub" />
                 </>
               )}
               <MenuSeparator />

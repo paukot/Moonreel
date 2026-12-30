@@ -3,11 +3,10 @@ import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { cn } from '../components/ui/cn';
 import { useHeightVariable } from '../components/useHeightVariable';
-import { useScanProgressListener } from '../features/local/scanStore';
 import { MiniPlayer } from '../features/player/MiniPlayer';
 import { SearchOverlay } from '../features/search/SearchOverlay';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
-import { usePlayerStore } from '../features/player/store';
+import { playsInWindow, usePlayerStore } from '../features/player/store';
 import { BannerSlot } from './BannerSlot';
 import { TopNav } from './TopNav';
 import { useScrollRestoration } from './useScrollRestoration';
@@ -16,17 +15,10 @@ import { useScrollRestoration } from './useScrollRestoration';
 export function Shell() {
   const screen = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
-  const miniActive = usePlayerStore(
-    (state) =>
-      state.snapshot !== null &&
-      state.snapshot.backend === 'embedded' &&
-      state.snapshot.state !== 'idle' &&
-      state.snapshot.state !== 'error',
-  );
+  const miniActive = usePlayerStore((state) => playsInWindow(state.snapshot));
   const location = useLocation();
   const [first] = useState(location);
   useScrollRestoration(screen);
-  useScanProgressListener();
   // The screen begins below what lies over it, which is as tall as its banner and the text size
   // make it.
   useHeightVariable(top, '--shell-top');

@@ -12,13 +12,16 @@ export interface FocusedActions {
   menu: boolean;
 }
 
+export const canType = (focused: Element | null): focused is HTMLInputElement | HTMLTextAreaElement =>
+  isTextField(focused) && !focused.matches(':read-only');
+
 export function actionsOf(focused: Element | null): FocusedActions {
   const show = focused?.closest<HTMLElement>('[data-show]')?.dataset.show;
   const holder = focused?.closest<HTMLElement>('[data-nav-menu]');
   // The menu of a list is that of the item the focus is in.
   const item = focused?.closest('[aria-posinset]');
   return {
-    types: isTextField(focused) && !focused.matches(':read-only'),
+    types: canType(focused),
     show: show === undefined ? undefined : Number(show),
     menu: !!holder && (holder.dataset.navMenu !== 'items' || (!!item && holder.contains(item))),
   };

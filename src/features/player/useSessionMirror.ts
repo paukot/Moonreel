@@ -15,7 +15,7 @@ import { isLocal, localKeys } from '../local/queries';
 import { catalogQuery, showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { MISSING } from '../trackers/queries';
-import { usePlayerStore } from './store';
+import { playsInWindow, usePlayerStore } from './store';
 
 /** An offer with the time at which it runs out. */
 const running = (offer: NextOffer | null) => offer && { ...offer, until: Date.now() + offer.seconds * 1000 };
@@ -74,7 +74,7 @@ export function useSessionMirror(): void {
         offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
       }));
       follow(client, snapshot, corrected);
-      if (snapshot.backend === 'embedded' && snapshot.state !== 'idle' && snapshot.state !== 'error') {
+      if (playsInWindow(snapshot)) {
         document.documentElement.dataset.videoActive = 'true';
         if (openedEmbeddedSession !== snapshot.session_id) {
           openedEmbeddedSession = snapshot.session_id;

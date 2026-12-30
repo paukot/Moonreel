@@ -96,6 +96,9 @@ step with your list in full.
 
 ### Fixed
 
+- On the watch page the aspect ratio key gets back to the file's own ratio, the zoom key steps through 100, 110,
+  125 and 150 %, and all keys keep working after a slider was used.
+- An app that was full screen before a file was played is shown so on the watch page, and stays full screen after.
 - The scan indicator goes away also when the scan ends while the watch page is open.
 - In the list editor, choosing "Rewatching" and then something else no longer loses the episode you were at.
 - A show removed from your list while a sync runs stays removed, and a conflict you settle during a sync stays

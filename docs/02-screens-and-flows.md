@@ -559,11 +559,12 @@ episode) that hides with the controls. Keys are in
 them.
 
 **Leaving.** Back, Escape (which leaves fullscreen first) and "Mini player" go back in
-the history; the session goes on in the [mini player](#mini-player). "Stop" ends it, and
+the history, and fullscreen ends unless the app had it before; the session goes on in the [mini player](#mini-player). "Stop" ends it, and
 the screen then reads "The player appears here." with "Back".
 
 States: while a file loads the controls are shown and the timeline is off; there is no
-spinner. An error of an in-window session is not shown on this screen.
+spinner. After an error the stage holds the bar with what went wrong, "Retry" and "Dismiss" in
+place of the controls.
 
 ### Mini player
 
@@ -651,7 +652,7 @@ Planning.
 
 - "Status", "Episodes watched" with "+1". One more begins the show, with today as the day it was
   started; the last one completes it, with today as the day it was finished, or counts a rewatch.
-  Choosing "Rewatching" sets the count to 0.
+  Choosing "Rewatching" sets the count to 0, and choosing something else after all takes that back.
 - "Score", or "No score": a slider from 1 to 100, to 10 by tenths, by whole or by half points, five
   stars or three faces, as the account has it. The parts AniList keeps of a score are shown and not
   changed.

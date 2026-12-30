@@ -13,18 +13,10 @@ import { openSearch } from '../app/search';
 import { layerIsOpen } from '../app/useShortcuts';
 import { usePlayerStore } from '../features/player/store';
 import { editEntry } from '../features/library/listStore';
-import { actionsOf } from './actions';
+import { actionsOf, canType } from './actions';
 import { useInputModeStore } from './inputMode';
 import { press, sendKey } from './keys';
 import { activeNavScope, scrollerOf, scrollView, switchToPlayer } from './spatial';
-
-const NON_TEXT_TYPES = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit', 'file', 'hidden']);
-
-function isEditableField(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
-  if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
-  if (el instanceof HTMLInputElement) return !el.readOnly && !el.disabled && !NON_TEXT_TYPES.has(el.type);
-  return false;
-}
 
 const scrollPage = (by: number) => scrollView(scrollerOf(document.activeElement, activeNavScope()), by);
 
@@ -153,7 +145,7 @@ export function useGamepad(
           break;
         case 'a': {
           const el = document.activeElement;
-          if (!store.oskTarget && isEditableField(el)) {
+          if (!store.oskTarget && canType(el)) {
             store.openOsk(el);
           } else if (el instanceof HTMLElement) {
             el.click();

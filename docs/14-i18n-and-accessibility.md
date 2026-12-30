@@ -363,7 +363,8 @@ keys as VLC has them). `F1` or `?` shows this list in the app.
 | `F1`, `?` | The list of shortcuts |
 
 Speed stays between 0.25× and 4×. While a text field has focus, or a dialog or menu is
-open, none of these acts. `Alt+Left` and `Alt+Right` seek here and do not go through the
+open, none of these acts; a slider that has the focus keeps the plain arrows and nothing else.
+`Alt+Left` and `Alt+Right` seek here and do not go through the
 history.
 
 There is no key for skipping an offered segment on the watch screen; the button and the
