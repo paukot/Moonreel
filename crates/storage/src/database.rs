@@ -59,6 +59,7 @@ impl Database {
             .max_connections(1)
             .idle_timeout(None)
             .max_lifetime(None)
+            .test_before_acquire(false)
             .connect_with(options)
             .await?;
         if let Err(error) = migrate_to_latest(&write, file).await {
@@ -121,9 +122,14 @@ fn read_options(file: &Path) -> SqliteConnectOptions {
         .busy_timeout(BUSY_TIMEOUT)
 }
 
+/// As with the one that writes, a connection to a file on this disk does not go stale. Asking it
+/// first would only make every query wait once more.
 async fn read_pool(file: &Path) -> Result<SqlitePool, StorageError> {
     Ok(SqlitePoolOptions::new()
         .max_connections(READERS)
+        .idle_timeout(None)
+        .max_lifetime(None)
+        .test_before_acquire(false)
         .connect_with(read_options(file))
         .await?)
 }
