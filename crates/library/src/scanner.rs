@@ -217,7 +217,10 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
         && let Some(show) = show_above(rel_key)
     {
         parsed.title = show.title;
-        parsed.season = parsed.season.or(show.season);
+        // `Show S01+Movies` does not say that the films are its first season.
+        if parsed.inferred_kind != GroupKind::Movie {
+            parsed.season = parsed.season.or(show.season);
+        }
         parsed.year = parsed.year.or(show.year);
     }
     NewLocalGroup {

@@ -68,6 +68,7 @@ const ANILIST: &[Entry] = &[
     (9756, "TV", OUT, Some(12), &["Mahou Shoujo Madoka\u{2606}Magica", "Puella Magi Madoka Magica"], None),
     (116589, "TV", OUT, Some(11), &["86: Eighty Six", "86 EIGHTY-SIX"], Some(131586)),
     (131586, "TV", OUT, Some(12), &["86: Eighty Six Part 2", "86 EIGHTY-SIX Part 2"], None),
+    (21827, "TV", OUT, Some(13), &["Violet Evergarden"], None),
     (206814, "TV", "RELEASING", None, &["Dragon Ball Super: Beerus"], None),
 ];
 
@@ -183,7 +184,7 @@ async fn a_folder_that_names_no_show_has_the_title_of_the_one_above() {
         ),
         (
             "Violet Evergarden S01+Movies+OVA 1080p x265-EMBER/02. Movies",
-            ("Violet Evergarden", Some(1), GroupKind::Movie),
+            ("Violet Evergarden", None, GroupKind::Movie),
         ),
         // A folder that names its show keeps that, and the library folder names none.
         ("86/86 Part 2", ("86", None, GroupKind::Series)),
@@ -330,6 +331,16 @@ async fn each_release_is_matched_with_its_own_season() {
             "[SubsPlease] Dragon Ball Super - Beerus (1080p)",
             Matched,
             Some(206814),
+        ),
+        (
+            "Violet Evergarden S01+Movies+OVA 1080p/01. Season 1 + OVA",
+            Matched,
+            Some(21827),
+        ),
+        (
+            "Violet Evergarden S01+Movies+OVA 1080p/02. Movies",
+            Unmatched,
+            None,
         ),
         // A short name is likely this show, and is to check.
         ("86/86", NeedsReview, Some(116589)),

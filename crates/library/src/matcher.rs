@@ -265,9 +265,8 @@ fn score_candidate(group: &LocalGroup, wanted: &Title, candidate: &CandidateShow
             (GroupKind::Special, "SPECIAL") => 0.06,
             (GroupKind::Series, "TV" | "ONA") => 0.04,
             (GroupKind::Series, "MOVIE") => -0.08,
-            (GroupKind::Movie, "TV" | "TV_SHORT") => -0.10,
-            // Their numbers are not those of the series.
-            (GroupKind::Ova | GroupKind::Special, "TV" | "TV_SHORT") => -0.40,
+            // A film would be its episode 1, and a special the episode of the same number.
+            (GroupKind::Movie | GroupKind::Ova | GroupKind::Special, "TV" | "TV_SHORT") => -0.40,
             _ => 0.0,
         };
     }

@@ -85,7 +85,7 @@ A file whose number is above the count of its show → the sequel that has it
   groups and `Show` is none.
 - A folder whose name says only a season, a part or a kind (`Season 2`, `OVA`, `Specials`,
   `Series`, `02. Movies`) has the title of the nearest folder above that names a show, and
-  its season and year where it has none of its own. The library folder itself is not asked.
+  its season and year where it has none of its own (films take no season). The library folder itself is not asked.
 - A folder with one of these names gives its videos to the group of the folder above it,
   and each of them has the kind `extra`: `Extras`, `Extra`, `Bonus`, `NCOP`, `NCED`, `OP`,
   `ED`, `PV`, `CM`, `Menus`, `Menu`, `Trailers`, `Promos`, `Credits`, `Creditless`,
@@ -184,12 +184,11 @@ Only groups that are neither matched nor set by hand are matched. A group that
    | The folder's year equals the candidate's | +0.08 |
    | The years differ by two or more | −0.08 |
    | Movie group, candidate is a movie | +0.08 |
-   | Movie group, candidate is a TV series | −0.10 |
    | Series group, candidate is TV or ONA | +0.04 |
    | Series group, candidate is a movie | −0.08 |
    | OVA group, candidate is an OVA | +0.08 |
    | Special group, candidate is a special | +0.06 |
-   | OVA or special group, candidate is a TV series: its episodes have the same numbers | −0.40 |
+   | Movie, OVA or special group, candidate is a TV series: the files would count as its episodes | −0.40 |
    | The candidate has not aired yet | −0.20 |
 
 3. **Follow sequels.** For a group with season *n* or part *n* above 1, where the best
