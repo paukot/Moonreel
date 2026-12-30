@@ -107,6 +107,7 @@
   --scale-preview: 1.35;
   --scale-press: 0.97;
   --scale-pop: 0.96;
+  --scale-beat: 1.2;
   --duration-shimmer: 1600ms;
 
   --bar-height: 3.5rem;

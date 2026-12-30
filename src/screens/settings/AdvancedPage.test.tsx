@@ -46,6 +46,17 @@ it('says what numbers the picture cache takes', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('Type a number from 100 to 5000.');
 });
 
+it.each(['1000', '1 000', '1,000', '1.000', "1'000"])('takes %s as a thousand', async (typed) => {
+  const stored: unknown[] = [];
+  const { user } = await open({}, { settings_set: ({ value }) => (stored.push(value), null) });
+  const field = screen.getByRole('textbox', { name: 'Picture cache' });
+
+  await user.clear(field);
+  await user.type(field, `${typed}{Enter}`);
+
+  await waitFor(() => expect(stored).toEqual([1000]));
+});
+
 it('shows the log at a level or more serious, and copies it as the file has it', async () => {
   const { user } = await open();
 

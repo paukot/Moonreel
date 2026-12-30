@@ -39,3 +39,10 @@ it('cannot be reached while disabled', async () => {
   expect(document.activeElement).toBe(document.body);
   await expectAccessible();
 });
+
+it('shakes when its value is refused, but not while it is checked as someone types', () => {
+  const { rerender } = render(<Input label="Proxy" error="Write it as host:port." />);
+  expect(field().className).toContain('aria-invalid:animate-shake');
+  rerender(<Input live label="Proxy" error="Write it as host:port." />);
+  expect(field().className).not.toContain('animate-shake');
+});

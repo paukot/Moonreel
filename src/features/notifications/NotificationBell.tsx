@@ -12,6 +12,7 @@ import { toastError } from '../../app/toastError';
 import { useBootstrap } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
+import { Beat } from '../../components/ui/Beat';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
@@ -72,12 +73,13 @@ export function NotificationBell() {
             <span className="relative flex">
               <Bell aria-hidden="true" />
               {unread > 0 && (
-                <span
+                <Beat
+                  of={unread}
                   aria-hidden="true"
                   className="absolute -end-2.5 -top-2.5 flex h-4 min-w-4 items-center justify-center rounded-sm bg-accent px-1 text-caption text-on-accent tabular-nums"
                 >
                   {unread > MOST_COUNTED ? t('notifications.more_than', { count: MOST_COUNTED }) : count(unread)}
-                </span>
+                </Beat>
               )}
             </span>
           }

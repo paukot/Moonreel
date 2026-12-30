@@ -18,6 +18,7 @@ import { RemoveDialog } from '../../components/RemoveDialog';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { useHeldError } from '../../components/useHeldError';
+import { Beat } from '../../components/ui/Beat';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
@@ -184,7 +185,9 @@ export function WatchlistScreen() {
         {count !== undefined && (
           <>
             {' '}
-            <span className="ms-2 text-numeric">{new Intl.NumberFormat(i18n.language).format(count)}</span>
+            <Beat of={count} className="ms-2 text-numeric">
+              {new Intl.NumberFormat(i18n.language).format(count)}
+            </Beat>
           </>
         )}
       </>

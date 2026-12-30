@@ -11,6 +11,26 @@
 @theme {
   --animate-shimmer: shimmer var(--duration-shimmer) linear infinite;
 
+  /* A value that was refused, and a count that changed. */
+  --animate-shake: shake var(--duration-slow) var(--ease-standard);
+  --animate-beat: beat var(--duration-slow) var(--ease-standard);
+
+  @keyframes shake {
+    25%,
+    75% {
+      translate: calc(var(--spacing) * -1) 0;
+    }
+    50% {
+      translate: var(--spacing) 0;
+    }
+  }
+
+  @keyframes beat {
+    40% {
+      scale: var(--scale-beat);
+    }
+  }
+
   @keyframes shimmer {
     from {
       translate: -100% 0;
@@ -76,6 +96,8 @@
     --focus-scale: 1;
     --drawer-from: 0%;
     --animate-shimmer: none;
+    --animate-shake: none;
+    --animate-beat: none;
   }
 
   /* A sign of work that has words beside it. Only the spinner is alone, and keeps turning. */

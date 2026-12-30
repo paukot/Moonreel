@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { QueueEntry } from '../../api/bindings/QueueEntry';
+import { Beat } from '../../components/ui/Beat';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { useFocusAfter } from '../../components/useHeldFocus';
@@ -29,7 +30,9 @@ export function QueuePanel({ queue }: { queue: readonly QueueEntry[] }) {
           <h2 id="queue" className="text-heading">
             {t('queue.title')}
           </h2>
-          <span className="text-caption text-text-muted tabular-nums">{queue.length}</span>
+          <Beat of={queue.length} className="text-caption text-text-muted tabular-nums">
+            {queue.length}
+          </Beat>
         </div>
         <Button variant="ghost" onClick={() => void sendPlayer('queue_clear')}>
           {t('queue.clear')}

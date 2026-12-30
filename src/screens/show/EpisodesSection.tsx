@@ -415,6 +415,7 @@ function Jump({ episodes, onJump }: { episodes: EpisodeNumber[]; onJump: (episod
   return (
     <form onSubmit={submit} className="w-fit">
       <Input
+        live
         label={t('jump')}
         hideLabel
         placeholder={t('jump')}

@@ -16,10 +16,12 @@ export type InputProps = Omit<ComponentProps<typeof BaseInput>, 'className'> & {
   lines?: number;
   /** What the field wants, said below it. */
   hint?: string;
+  /** Checked while someone types, so what is wrong with it is said without a shake. */
+  live?: boolean;
   className?: string;
 };
 
-export function Input({ label, hideLabel, error, icon, lines, hint, className, disabled, ...props }: InputProps) {
+export function Input({ label, hideLabel, error, icon, lines, hint, live, className, disabled, ...props }: InputProps) {
   return (
     <Field.Root invalid={error !== undefined} disabled={disabled} className={cn('flex flex-col gap-1', className)}>
       <Field.Label className={cn('text-label text-text-secondary', hideLabel && 'sr-only')}>{label}</Field.Label>
@@ -33,6 +35,7 @@ export function Input({ label, hideLabel, error, icon, lines, hint, className, d
             lines ? 'resize-y rounded-md px-3 py-2' : 'h-9 rounded-md px-4 controller:h-12',
             'hover:border-text-muted data-disabled:border-border data-disabled:text-text-disabled',
             'aria-invalid:border-danger data-invalid:border-danger',
+            !live && 'aria-invalid:animate-shake data-invalid:animate-shake',
             icon && 'ps-10',
           )}
         />

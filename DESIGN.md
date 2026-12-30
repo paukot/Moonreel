@@ -188,6 +188,7 @@ motion:
   scale-preview: 1.35
   scale-press: 0.97
   scale-pop: 0.96
+  scale-beat: 1.2
   duration-shimmer: 1600ms
   easing-standard: cubic-bezier(0.2, 0, 0, 1)
   easing-exit: cubic-bezier(0.4, 0, 1, 1)
@@ -772,11 +773,16 @@ Everything is a square or a rectangle with slightly rounded corners. Nothing is 
 | `scale-preview` (1.35) | How much wider the preview is than its card. It starts at the size of the card, and is at least 288 px wide (`preview-min`), or its buttons and facts would have no room |
 | `scale-press` (0.97) | How far a button and a chip give way while they are pressed |
 | `scale-pop` (0.96) | From what size a menu, a popover and a tooltip grow |
+| `scale-beat` (1.2) | How large a count gets for a moment when it changes |
 | `duration-shimmer` (1600 ms) | One pass of the loading shimmer |
 | `easing-standard` | Things entering or moving |
 | `easing-exit` | Things leaving |
 
 - Motion explains where something came from. It never decorates.
+- A field shakes once, 4 px to each side in `duration-slow`, when its value is refused. One that is
+  checked while someone types does not: it would shake at every half-typed number.
+- A count gives one beat when it changes, so that it is seen what an action did elsewhere. It
+  gives none when it appears.
 - What opens beside something grows out of the side that is nearest to it. The menus over a video
   open at once.
 - The sign of the current choice, in tabs and in a segmented switch, glides to the next one.
@@ -789,7 +795,7 @@ Everything is a square or a rectangle with slightly rounded corners. Nothing is 
 - Pictures never move by themselves, and nothing plays by itself. The billboard changes only
   when asked to, or to the card a controller rests on. A preview is movement the user starts, by resting on a card or by a key, and
   leaving the card ends it.
-- With reduced motion: no slides, scales, shimmer or bump, and the sign of a scan stands still; fades of at most 100 ms. A
+- With reduced motion: no slides, scales, shaking, beats, shimmer or bump, and the sign of a scan stands still; fades of at most 100 ms. A
   drawer and a preview then appear in their place and their full size.
 - Player controls fade in 120 ms and out in 260 ms.
 - A blocked navigation move (no element in that direction) gives a 4 px "bump" in that
@@ -824,7 +830,7 @@ has it in this form yet.
 |---|---|---|---|
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
-| Input | one line, several lines, for a search | rest, hover, focus, invalid, disabled | `rounded.md`, on one line or several. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. One for a search has its icon at the start and a button that empties it |
+| Input | one line, several lines, for a search | rest, hover, focus, invalid, disabled | `rounded.md`, on one line or several. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below, and one shake. A `text-muted` hint may stand below. One for a search has its icon at the start and a button that empties it |
 | Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.lg`, 4 px padding, items with `rounded.sm`: 28 px tall in a menu, 36 px in the list of a select, 48 px in both in controller mode. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, range, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. A range has two thumbs, which may meet and do not pass each other, with its name before and what is chosen after it on the line above; "Any" while both stand at the ends. Seek bar: the track grows to 6 px on hover; played `accent`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
