@@ -138,7 +138,8 @@ in CI: `cargo-nextest` 0.9.154 and `cargo-deny` 0.22.3.
 Workspace lint rules, set once in `[workspace.lints]`:
 
 - `unsafe_code = "deny"`. It is allowed back, with a comment saying why, only in
-  `crates/player/src/embedded/` and in the window glue (`src-tauri/src/video_surface.rs`).
+  `crates/player/src/embedded/`, in the window glue (`src-tauri/src/video_surface.rs`) and in
+  `src-tauri/src/memory.rs`.
 - Clippy: `unwrap_used`, `expect_used`, `panic`, `dbg_macro` and `print_stdout` are
   denied outside tests. The lints alone also fire in test code, so the root `clippy.toml`
   sets the matching `allow-…-in-tests` keys. They reach only `#[test]` functions: a file in
