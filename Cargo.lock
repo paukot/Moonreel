@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-catalog"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "hex",
  "image",
@@ -2764,7 +2764,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-common"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "hex",
  "moonreel-common",
@@ -2781,7 +2781,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-desktop"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2828,7 +2828,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-library"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "async-trait",
  "moonreel-common",
@@ -2846,7 +2846,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-player"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "async-trait",
  "insta",
@@ -2870,7 +2870,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-storage"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "moonreel-common",
  "serde",
@@ -2886,7 +2886,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-tools"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "moonreel-common",
  "process-wrap",
@@ -2903,7 +2903,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-trackers"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2924,7 +2924,7 @@ dependencies = [
 
 [[package]]
 name = "moonreel-updates"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "jiff",
  "minisign",
