@@ -8,15 +8,15 @@ use std::time::{Duration, Instant};
 
 use moonreel_common::time::unix_now;
 use moonreel_library::watcher::{DEFAULT_DEBOUNCE, LibraryWatcher};
-use moonreel_storage::{LibraryStatus, TrackerAccountStatus};
+use moonreel_storage::LibraryStatus;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
+use tokio::sync::watch;
 
 use crate::commands::local_library::run_local_scan;
-use crate::commands::trackers::sync_tracker_now;
-use crate::folders::Folders;
 use crate::notifications;
 use crate::state::AppState;
+use crate::trackers;
 use crate::updater;
 
 /// How often the wall clock is read for the end of `debug`: a timer does not count the time the
@@ -31,6 +31,7 @@ pub struct StartClock {
     database: Once,
     answer: Once,
     window: Once,
+    page: watch::Sender<bool>,
 }
 
 impl StartClock {
@@ -40,6 +41,7 @@ impl StartClock {
             database: Once::new(),
             answer: Once::new(),
             window: Once::new(),
+            page: watch::Sender::new(false),
         }
     }
 
@@ -54,6 +56,17 @@ impl StartClock {
 
     pub fn window_is_shown(&self) {
         self.reached(&self.window, "the window is shown");
+    }
+
+    /// Also behind a closed window.
+    pub fn page_is_drawn(&self) {
+        self.page.send_replace(true);
+    }
+
+    /// Resolves once the page has drawn itself, for what must not slow that down.
+    pub async fn page_is_there(&self) {
+        // Fails only without a sender, which is here.
+        let _ = self.page.subscribe().wait_for(|drawn| *drawn).await;
     }
 
     fn reached(&self, step: &Once, what: &str) {
@@ -101,7 +114,7 @@ pub async fn keep_debug_bounded(state: &AppState) {
 /// Starts background local-library and tracker automation:
 /// 1. Startup auto-scan (`library.auto_scan_on_startup`)
 /// 2. Strictly read-only folder watcher (`library.watch_folders`)
-/// 3. Periodic tracker pull (`trackers.pull_interval_min`)
+/// 3. The trackers: a sync soon, then every `trackers.pull_interval_min`, and what is queued
 /// 4. New-episode notifier, on the desktop only with `notifications.new_episodes`
 pub fn start_automation(app: AppHandle) {
     // 1. Startup auto-scan.
@@ -142,11 +155,8 @@ pub fn start_automation(app: AppHandle) {
         run_folder_watcher(watch_app).await;
     });
 
-    // 3. Periodic tracker pull.
-    let tracker_app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        run_periodic_tracker_pull(tracker_app).await;
-    });
+    // 3. The trackers.
+    trackers::begin(&app);
 
     // 4. Airing episode notifier.
     let notify_app = app;
@@ -218,30 +228,6 @@ async fn enabled_root_paths(state: &AppState) -> Vec<PathBuf> {
         .filter(|r| r.enabled)
         .map(|r| PathBuf::from(r.path))
         .collect()
-}
-
-async fn run_periodic_tracker_pull(app: AppHandle) {
-    let state = app.state::<AppState>();
-    state.notice_accepted().await;
-    loop {
-        let minutes = u64::from(state.settings().trackers_pull_interval_min.max(15));
-        tokio::time::sleep(Duration::from_secs(minutes * 60)).await;
-        let Ok(db) = state.database() else {
-            continue;
-        };
-        let Ok(accounts) = db.tracker_accounts_list().await else {
-            continue;
-        };
-        let folders = app.state::<Folders>();
-        for account in accounts
-            .into_iter()
-            .filter(|a| a.status == TrackerAccountStatus::Connected)
-        {
-            if let Err(err) = sync_tracker_now(&app, &state, &folders, account.tracker).await {
-                tracing::warn!(tracker = ?account.tracker, ?err, "periodic tracker sync failed");
-            }
-        }
-    }
 }
 
 async fn run_airing_notifier(app: AppHandle) {

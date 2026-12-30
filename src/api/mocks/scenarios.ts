@@ -31,7 +31,7 @@ import type { StatsOverview } from '../bindings/StatsOverview';
 import type { StudioPage } from '../bindings/StudioPage';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
-import { catalogFixture, showInfoFixture } from './catalog';
+import { catalogFixture, homeShowFixture, showInfoFixture } from './catalog';
 import { libraryEntry } from './library';
 import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
@@ -40,6 +40,7 @@ import { cardOf, discoverFixture, filtersFixture, foundFixture, ownFixture, rowF
 import { licencesFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
 import { statsFixture } from './stats';
+import { accountFixture, queueFixture, trackersMock } from './trackers';
 import { appOfferFixture, type AppUpdateScene } from './updates';
 
 interface Scenario {
@@ -376,6 +377,25 @@ const longLists: Answers = {
 };
 
 const worst: Answers = {
+  ...trackersMock({
+    accounts: (['anilist', 'mal'] as const).map((tracker) => ({
+      ...accountFixture(tracker),
+      username: TITLES[1]!.replaceAll(' ', ''),
+    })),
+    queues: (['anilist', 'mal'] as const).map((tracker) => ({
+      ...queueFixture(tracker),
+      error: error('tracker.rate_limited', { seconds: '3600' }, true),
+      waiting: 12_345,
+      failed: Array.from({ length: 1234 }, (_, at) => {
+        const title = TITLES[at % TITLES.length]!;
+        return {
+          show: { anilist_id: at + 1, title, info: titled(at + 1, title) },
+          error: at % 2 ? 'tracker.rejected' : 'tracker.network',
+          retry_at: at % 3 ? now() + at * 3600 : null,
+        };
+      }),
+    })),
+  }),
   notifications_list: (): NotificationItem[] =>
     Array.from({ length: 200 }, (_, at) => {
       const title = TITLES[at % TITLES.length]!;
@@ -759,6 +779,26 @@ export const scenarios = {
       ...home(unknown, fails(error('catalog.network', undefined, true))),
       catalog_schedule: fails(error('catalog.network', undefined, true)),
     },
+  },
+  /** Both trackers signed in, one of them with trouble. */
+  'trackers-connected': {
+    answers: trackersMock({
+      accounts: [
+        { ...accountFixture('anilist'), last_synced_at: now() - 12 * 60 },
+        { ...accountFixture('mal'), last_synced_at: now() - 9 * 3600 },
+      ],
+      queues: [
+        { ...queueFixture('anilist'), waiting: 1 },
+        {
+          ...queueFixture('mal'),
+          error: error('tracker.network', undefined, true),
+          failed: [
+            { show: homeShowFixture(1), error: 'tracker.rejected', retry_at: null },
+            { show: homeShowFixture(2), error: 'tracker.network', retry_at: now() + 25 * 60 },
+          ],
+        },
+      ],
+    }),
   },
   'home-fails': { answers: { catalog_rows: fails(error('storage.io', undefined, true)) } },
   'rematch-fails': { answers: { catalog_rematch: fails(error('storage.io', undefined, true)) } },

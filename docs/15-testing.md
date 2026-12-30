@@ -101,8 +101,8 @@ HTTP is answered by a mock server on the same machine (`wiremock`).
 
 - **AniList client:** each query's shape, the batching by aliases, and what becomes of
   each kind of answer.
-- **The rate limiter**, on a paused clock, as [08](08-metadata-and-trackers.md#rate-limit)
-  has it.
+- **The rate limiter** (`limiter_test.rs` of `crates/common`), on a paused clock, as
+  [08](08-metadata-and-trackers.md#rate-limit) has it.
 - **Caches:** shows, the rows of Home (`rows_test.rs`), filtered lists, schedules, studios and
   people (`answers_test.rs`), pictures and the narrower ones made of them, and their lifetimes.
 - **What a list costs** (`queries_test.rs`): 200 shows take as many queries as two.
@@ -118,9 +118,12 @@ The Kitsu client has no test.
 - **Sync** against trackers held in memory (`orchestrator_test.rs`): a list that is read
   before it is written, rewatch counts that never go down, a score that is not synced, a
   show that was removed and stays away, a push that sends nothing when nothing is new,
-  progress that is never lowered, a conflict. The table of
+  progress that fell on the tracker and falls here with the positions kept, a pull of only
+  the changes, a show that fails while the others go on, a conflict. The table of
   [08](08-metadata-and-trackers.md#sync) is tested row by row (`sync_test.rs`), with the
   mapping of statuses and scores.
+- **The service** (`service_test.rs`), on a paused clock: the first sync, quick changes that
+  go out as one, the retry schedule to its end, a tracker out of reach, a sign-in that ended.
 - **A sign-in that waits** (`pending_test.rs`): the answer is taken only for a sign-in
   that was started here, with its `state`, within ten minutes.
 - **The two clients** against a mock server (`clients_test.rs`): five tests of what is
@@ -188,7 +191,7 @@ hand, or brings its tests with it.
 
 | Area | What there is | What is missing |
 |---|---|---|
-| **Trackers** | Sync against trackers in memory; five tests of the clients over HTTP | The end of a sign-in over HTTP (MyAnimeList's exchange of the code, AniList's question who the user is), the renewal of a token, a 401, a revoked client, the keychain and its file fallback, the tracker commands of the host, and any end-to-end flow. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
+| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync | The end of a sign-in over HTTP (MyAnimeList's exchange of the code, AniList's question who the user is), the renewal of a token, a 401, a revoked client, the keychain and its file fallback, the tracker commands of the host, and any end-to-end flow. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
 | Library | Twelve tests | The matcher by itself; a corpus of real names with the outcome each should have; the watcher beyond one case |
 | Kitsu | None | The client, its two requests and its cache |
 | The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates; the video surface |

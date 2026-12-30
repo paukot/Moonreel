@@ -11,10 +11,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::client::{AnilistClient, bad};
-use super::limiter::Priority;
 use super::model::Media;
 use super::queries::{self, PAGE, ROW_COUNT, TRENDING_COUNT};
 use crate::CatalogError;
+use moonreel_common::limiter::Priority;
 
 /// Lists combined into one request.
 pub const LISTS_AT_ONCE: usize = 6;

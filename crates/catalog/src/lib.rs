@@ -59,6 +59,8 @@ pub struct CatalogParts {
     pub settings: Arc<SettingsStore>,
     /// None: nothing may be asked.
     pub http: Option<HttpClient>,
+    /// Shared with whoever else asks AniList.
+    pub limiter: Limiter,
     /// Where AniList answers, [`anilist::ENDPOINT`] but for a test.
     pub endpoint: String,
     /// Where AniSkip answers, [`aniskip::ENDPOINT`] but for a test.
@@ -100,7 +102,7 @@ impl Catalog {
     pub fn new(parts: CatalogParts) -> Self {
         let connection = Connection::new(parts.http);
         Self {
-            anilist: AnilistClient::new(connection.clone(), parts.endpoint, Limiter::default()),
+            anilist: AnilistClient::new(connection.clone(), parts.endpoint, parts.limiter),
             aniskip: AniSkip::new(connection.clone(), parts.aniskip),
             images: Arc::new(ImageCache::new(
                 parts.database.clone(),

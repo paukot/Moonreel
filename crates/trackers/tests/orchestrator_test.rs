@@ -7,20 +7,17 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_storage::{
-    LibraryPatch, LibraryStatus, SyncConflictKind, TrackerAccountStatus, TrackerKind,
+    LibraryPatch, LibraryStatus, OutboxAction, PullState, SyncConflictKind, TrackerAccountStatus,
+    TrackerKind,
 };
-use moonreel_trackers::orchestrator::{
-    push_show_to_tracker, remove_show_from_tracker, resolve_conflict, sync_tracker,
-};
-use moonreel_trackers::{Change, ConflictChoice, Tracker, TrackerError};
+use moonreel_trackers::orchestrator::{Pull, Settled, Step};
+use moonreel_trackers::{Change, ConflictChoice, TrackerError};
 
 use common::{
-    FakeLookup, FakeTracker, account, change, database, keep, know_show, link, link_of, remote,
-    rules,
+    Desk, FakeLookup, FakeTracker, NOW, change, database, keep, know_show, link, link_of, push,
+    remote, removed, sync_all,
 };
 
 const ANILIST: TrackerKind = TrackerKind::Anilist;
@@ -34,9 +31,7 @@ async fn apply_remote_preserves_paused_status_when_progress_is_positive() {
         vec![remote(ANILIST, 9001, LibraryStatus::Paused, 4, Some(80))],
     );
 
-    let report = sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap();
+    let report = sync_all(&db, &client, true).await;
     assert_eq!(report.pulled, 1);
 
     let entry = db.library_entry(AnilistId(9001)).await.unwrap().unwrap();
@@ -51,9 +46,7 @@ async fn mal_sync_never_pushes_anilist_id_when_mal_id_is_unknown() {
     keep(&db, 154_587, LibraryStatus::Watching, 1, 200).await;
     let client = FakeTracker::new(MAL, vec![]);
 
-    let report = sync_tracker(&db, &client, &FakeLookup::default(), MAL, rules(), true)
-        .await
-        .unwrap();
+    let report = sync_all(&db, &client, true).await;
 
     assert_eq!(report.pushed, 0);
     assert!(client.upserts().is_empty());
@@ -66,9 +59,9 @@ async fn sync_marks_account_needs_auth_when_upsert_returns_auth_expired() {
     let mut client = FakeTracker::new(ANILIST, vec![]);
     client.upsert_error = Some(|| TrackerError::AuthExpired("401".into()));
 
-    let err = sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap_err();
+    let lookup = FakeLookup::default();
+    let desk = Desk::new(&db, &client, &lookup);
+    let err = desk.sync(Pull::Whole).await.unwrap_err();
     assert!(matches!(err, TrackerError::AuthExpired(_)));
 
     let stored = db.tracker_account_get(ANILIST).await.unwrap().unwrap();
@@ -89,7 +82,8 @@ async fn t1_myanimelist_entries_are_matched_by_the_database_then_by_anilist() {
     );
     let lookup = FakeLookup::knowing(&[(120, 20)]);
 
-    let report = sync_tracker(&db, &client, &lookup, MAL, rules(), true)
+    let report = Desk::new(&db, &client, &lookup)
+        .sync(Pull::Whole)
         .await
         .unwrap();
 
@@ -115,7 +109,8 @@ async fn t1_a_linked_myanimelist_entry_is_matched_without_asking() {
     let client = FakeTracker::new(MAL, vec![entry]);
     let lookup = FakeLookup::default();
 
-    let report = sync_tracker(&db, &client, &lookup, MAL, rules(), true)
+    let report = Desk::new(&db, &client, &lookup)
+        .sync(Pull::Whole)
         .await
         .unwrap();
 
@@ -136,7 +131,8 @@ async fn t1_a_lookup_that_fails_leaves_the_entries_alone() {
         ..FakeLookup::default()
     };
 
-    let report = sync_tracker(&db, &client, &lookup, MAL, rules(), true)
+    let report = Desk::new(&db, &client, &lookup)
+        .sync(Pull::Whole)
         .await
         .unwrap();
 
@@ -155,9 +151,7 @@ async fn t2_a_push_keeps_the_rewatches_and_the_rewatching_of_the_tracker() {
     link(&db, ANILIST, 5, &entry, 100).await;
     let client = FakeTracker::new(ANILIST, vec![entry]);
 
-    let report = sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap();
+    let report = sync_all(&db, &client, true).await;
 
     assert_eq!(report.pushed, 1);
     let (_, patch) = &client.upserts()[0];
@@ -184,9 +178,7 @@ async fn t2_a_higher_count_of_rewatches_goes_either_way_and_never_down() {
     higher.rewatches = Some(4);
     let client = FakeTracker::new(ANILIST, vec![lower, higher]);
 
-    sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap();
+    sync_all(&db, &client, true).await;
 
     let upserts = client.upserts();
     assert_eq!(upserts.len(), 1);
@@ -209,9 +201,7 @@ async fn t2_a_count_myanimelist_did_not_tell_is_left_alone() {
     link(&db, MAL, 10, &entry, 100).await;
     let client = FakeTracker::new(MAL, vec![entry]);
 
-    sync_tracker(&db, &client, &FakeLookup::default(), MAL, rules(), true)
-        .await
-        .unwrap();
+    sync_all(&db, &client, true).await;
 
     let (media_id, patch) = &client.upserts()[0];
     assert_eq!(media_id, "110");
@@ -234,17 +224,13 @@ async fn t3_a_score_that_is_not_synced_is_left_out_of_every_push() {
     link(&db, ANILIST, 7, &watched, 100).await;
     let client = FakeTracker::new(ANILIST, vec![scored, unlinked, watched]);
 
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(7), false).await;
-    sync_tracker(
-        &db,
-        &client,
-        &FakeLookup::default(),
-        ANILIST,
-        rules(),
-        false,
-    )
-    .await
-    .unwrap();
+    let lookup = FakeLookup::default();
+    let desk = Desk {
+        sync_scores: false,
+        ..Desk::new(&db, &client, &lookup)
+    };
+    desk.push(7).await.unwrap();
+    sync_all(&db, &client, false).await;
 
     let upserts = client.upserts();
     assert_eq!(upserts.len(), 3);
@@ -267,31 +253,16 @@ async fn t3_keeping_the_entry_here_leaves_a_score_that_is_not_synced() {
     // The same progress and another status: a conflict.
     let entry = remote(ANILIST, 5, LibraryStatus::Paused, 3, Some(90));
     keep(&db, 5, LibraryStatus::Dropped, 3, 200).await;
-    let client = Arc::new(FakeTracker::new(ANILIST, vec![entry]));
-    let report = sync_tracker(
-        &db,
-        client.as_ref(),
-        &FakeLookup::default(),
-        ANILIST,
-        rules(),
-        false,
-    )
-    .await
-    .unwrap();
+    let client = FakeTracker::new(ANILIST, vec![entry]);
+    let report = sync_all(&db, &client, false).await;
     assert_eq!(report.conflicts, 1);
-    let conflict = db.sync_conflicts_list().await.unwrap().remove(0);
 
-    let for_client = Arc::clone(&client);
-    resolve_conflict(
-        &db,
-        move |_| Ok(for_client as Arc<dyn Tracker>),
-        conflict.id,
-        ConflictChoice::Local,
-        rules(),
-        false,
-    )
-    .await
-    .unwrap();
+    let lookup = FakeLookup::default();
+    let desk = Desk {
+        sync_scores: false,
+        ..Desk::new(&db, &client, &lookup)
+    };
+    desk.resolve(ConflictChoice::Local).await.unwrap();
 
     let (_, patch) = &client.upserts()[0];
     assert_eq!(
@@ -309,12 +280,8 @@ async fn t4_a_removed_show_stays_away_and_its_entry_stays_on_the_tracker() {
     let client = FakeTracker::new(ANILIST, vec![entry]);
 
     db.remove_from_library(AnilistId(7), false).await.unwrap();
-    remove_show_from_tracker(&db, &client, &account(ANILIST), AnilistId(7), false)
-        .await
-        .unwrap();
-    let report = sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap();
+    removed(&db, 7).await;
+    let report = sync_all(&db, &client, true).await;
 
     assert_eq!((report.pulled, report.conflicts), (0, 0));
     assert_eq!(db.library_entry(AnilistId(7)).await.unwrap(), None);
@@ -339,12 +306,8 @@ async fn t4_a_removed_show_that_was_never_synced_stays_away_too() {
 
     db.remove_from_library(AnilistId(7), false).await.unwrap();
     for (client, kind) in [(&anilist, ANILIST), (&mal, MAL)] {
-        remove_show_from_tracker(&db, client, &account(kind), AnilistId(7), false)
-            .await
-            .unwrap();
-        let report = sync_tracker(&db, client, &FakeLookup::default(), kind, rules(), true)
-            .await
-            .unwrap();
+        removed(&db, 7).await;
+        let report = sync_all(&db, client, true).await;
         assert_eq!((report.pulled, report.unmatched), (0, 0), "{kind:?}");
     }
 
@@ -361,9 +324,9 @@ async fn t4_removing_also_on_the_tracker_deletes_the_entry_and_the_link() {
     let client = FakeTracker::new(ANILIST, vec![linked, unlinked]);
 
     for id in [7, 8, 9] {
-        remove_show_from_tracker(&db, &client, &account(ANILIST), AnilistId(id), true)
-            .await
-            .unwrap();
+        removed(&db, id).await;
+        let lookup = FakeLookup::default();
+        Desk::new(&db, &client, &lookup).delete(id).await.unwrap();
     }
 
     assert_eq!(
@@ -384,11 +347,11 @@ async fn t4_a_deletion_that_fails_still_keeps_the_show_away() {
     let mut client = FakeTracker::new(ANILIST, vec![entry]);
     client.delete_error = Some(|| TrackerError::Network("away".into()));
 
-    let failed =
-        remove_show_from_tracker(&db, &client, &account(ANILIST), AnilistId(7), true).await;
-    let report = sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap();
+    removed(&db, 7).await;
+    let failed = Desk::new(&db, &client, &FakeLookup::default())
+        .delete(7)
+        .await;
+    let report = sync_all(&db, &client, true).await;
 
     assert!(matches!(failed, Err(TrackerError::Network(_))));
     assert_eq!(report.pulled, 0);
@@ -401,15 +364,11 @@ async fn t4_adding_the_show_again_ends_the_removal() {
     let entry = remote(ANILIST, 7, LibraryStatus::Watching, 3, None);
     link(&db, ANILIST, 7, &entry, 200).await;
     let client = FakeTracker::new(ANILIST, vec![entry]);
-    remove_show_from_tracker(&db, &client, &account(ANILIST), AnilistId(7), false)
-        .await
-        .unwrap();
+    removed(&db, 7).await;
     assert!(link_of(&db, ANILIST, 7).await.unwrap().local_removed);
 
     keep(&db, 7, LibraryStatus::Watching, 5, 300).await;
-    let report = sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap();
+    let report = sync_all(&db, &client, true).await;
 
     assert_eq!(report.merged, 1);
     assert_eq!(client.upserts()[0].1.progress, 5);
@@ -425,43 +384,24 @@ async fn t5_keeping_the_trackers_removal_removes_the_show_here() {
     link(&db, ANILIST, 7, &gone, 200).await;
     let on_mal = remote(MAL, 107, LibraryStatus::Watching, 3, None);
     link(&db, MAL, 7, &on_mal, 200).await;
-    let anilist = Arc::new(FakeTracker::new(ANILIST, vec![]));
+    let anilist = FakeTracker::new(ANILIST, vec![]);
     let mal = FakeTracker::new(MAL, vec![on_mal]);
-    let report = sync_tracker(
-        &db,
-        anilist.as_ref(),
-        &FakeLookup::default(),
-        ANILIST,
-        rules(),
-        true,
-    )
-    .await
-    .unwrap();
+    let report = sync_all(&db, &anilist, true).await;
     assert_eq!(report.conflicts, 1);
     let conflict = db.sync_conflicts_list().await.unwrap().remove(0);
     assert_eq!(conflict.kind, SyncConflictKind::RemoteDeleted);
 
-    let for_client = Arc::clone(&anilist);
-    let changed = resolve_conflict(
-        &db,
-        move |_| Ok(for_client as Arc<dyn Tracker>),
-        conflict.id,
-        ConflictChoice::Remote,
-        rules(),
-        true,
-    )
-    .await
-    .unwrap();
+    let lookup = FakeLookup::default();
+    let desk = Desk::new(&db, &anilist, &lookup);
+    let changed = desk.resolve(ConflictChoice::Remote).await.unwrap();
 
     assert_eq!(changed, Some(AnilistId(7)));
     assert_eq!(db.library_entry(AnilistId(7)).await.unwrap(), None);
     assert!(db.sync_conflicts_list().await.unwrap().is_empty());
     assert_eq!(link_of(&db, ANILIST, 7).await, None);
     // Neither tracker brings it back, and the entry on the other one is left alone.
-    for (client, kind) in [(anilist.as_ref(), ANILIST), (&mal, MAL)] {
-        let report = sync_tracker(&db, client, &FakeLookup::default(), kind, rules(), true)
-            .await
-            .unwrap();
+    for (client, kind) in [(&anilist, ANILIST), (&mal, MAL)] {
+        let report = sync_all(&db, client, true).await;
         assert_eq!((report.pulled, report.conflicts), (0, 0), "{kind:?}");
         assert!(client.upserts().is_empty());
         assert!(client.deletes().is_empty());
@@ -477,7 +417,7 @@ async fn t10_a_push_without_anything_new_sends_no_request() {
     link(&db, ANILIST, 5, &entry, 200).await;
     let client = FakeTracker::new(ANILIST, vec![entry]);
 
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(5), true).await;
+    push(&db, &client, 5).await;
 
     assert_eq!(client.reads(), 0);
     assert!(client.upserts().is_empty());
@@ -497,7 +437,7 @@ async fn t10_new_progress_is_pushed_after_the_entry_was_read() {
     let client = FakeTracker::new(ANILIST, vec![entry]);
     keep(&db, 5, LibraryStatus::Watching, 4, 300).await;
 
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(5), true).await;
+    push(&db, &client, 5).await;
 
     assert_eq!(client.reads(), 1);
     let upserts = client.upserts();
@@ -509,12 +449,12 @@ async fn t10_new_progress_is_pushed_after_the_entry_was_read() {
         (4, 300)
     );
     // The same call again has nothing to say.
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(5), true).await;
+    push(&db, &client, 5).await;
     assert_eq!(client.reads(), 1);
 }
 
 #[tokio::test]
-async fn t10_progress_on_the_tracker_is_never_lowered() {
+async fn t10_progress_on_the_tracker_that_went_further_comes_here() {
     let (_folder, db) = database(&[ANILIST]).await;
     let synced = remote(ANILIST, 5, LibraryStatus::Watching, 3, None);
     keep(&db, 5, LibraryStatus::Watching, 3, 200).await;
@@ -524,15 +464,17 @@ async fn t10_progress_on_the_tracker_is_never_lowered() {
     let client = FakeTracker::new(ANILIST, vec![ahead]);
     keep(&db, 5, LibraryStatus::Watching, 4, 300).await;
 
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(5), true).await;
+    push(&db, &client, 5).await;
 
     assert_eq!(client.reads(), 1);
     assert!(client.upserts().is_empty());
     assert_eq!(client.remote.lock().unwrap()[0].progress, 8);
+    let entry = db.library_entry(AnilistId(5)).await.unwrap().unwrap();
+    assert_eq!(entry.progress, 8);
 }
 
 #[tokio::test]
-async fn t10_a_score_given_on_the_tracker_survives_the_push_and_is_pulled_later() {
+async fn t10_a_score_given_on_the_tracker_survives_the_push_and_comes_here() {
     let (_folder, db) = database(&[ANILIST]).await;
     let synced = remote(ANILIST, 5, LibraryStatus::Watching, 3, None);
     keep(&db, 5, LibraryStatus::Watching, 3, 200).await;
@@ -541,14 +483,11 @@ async fn t10_a_score_given_on_the_tracker_survives_the_push_and_is_pulled_later(
     let client = FakeTracker::new(ANILIST, vec![scored]);
     keep(&db, 5, LibraryStatus::Watching, 4, 300).await;
 
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(5), true).await;
+    push(&db, &client, 5).await;
 
     let (_, patch) = &client.upserts()[0];
-    assert_eq!((patch.progress, patch.score), (4, Change::Keep));
+    assert_eq!(patch.progress, 4);
     assert_eq!(client.remote.lock().unwrap()[0].score, Some(90));
-    sync_tracker(&db, &client, &FakeLookup::default(), ANILIST, rules(), true)
-        .await
-        .unwrap();
     let entry = db.library_entry(AnilistId(5)).await.unwrap().unwrap();
     assert_eq!((entry.progress, entry.score), (4, Some(90)));
 }
@@ -562,10 +501,170 @@ async fn t10_an_entry_that_is_the_same_on_both_sides_is_only_linked() {
         vec![remote(ANILIST, 5, LibraryStatus::Watching, 3, None)],
     );
 
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(5), true).await;
-    push_show_to_tracker(&db, &client, &account(ANILIST), AnilistId(5), true).await;
+    push(&db, &client, 5).await;
+    push(&db, &client, 5).await;
 
     assert_eq!(client.reads(), 1);
     assert!(client.upserts().is_empty());
     assert_eq!(link_of(&db, ANILIST, 5).await.unwrap().remote_progress, 3);
+}
+
+#[tokio::test]
+async fn progress_that_fell_on_the_tracker_falls_here_and_leaves_the_positions() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    let synced = remote(ANILIST, 5, LibraryStatus::Watching, 4, None);
+    keep(&db, 5, LibraryStatus::Watching, 4, 200).await;
+    link(&db, ANILIST, 5, &synced, 200).await;
+    let fallen = remote(ANILIST, 5, LibraryStatus::Watching, 2, None);
+    let client = FakeTracker::new(ANILIST, vec![fallen]);
+    let lookup = FakeLookup::default();
+    let desk = Desk::new(&db, &client, &lookup);
+
+    let report = desk.sync(Pull::Whole).await.unwrap();
+
+    assert_eq!((report.pulled, report.pushed), (1, 0));
+    let entry = db.library_entry(AnilistId(5)).await.unwrap().unwrap();
+    assert_eq!((entry.status, entry.progress), (LibraryStatus::Watching, 2));
+    let marks = db.show_progress(AnilistId(5)).await.unwrap();
+    let watched = marks.iter().filter(|(_, row)| row.watched).count();
+    assert_eq!((marks.len(), watched), (4, 2));
+    assert_eq!(desk.lowered(), [5]);
+    // And there it stays.
+    let report = desk.sync(Pull::Whole).await.unwrap();
+    assert_eq!((report.pulled, report.pushed), (0, 0));
+    assert_eq!(desk.lowered(), [5]);
+}
+
+#[tokio::test]
+async fn the_changes_are_enough_until_the_whole_list_is_a_day_old() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    let client = FakeTracker::new(
+        ANILIST,
+        vec![remote(ANILIST, 5, LibraryStatus::Watching, 1, None)],
+    );
+    let lookup = FakeLookup::default();
+    let mut desk = Desk::new(&db, &client, &lookup);
+
+    // The first one knows nothing yet, whatever it is asked for.
+    desk.sync(Pull::Changes).await.unwrap();
+    let state = PullState {
+        pulled_through: Some(500),
+        full_pull_at: Some(NOW),
+    };
+    assert_eq!(db.pull_state(ANILIST).await.unwrap(), state);
+    // A show that is not among the changes is not taken for deleted.
+    let mut newer = remote(ANILIST, 6, LibraryStatus::Planning, 0, None);
+    newer.updated_at = Some(700);
+    *client.remote.lock().unwrap() = vec![newer];
+    desk.now = NOW + 60;
+    let report = desk.sync(Pull::Changes).await.unwrap();
+    assert_eq!((report.pulled, report.conflicts), (1, 0));
+    let state = PullState {
+        pulled_through: Some(700),
+        full_pull_at: Some(NOW),
+    };
+    assert_eq!(db.pull_state(ANILIST).await.unwrap(), state);
+    // A day later it is.
+    desk.now = NOW + 24 * 60 * 60;
+    let report = desk.sync(Pull::Changes).await.unwrap();
+    assert_eq!((report.pulled, report.conflicts), (0, 1));
+    // And the user who asks gets it all.
+    desk.sync(Pull::Whole).await.unwrap();
+
+    assert_eq!(client.pulls(), [None, Some(500), None, None]);
+}
+
+#[tokio::test]
+async fn a_change_here_goes_out_with_a_sync_of_the_changes() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    let client = FakeTracker::new(ANILIST, vec![]);
+    let lookup = FakeLookup::default();
+    let desk = Desk::new(&db, &client, &lookup);
+    desk.sync(Pull::Whole).await.unwrap();
+    keep(&db, 5, LibraryStatus::Watching, 2, NOW + 1).await;
+
+    let report = desk.sync(Pull::Changes).await.unwrap();
+
+    assert_eq!(report.pushed, 1);
+    assert_eq!(client.upserts()[0].1.progress, 2);
+}
+
+#[tokio::test]
+async fn a_show_that_fails_waits_for_another_try_and_the_others_go_on() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    keep(&db, 5, LibraryStatus::Watching, 2, 200).await;
+    let mut client = FakeTracker::new(
+        ANILIST,
+        vec![remote(ANILIST, 6, LibraryStatus::Planning, 0, None)],
+    );
+    client.upsert_error = Some(|| TrackerError::Rejected("no".into()));
+
+    let report = sync_all(&db, &client, true).await;
+
+    assert_eq!((report.pushed, report.pulled), (0, 1));
+    let rows = db.outbox(ANILIST).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].error.as_deref(), Some("tracker.rejected"));
+    assert_eq!((rows[0].attempts, rows[0].due_at), (1, Some(NOW + 60)));
+    // The next sync that gets it through settles it.
+    client.upsert_error = None;
+    let report = sync_all(&db, &client, true).await;
+    assert_eq!(report.pushed, 1);
+    assert!(db.outbox(ANILIST).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn three_failures_in_a_row_end_a_sync() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    for id in 1..=5 {
+        keep(&db, id, LibraryStatus::Watching, 2, 200).await;
+    }
+    let mut client = FakeTracker::new(ANILIST, vec![]);
+    client.upsert_error = Some(|| TrackerError::Network("away".into()));
+    let lookup = FakeLookup::default();
+
+    let result = Desk::new(&db, &client, &lookup).sync(Pull::Whole).await;
+
+    assert!(matches!(result, Err(TrackerError::Network(_))));
+    assert_eq!(db.outbox(ANILIST).await.unwrap().len(), 3);
+    let account = db.tracker_account_get(ANILIST).await.unwrap().unwrap();
+    assert_eq!(account.last_synced_at, None);
+}
+
+#[tokio::test]
+async fn a_conflict_is_told_once_and_goes_when_both_sides_agree() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    keep(&db, 5, LibraryStatus::Dropped, 3, 200).await;
+    let entry = remote(ANILIST, 5, LibraryStatus::Paused, 3, None);
+    let client = FakeTracker::new(ANILIST, vec![entry]);
+    let lookup = FakeLookup::default();
+    let desk = Desk::new(&db, &client, &lookup);
+
+    for _ in 0..2 {
+        assert_eq!(desk.sync(Pull::Whole).await.unwrap().conflicts, 1);
+    }
+    let told = desk.told.lock().unwrap().clone();
+    let conflicts = told.iter().filter(|step| matches!(step, Step::Conflict(_)));
+    assert_eq!(conflicts.count(), 1);
+    // Nothing of it is pushed over the user's head.
+    assert_eq!(push(&db, &client, 5).await, Settled::Nothing);
+
+    client.remote.lock().unwrap()[0].status = LibraryStatus::Dropped;
+    desk.sync(Pull::Whole).await.unwrap();
+    assert!(db.sync_conflicts_list().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_show_whose_deletion_waits_is_left_alone() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    let entry = remote(ANILIST, 7, LibraryStatus::Watching, 3, None);
+    let client = FakeTracker::new(ANILIST, vec![entry]);
+    db.outbox_put(ANILIST, AnilistId(7), OutboxAction::Delete, NOW + 10)
+        .await
+        .unwrap();
+
+    let report = sync_all(&db, &client, true).await;
+
+    assert_eq!(report.pulled, 0);
+    assert_eq!(db.outbox(ANILIST).await.unwrap().len(), 1);
 }

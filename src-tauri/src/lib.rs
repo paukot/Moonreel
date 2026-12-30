@@ -26,6 +26,7 @@ mod restart;
 mod screensaver;
 mod start;
 mod state;
+mod trackers;
 mod updater;
 #[cfg(test)]
 mod updater_key;
@@ -166,6 +167,8 @@ pub fn run() -> tauri::Result<()> {
             commands::trackers::trackers_conflicts_list,
             commands::trackers::trackers_disconnect,
             commands::trackers::trackers_finish_login,
+            commands::trackers::trackers_queue,
+            commands::trackers::trackers_retry,
             commands::trackers::trackers_status,
             commands::trackers::trackers_sync_now,
             commands::updates::updates_cancel_app,
@@ -286,6 +289,7 @@ fn start(app: &mut App, clock: StartClock) -> tauri::Result<()> {
     ));
     clock.database_is_open();
     state.start_catalog(paths.images(), &overrides);
+    let tracker_events = state.start_trackers(paths.data().join("tracker-tokens.json"));
     state.start_updater(&overrides);
     let told = tauri::async_runtime::block_on(state.start_services(places));
     app.manage(state);
@@ -301,6 +305,9 @@ fn start(app: &mut App, clock: StartClock) -> tauri::Result<()> {
     let state = app.state::<AppState>();
     if let Ok(updater) = state.updater() {
         updater::forward_events(app.handle(), &updater.service);
+    }
+    if let Some(events) = tracker_events {
+        trackers::forward_events(app.handle(), events);
     }
     if let (Ok(player), Some(told)) = (state.player(), told) {
         player::forward_events(app.handle(), player, told.player);

@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 18 migrations leave it: 23 tables. Columns that a later migration
+The schema as the 19 migrations leave it: 24 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only two foreign keys
 exist, both in the local library; no table refers to `shows`.
@@ -385,7 +385,9 @@ CREATE TABLE tracker_accounts (
   client_id       TEXT,                            -- the client ID the sign-in used
   status          TEXT NOT NULL DEFAULT 'connected', -- 'connected' | 'needs_auth' | 'client_revoked'
   last_synced_at  INTEGER,
-  created_at      INTEGER NOT NULL
+  created_at      INTEGER NOT NULL,
+  pulled_through  INTEGER,                         -- the newest change read, in the tracker's own time
+  full_pull_at    INTEGER                          -- when the whole list was read last
 );
 
 -- What a tracker held when the show was last brought in step with it.
@@ -413,6 +415,18 @@ CREATE TABLE sync_conflicts (
   UNIQUE (tracker, anilist_id)
 );
 CREATE INDEX idx_sync_conflicts_tracker ON sync_conflicts (tracker);
+
+-- What was changed here and has still to reach a tracker.
+CREATE TABLE sync_outbox (
+  tracker     TEXT NOT NULL,
+  anilist_id  INTEGER NOT NULL,
+  action      TEXT NOT NULL,                       -- 'push' | 'delete'
+  version     INTEGER NOT NULL DEFAULT 1,          -- goes up with each later change
+  due_at      INTEGER,                             -- NULL once it was given up
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  error       TEXT,                                -- the code of the last failure
+  PRIMARY KEY (tracker, anilist_id)
+) WITHOUT ROWID;
 ```
 
 No table holds a token ([Secrets](#secrets)). How the rows are used is in
@@ -553,7 +567,7 @@ Other columns without a use: `shows.kitsu_id` is neither read nor written;
   | `continue_hidden` | The later time |
   | `show_playback_prefs` | The row with the newest `updated_at` |
   | `local_groups`, `local_files` | The rows take the new ID |
-  | `tracker_links`, `sync_conflicts`, `notifications` | The rows take the new ID |
+  | `tracker_links`, `sync_conflicts`, `sync_outbox`, `notifications` | The rows take the new ID |
 
   Whether the show is completed is judged again by the new ID's episodes, also when only the
   old ID had an entry. One that was completed when it reached the old show's last episode goes

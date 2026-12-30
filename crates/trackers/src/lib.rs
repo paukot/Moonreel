@@ -4,11 +4,16 @@
 //! (docs/08-metadata-and-trackers.md, Trackers).
 
 pub mod anilist;
+mod line;
 pub mod mal;
 pub mod orchestrator;
+pub mod outbox;
 pub mod pending;
 pub mod secrets;
+pub mod service;
 pub mod sync;
+
+pub use line::Line;
 
 use std::collections::HashMap;
 
@@ -46,6 +51,12 @@ pub enum TrackerError {
 
 impl From<TrackerError> for CommandError {
     fn from(error: TrackerError) -> Self {
+        Self::from(&error)
+    }
+}
+
+impl From<&TrackerError> for CommandError {
+    fn from(error: &TrackerError) -> Self {
         match error {
             TrackerError::AuthExpired(detail) => {
                 CommandError::new("tracker.auth_expired").with_detail(detail)
@@ -190,6 +201,22 @@ pub trait MalIdLookup: Send + Sync {
     ) -> Result<HashMap<MalId, AnilistId>, TrackerError>;
 }
 
+/// Takes over what a page of the newest changes has from `since` on. False once an older one
+/// came: the rest of the list is known.
+pub(crate) fn take_changes(
+    into: &mut Vec<RemoteEntry>,
+    page: impl Iterator<Item = RemoteEntry>,
+    since: i64,
+) -> bool {
+    for entry in page {
+        if entry.updated_at.is_some_and(|at| at < since) {
+            return false;
+        }
+        into.push(entry);
+    }
+    true
+}
+
 /// Unified tracker client contract (docs/08-metadata-and-trackers.md, The interface).
 #[async_trait]
 pub trait Tracker: Send + Sync {
@@ -204,6 +231,14 @@ pub trait Tracker: Send + Sync {
     ) -> Result<TrackerAccount, TrackerError>;
 
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError>;
+
+    /// The entries that were changed on the tracker at `since` or later, in the tracker's own
+    /// time. An entry that was deleted there is not among them.
+    async fn fetch_changes(
+        &self,
+        account: &TrackerAccount,
+        since: i64,
+    ) -> Result<Vec<RemoteEntry>, TrackerError>;
 
     /// The user's entry for one show, or None when the list has none.
     async fn fetch_entry(

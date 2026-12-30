@@ -34,6 +34,12 @@ pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
 /// installation.
 pub const APP_UPDATE_EVENT: &str = "moonreel://updates/app";
 
+/// Carries a `TrackerSync`: how a sync gets on, or that something else waits for a tracker.
+pub const TRACKER_SYNC_EVENT: &str = "moonreel://trackers/sync";
+
+/// Carries a `TrackerConflict`, when a sync finds a show that the user has to decide about.
+pub const TRACKER_CONFLICT_EVENT: &str = "moonreel://trackers/conflict";
+
 /// Carries a [`NotificationsChanged`], when one came, went or was read.
 pub const NOTIFICATIONS_CHANGED_EVENT: &str = "moonreel://notifications/changed";
 

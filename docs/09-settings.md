@@ -92,7 +92,7 @@ Also on this page, and no setting: the list of players found, and "Re-scan playe
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `trackers.push_on_watch` | bool | true | Send progress to the connected trackers when an episode is marked watched ([08](08-metadata-and-trackers.md#after-watching)). |
+| `trackers.push_on_watch` | bool | true | Send progress to the connected trackers when an episode was watched. What is changed by hand is always sent ([08](08-metadata-and-trackers.md#what-waits)). |
 | `trackers.sync_scores` | bool | true | Scores are part of a sync. |
 | `trackers.pull_interval_min` | 15–240 | 30 | Minutes between two syncs in the background. Counts from the next round. |
 

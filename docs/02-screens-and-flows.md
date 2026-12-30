@@ -85,7 +85,8 @@ Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 **Top bar.** One bar over the screen, which scrolls under it: the mark and the six pages,
 then a scan indicator, the button of the search, the bell and the menu "Accounts and settings". The
-menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList.
+menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList. While a
+list is syncing, its button carries a small turning mark.
 
 **The bell** carries the number of unread notifications, "9+" from ten on, and opens the list of them,
 the newest first ([08](08-metadata-and-trackers.md#airing-and-notifications)). A row says what
@@ -671,7 +672,7 @@ go, such as a proxy or the user's own command.
 | Library & Watching | Library | Folders: "Add folder", "Scan folders", a switch and "Remove" for each. Scan on start-up, watch the folders, add shows to Watching, move finished shows to Completed, how far back "Continue watching" looks, notifications. "Export library" and "Import library" (`library_export`, `library_import`) | yes |
 | | Playback | Default player, hardware decoding, pause when minimised, volume, speed. Languages of sound and subtitles, subtitle size, colour and outline. Resume, "Watched after", seek steps. Next episode and its countdown. AniSkip and the three automatic skips | yes |
 | | Players | The players found, each with its path, version, "Ready" or "Not found", and "Use as default"; "Re-scan players". The in-window player: "Load user mpv.conf". mpv: program, the Flatpak switch, extra arguments, the three keys. VLC and Syncplay programs (`settings_choose_path`). The user's own player: name and command | yes |
-| | Trackers | A card each for AniList and MyAnimeList: sign in (`trackers_begin_login`, `trackers_finish_login`), "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). Push after watching, sync scores, how often to pull. Conflicts, each with "Keep mine" and "Keep remote" (`trackers_conflict_resolve`) | yes |
+| | Trackers | A card each for AniList and MyAnimeList: sign in (`trackers_begin_login`, `trackers_finish_login`), "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, how often to pull. Conflicts, each with "Keep mine" and "Keep remote" (`trackers_conflict_resolve`) | yes |
 | Interface | General | Language, theme, which title a show is listed under, text size, reduced motion. Start screen, remember searches. "Home rows": a switch for each row of [Home](#home), and buttons that move it up and down. Controller mode, steering external mpv with a controller, button glyphs | yes |
 | System | Privacy | The table "Where Moonreel goes online": each host, when, and what it learns. "Clear…" for the history, as on the History screen | |
 | | Advanced | Proxy, picture cache. Log level, "Show log" (`app_read_log`), "Open logs folder", "Export diagnostics" (`app_export_diagnostics`). "Clear image cache", "Clear metadata cache", "Reset all settings", "Delete all data" (`app_reset`), each after a question | yes |

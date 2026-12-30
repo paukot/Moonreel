@@ -91,6 +91,8 @@
     "allow-trackers-conflicts-list",
     "allow-trackers-disconnect",
     "allow-trackers-finish-login",
+    "allow-trackers-queue",
+    "allow-trackers-retry",
     "allow-trackers-status",
     "allow-trackers-sync-now",
     "allow-updates-cancel-app",

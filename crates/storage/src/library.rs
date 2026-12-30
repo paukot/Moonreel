@@ -427,6 +427,34 @@ impl Database {
         transaction.commit().await?;
         Ok(changed)
     }
+
+    /// Takes the count of an entry back to what a tracker says, and the marks above it. Where an
+    /// episode was left is kept, and so is when it was last played. Whether anything changed.
+    pub async fn lower_progress(
+        &self,
+        id: AnilistId,
+        progress: u32,
+        now: i64,
+    ) -> Result<bool, StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        let Some(old) = entry(&mut transaction, id).await? else {
+            return Ok(false);
+        };
+        if old.progress <= progress {
+            return Ok(false);
+        }
+        sqlx::query(
+            "UPDATE watch_progress SET watched = 0, watched_at = NULL
+             WHERE anilist_id = ? AND watched = 1 AND episode_sort > ?",
+        )
+        .bind(id.0)
+        .bind(progress)
+        .execute(&mut *transaction)
+        .await?;
+        put_entry(&mut transaction, id, &LibraryEntry { progress, ..old }, now).await?;
+        transaction.commit().await?;
+        Ok(true)
+    }
 }
 
 /// Whether trackers count it: a whole number from 1.

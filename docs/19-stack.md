@@ -114,7 +114,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `notify` | 8.2 | library | Default, **checked** | Strictly read-only recursive filesystem watcher (`default-features = false`, CC0-1.0) for detecting new or removed video/subtitle files in configured library roots ([04](04-local-library.md)) |
 | `ts-rs` | 12.0 | every crate with types that cross IPC | Fixed, **checked** | [D17](17-decisions.md). See [Typed IPC](#typed-ipc) |
 
-The AniList rate limiter is written by hand on Tokio's clock and takes no crate. `governor`
+The rate limiter of AniList and MyAnimeList (`crates/common`) is written by hand on Tokio's clock and takes no crate. `governor`
 was turned down: the limiter needs two priorities and a full stop for as long as a 429
 says.
 

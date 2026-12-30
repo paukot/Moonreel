@@ -23,10 +23,7 @@ pub struct HomeShow {
 impl Catalog {
     /// These shows, in their order, each with what to call it: AniList's title in the chosen
     /// language, else the one stored for it, else the source's.
-    pub(crate) async fn home_shows(
-        &self,
-        ids: &[AnilistId],
-    ) -> Result<Vec<HomeShow>, CatalogError> {
+    pub async fn home_shows(&self, ids: &[AnilistId]) -> Result<Vec<HomeShow>, CatalogError> {
         let language = self.settings.current().title_language;
         let known = self.database.known_shows(ids).await?;
         let shows = ids.iter().map(|id| {

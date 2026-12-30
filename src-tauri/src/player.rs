@@ -145,11 +145,9 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
                     let push_app = second.clone();
                     tauri::async_runtime::spawn(async move {
                         let state = push_app.state::<crate::state::AppState>();
-                        let folders = push_app.state::<crate::folders::Folders>();
-                        crate::commands::trackers::push_show_to_connected_trackers(
-                            &state, &folders, anilist_id,
-                        )
-                        .await;
+                        state
+                            .tell_trackers(async |service| service.watched(anilist_id).await)
+                            .await;
                     });
                     let changed = LibraryChanged {
                         anilist_id: Some(anilist_id),

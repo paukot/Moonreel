@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::mpsc::{Sender, channel};
 
 use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId};
@@ -13,9 +14,11 @@ use moonreel_storage::{
     Database, LibraryPatch, LibraryRules, LibraryStatus, ShowData, TrackerAccount,
     TrackerAccountStatus, TrackerKind, TrackerLink,
 };
+use moonreel_trackers::orchestrator::{Pull, Settled, Step, Syncing, mark_removed_here};
 use moonreel_trackers::sync::status_key;
 use moonreel_trackers::{
-    Change, EntryPatch, LoginPayload, LoginStart, MalIdLookup, RemoteEntry, Tracker, TrackerError,
+    Change, ConflictChoice, EntryPatch, LoginPayload, LoginStart, MalIdLookup, RemoteEntry,
+    SyncReport, Tracker, TrackerError,
 };
 use tempfile::TempDir;
 
@@ -28,6 +31,12 @@ pub struct FakeTracker {
     pub deletes: Mutex<Vec<(String, Option<String>)>>,
     /// How often one entry was read.
     pub reads: Mutex<u32>,
+    /// Each reading of the list: None for the whole of it, else since when.
+    pub pulls: Mutex<Vec<Option<i64>>>,
+    /// What every request fails with.
+    pub away: Mutex<Option<fn() -> TrackerError>>,
+    /// Whether reading the list never ends.
+    pub hangs: bool,
     pub upsert_error: Option<fn() -> TrackerError>,
     pub delete_error: Option<fn() -> TrackerError>,
 }
@@ -40,6 +49,9 @@ impl FakeTracker {
             upserts: Mutex::default(),
             deletes: Mutex::default(),
             reads: Mutex::new(0),
+            pulls: Mutex::default(),
+            away: Mutex::default(),
+            hangs: false,
             upsert_error: None,
             delete_error: None,
         }
@@ -51,6 +63,29 @@ impl FakeTracker {
 
     pub fn deletes(&self) -> Vec<(String, Option<String>)> {
         self.deletes.lock().unwrap().clone()
+    }
+
+    pub fn pulls(&self) -> Vec<Option<i64>> {
+        self.pulls.lock().unwrap().clone()
+    }
+
+    pub fn set_away(&self, error: Option<fn() -> TrackerError>) {
+        *self.away.lock().unwrap() = error;
+    }
+
+    fn is_there(&self) -> Result<(), TrackerError> {
+        match *self.away.lock().unwrap() {
+            Some(error) => Err(error()),
+            None => Ok(()),
+        }
+    }
+
+    async fn pull(&self, since: Option<i64>) -> Result<(), TrackerError> {
+        self.pulls.lock().unwrap().push(since);
+        if self.hangs {
+            std::future::pending::<()>().await;
+        }
+        self.is_there()
     }
 
     pub fn reads(&self) -> u32 {
@@ -70,14 +105,33 @@ impl Tracker for FakeTracker {
 
     async fn finish_login(
         &self,
-        _: LoginPayload,
+        payload: LoginPayload,
         _: Option<&str>,
     ) -> Result<TrackerAccount, TrackerError> {
-        unreachable!()
+        // The token says who it is.
+        let LoginPayload::Token { access_token, .. } = payload else {
+            unreachable!()
+        };
+        Ok(TrackerAccount {
+            user_id: access_token,
+            ..account(self.kind)
+        })
     }
 
     async fn fetch_list(&self, _: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
+        self.pull(None).await?;
         Ok(self.remote.lock().unwrap().clone())
+    }
+
+    async fn fetch_changes(
+        &self,
+        _: &TrackerAccount,
+        since: i64,
+    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+        self.pull(Some(since)).await?;
+        let remote = self.remote.lock().unwrap();
+        let changed = remote.iter().filter(|e| e.updated_at >= Some(since));
+        Ok(changed.cloned().collect())
     }
 
     async fn fetch_entry(
@@ -86,6 +140,7 @@ impl Tracker for FakeTracker {
         media_id: &str,
     ) -> Result<Option<RemoteEntry>, TrackerError> {
         *self.reads.lock().unwrap() += 1;
+        self.is_there()?;
         let remote = self.remote.lock().unwrap();
         Ok(remote.iter().find(|e| e.media_id == media_id).cloned())
     }
@@ -96,6 +151,7 @@ impl Tracker for FakeTracker {
         media_id: &str,
         patch: &EntryPatch,
     ) -> Result<RemoteEntry, TrackerError> {
+        self.is_there()?;
         if let Some(error) = self.upsert_error {
             return Err(error());
         }
@@ -145,6 +201,7 @@ impl Tracker for FakeTracker {
         media_id: &str,
         entry_id: Option<&str>,
     ) -> Result<(), TrackerError> {
+        self.is_there()?;
         if let Some(error) = self.delete_error {
             return Err(error());
         }
@@ -199,6 +256,112 @@ impl MalIdLookup for FakeLookup {
             .filter_map(|mal_id| Some((*mal_id, *self.known.get(mal_id)?)))
             .collect())
     }
+}
+
+/// Keeps a paused clock where it is: with this blocking task about, Tokio does not take the wait
+/// for the database, or for a socket, for an idle moment.
+pub struct StillClock {
+    _release: Sender<()>,
+}
+
+impl StillClock {
+    pub fn new() -> Self {
+        let (release, held) = channel();
+        tokio::task::spawn_blocking(move || held.recv());
+        Self { _release: release }
+    }
+}
+
+/// When the syncs below happen.
+pub const NOW: i64 = 1_000;
+
+/// One account's sync at `now`, and what it told.
+pub struct Desk<'a> {
+    pub db: &'a Database,
+    pub client: &'a dyn Tracker,
+    pub lookup: &'a FakeLookup,
+    pub sync_scores: bool,
+    pub now: i64,
+    pub told: Mutex<Vec<Step>>,
+}
+
+impl<'a> Desk<'a> {
+    pub fn new(db: &'a Database, client: &'a dyn Tracker, lookup: &'a FakeLookup) -> Self {
+        Self {
+            db,
+            client,
+            lookup,
+            sync_scores: true,
+            now: NOW,
+            told: Mutex::default(),
+        }
+    }
+
+    async fn with<T>(&self, how: impl AsyncFnOnce(Syncing<'_>) -> T) -> T {
+        let account = account(self.client.id());
+        how(Syncing {
+            db: self.db,
+            client: self.client,
+            account: &account,
+            lookup: self.lookup,
+            rules: rules(),
+            sync_scores: self.sync_scores,
+            now: &|| self.now,
+            tell: &|step| self.told.lock().unwrap().push(step),
+        })
+        .await
+    }
+
+    pub async fn sync(&self, pull: Pull) -> Result<SyncReport, TrackerError> {
+        self.with(async |syncing| syncing.run(pull).await).await
+    }
+
+    pub async fn push(&self, id: u32) -> Result<Settled, TrackerError> {
+        self.with(async |syncing| syncing.settle_alone(AnilistId(id)).await)
+            .await
+    }
+
+    pub async fn delete(&self, id: u32) -> Result<(), TrackerError> {
+        self.with(async |syncing| syncing.delete(AnilistId(id)).await)
+            .await
+    }
+
+    /// Settles the one conflict there is.
+    pub async fn resolve(&self, choice: ConflictChoice) -> Result<Option<AnilistId>, TrackerError> {
+        let conflict = self.db.sync_conflicts_list().await?.remove(0);
+        self.with(async |syncing| syncing.resolve(&conflict, choice).await)
+            .await
+    }
+
+    /// The shows whose marks were taken away.
+    pub fn lowered(&self) -> Vec<u32> {
+        let told = self.told.lock().unwrap();
+        let ids = told.iter().filter_map(|step| match step {
+            Step::Lowered(id) => Some(id.0),
+            _ => None,
+        });
+        ids.collect()
+    }
+}
+
+/// A sync of the whole list.
+pub async fn sync_all(db: &Database, client: &dyn Tracker, sync_scores: bool) -> SyncReport {
+    let lookup = FakeLookup::default();
+    let desk = Desk {
+        sync_scores,
+        ..Desk::new(db, client, &lookup)
+    };
+    desk.sync(Pull::Whole).await.unwrap()
+}
+
+/// What a change of one show does once its time has come.
+pub async fn push(db: &Database, client: &dyn Tracker, id: u32) -> Settled {
+    let lookup = FakeLookup::default();
+    Desk::new(db, client, &lookup).push(id).await.unwrap()
+}
+
+pub async fn removed(db: &Database, id: u32) {
+    mark_removed_here(db, AnilistId(id)).await.unwrap();
 }
 
 pub fn rules() -> LibraryRules {

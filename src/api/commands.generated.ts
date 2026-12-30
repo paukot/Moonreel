@@ -84,6 +84,8 @@ export const COMMAND_NAMES = [
   'trackers_conflicts_list',
   'trackers_disconnect',
   'trackers_finish_login',
+  'trackers_queue',
+  'trackers_retry',
   'trackers_status',
   'trackers_sync_now',
   'updates_cancel_app',

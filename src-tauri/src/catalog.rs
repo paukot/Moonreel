@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use moonreel_catalog::{Catalog, CatalogParts};
 use moonreel_common::http::HttpClient;
+use moonreel_common::limiter::Limiter;
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
 use tauri::{AppHandle, Manager};
@@ -24,6 +25,8 @@ pub fn describe_new_shows(app: &AppHandle) {
 /// The catalog, and where this run may ask.
 pub struct Listings {
     pub catalog: Arc<Catalog>,
+    /// For whoever else asks AniList: it counts all requests together.
+    pub limiter: Limiter,
     server: Server,
 }
 
@@ -37,7 +40,9 @@ impl Listings {
         overrides: &Overrides,
     ) -> Self {
         let server = Server::of_this_run(overrides);
+        let limiter = Limiter::default();
         let catalog = Catalog::new(CatalogParts {
+            limiter: limiter.clone(),
             http: server.client(version, &settings.current().proxy),
             endpoint: server.endpoint(),
             aniskip: server.aniskip(),
@@ -47,13 +52,19 @@ impl Listings {
         });
         Self {
             catalog: Arc::new(catalog),
+            limiter,
             server,
         }
     }
 
     /// Takes the setting `network.proxy` from the next request on.
     pub fn set_proxy(&self, version: &str, proxy: &str) {
-        self.catalog.set_http(self.server.client(version, proxy));
+        self.catalog.set_http(self.client(version, proxy));
+    }
+
+    /// A client for the hosts of this run. None when it cannot be made.
+    pub fn client(&self, version: &str, proxy: &str) -> Option<HttpClient> {
+        self.server.client(version, proxy)
     }
 }
 

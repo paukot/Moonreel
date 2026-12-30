@@ -5,7 +5,10 @@ use std::path::Path;
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_common::paths::AppPaths;
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{LibraryEntry, LibraryPatch, LibraryStatus};
+use moonreel_storage::{
+    LibraryEntry, LibraryPatch, LibraryStatus, OutboxAction, TrackerAccount, TrackerAccountStatus,
+    TrackerKind,
+};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
@@ -95,8 +98,7 @@ fn many_shows_change_their_list_together_and_leave_it_together() {
     block_on(super::set_entries(&state, &shows, &patch)).unwrap();
     assert_eq!(paused(), 3);
 
-    let places = folders(folder.path());
-    block_on(super::remove_many(&state, &places, &shows[1..])).unwrap();
+    block_on(super::remove_many(&state, &shows[1..])).unwrap();
     assert_eq!(paused(), 1);
     assert!(entry(&state).is_some());
 }
@@ -132,6 +134,65 @@ fn a_status_is_set_and_taken_away_with_or_without_the_progress() {
     remove(true);
     assert_eq!(entry(&state), None);
     assert!(watched(&state).is_empty());
+}
+
+/// The shows that wait for AniList.
+fn queued(state: &AppState) -> Vec<(u32, OutboxAction)> {
+    let rows = block_on(state.database().unwrap().outbox(TrackerKind::Anilist)).unwrap();
+    rows.into_iter()
+        .map(|row| (row.anilist_id.0, row.action))
+        .collect()
+}
+
+#[test]
+fn every_change_of_the_library_is_queued_for_a_connected_tracker() {
+    let folder = TempDir::new().unwrap();
+    let mut state = open(folder.path());
+    let events = state.start_trackers(folder.path().join("tokens.json"));
+    assert!(events.is_some());
+    let planned = LibraryPatch {
+        status: Some(LibraryStatus::Planning),
+        ..LibraryPatch::default()
+    };
+    // Nobody is signed in.
+    block_on(super::set_entry(&state, SHOW, &planned)).unwrap();
+    assert_eq!(queued(&state), []);
+    let account = TrackerAccount {
+        tracker: TrackerKind::Anilist,
+        username: "tester".into(),
+        user_id: "42".into(),
+        client_id: None,
+        status: TrackerAccountStatus::Connected,
+        last_synced_at: None,
+        created_at: 1,
+    };
+    let database = state.database().unwrap();
+    block_on(database.tracker_account_upsert(&account)).unwrap();
+
+    let push = OutboxAction::Push;
+    block_on(super::set_watched(&state, SHOW, &episodes(&["1"]), true)).unwrap();
+    block_on(super::set_entries(&state, &[AnilistId(8)], &planned)).unwrap();
+    assert_eq!(queued(&state), [(7, push), (8, push)]);
+    let options = RemoveOptions {
+        forget_progress: false,
+        also_on_trackers: true,
+    };
+    block_on(super::remove(&state, SHOW, options)).unwrap();
+    assert_eq!(queued(&state), [(7, OutboxAction::Delete), (8, push)]);
+
+    let error = "tracker.rejected";
+    let row = block_on(database.outbox_row(TrackerKind::Anilist, AnilistId(8)));
+    let version = row.unwrap().unwrap().version;
+    let given_up = database.outbox_failed(TrackerKind::Anilist, AnilistId(8), version, error, None);
+    block_on(given_up).unwrap();
+    let queues = block_on(crate::commands::trackers::queue(&state)).unwrap();
+    assert_eq!((queues.len(), queues[0].waiting), (1, 1));
+    let failed = &queues[0].failed;
+    assert_eq!((failed.len(), failed[0].show.anilist_id.0), (1, 8));
+    assert_eq!(
+        (failed[0].error.as_str(), failed[0].retry_at),
+        (error, None)
+    );
 }
 
 /// The patch as the page writes it: a field left out stays, and null takes its value away.

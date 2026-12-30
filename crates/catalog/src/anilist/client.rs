@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use moonreel_common::http::{Connection, HttpError, Response, StatusCode, header};
+use moonreel_common::http::{Connection, HttpError, Response, header};
 use moonreel_common::ids::{AnilistId, MalId};
+use moonreel_common::limiter::{Limiter, Priority};
 use moonreel_storage::ShowData;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -16,19 +17,11 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
-use super::limiter::{Limiter, Priority};
 use super::model::Media;
 use super::queries;
 use crate::CatalogError;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
-/// What a 429 without `Retry-After` stands for.
-const DEFAULT_WAIT: Duration = Duration::from_secs(60);
-const LONGEST_WAIT: Duration = Duration::from_secs(3600);
-/// With this many requests left or fewer, AniList is left alone for a minute: the longest its
-/// window can still run.
-const FEW_LEFT: u32 = 3;
-const PAUSE_WHEN_FEW_ARE_LEFT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub struct AnilistClient {
@@ -256,21 +249,14 @@ impl AnilistClient {
                 seconds: held.as_secs().max(1),
             })?;
             let response = self.send(&body).await?;
-            if response.status() == StatusCode::TOO_MANY_REQUESTS {
-                let wait = number(&response, header::RETRY_AFTER.as_str())
-                    .map_or(DEFAULT_WAIT, |seconds| Duration::from_secs(seconds.into()))
-                    .min(LONGEST_WAIT);
+            if let Some(wait) = self.limiter.heed(&response) {
                 tracing::warn!(seconds = wait.as_secs(), "AniList asks to wait");
-                self.limiter.stop_for(wait);
                 if std::mem::take(&mut again) {
                     continue;
                 }
                 return Err(CatalogError::RateLimited {
                     seconds: wait.as_secs(),
                 });
-            }
-            if number(&response, "x-ratelimit-remaining").is_some_and(|left| left <= FEW_LEFT) {
-                self.limiter.stop_for(PAUSE_WHEN_FEW_ARE_LEFT);
             }
             return read(response).await;
         }
@@ -315,10 +301,6 @@ async fn read<T: DeserializeOwned>(response: Response) -> Result<T, CatalogError
         (_, Some(error)) => Err(bad(format!("HTTP {status}, {}", error.message))),
         _ => Err(bad(format!("HTTP {status} without data"))),
     }
-}
-
-fn number(response: &Response, name: &str) -> Option<u32> {
-    response.headers().get(name)?.to_str().ok()?.parse().ok()
 }
 
 fn network(error: HttpError) -> CatalogError {

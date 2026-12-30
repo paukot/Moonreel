@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use moonreel_common::http::{HttpClient, StatusCode, header};
+use moonreel_common::http::StatusCode;
 use moonreel_common::ids::MalId;
 use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
@@ -17,9 +17,12 @@ use moonreel_storage::{TrackerAccount, TrackerAccountStatus, TrackerKind};
 use serde::Deserialize;
 use url::Url;
 
+use crate::line::Line;
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_mal_status, score_from_mal, score_to_mal, to_mal_status};
-use crate::{Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
+use crate::{
+    Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError, take_changes,
+};
 
 const AUTHORIZE_BASE: &str = "https://myanimelist.net/v1/oauth2/authorize";
 const DEFAULT_TOKEN_URL: &str = "https://myanimelist.net/v1/oauth2/token";
@@ -35,6 +38,7 @@ struct ListStatus {
     is_rewatching: Option<bool>,
     /// Not among the fields a list sends unasked.
     num_times_rewatched: Option<u32>,
+    updated_at: Option<String>,
 }
 
 impl ListStatus {
@@ -51,13 +55,18 @@ impl ListStatus {
             finished_on: None,
             rewatches: self.num_times_rewatched,
             rewatching: self.is_rewatching.unwrap_or(false),
-            updated_at: None,
+            updated_at: self.updated_at.as_deref().and_then(seconds),
         }
     }
 }
 
+/// The Unix time of a text such as `2026-12-30T19:50:11+00:00`.
+fn seconds(time: &str) -> Option<i64> {
+    Some(time.parse::<jiff::Timestamp>().ok()?.as_second())
+}
+
 pub struct MalTracker {
-    http: HttpClient,
+    line: Line,
     tokens: Arc<dyn TokenStore>,
     token_url: String,
     api_base: String,
@@ -65,13 +74,13 @@ pub struct MalTracker {
 }
 
 impl MalTracker {
-    pub fn new(http: HttpClient, tokens: Arc<dyn TokenStore>) -> Self {
+    pub fn new(line: Line, tokens: Arc<dyn TokenStore>) -> Self {
         let built_in_client_id = option_env!("MOONREEL_MAL_CLIENT_ID")
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         Self {
-            http,
+            line,
             tokens,
             token_url: DEFAULT_TOKEN_URL.to_string(),
             api_base: DEFAULT_API_BASE.to_string(),
@@ -125,18 +134,15 @@ impl MalTracker {
         client_id_override: Option<&str>,
     ) -> Result<String, TrackerError> {
         let client_id = self.effective_client_id(client_id_override)?;
+        let form = [
+            ("grant_type", "refresh_token"),
+            ("client_id", client_id.as_str()),
+            ("refresh_token", refresh_token),
+        ];
         let resp = self
-            .http
-            .post(&self.token_url)
-            .map_err(|err| TrackerError::Network(err.to_string()))?
-            .form(&[
-                ("grant_type", "refresh_token"),
-                ("client_id", client_id.as_str()),
-                ("refresh_token", refresh_token),
-            ])
-            .send()
-            .await
-            .map_err(|err| TrackerError::Network(err.to_string()))?;
+            .line
+            .send(|http| Ok(http.post(&self.token_url)?.form(&form)))
+            .await?;
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
@@ -170,6 +176,79 @@ impl MalTracker {
         Ok(access_token)
     }
 
+    /// A list, page by page. With `since`, which needs the newest change first, only up to it.
+    async fn read_list(
+        &self,
+        account: &TrackerAccount,
+        query: &str,
+        since: Option<i64>,
+    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+        const MAX_PAGES: usize = 50;
+        let token = self.bearer(account).await?;
+        let mut next_url = Some(format!(
+            "{}/users/@me/animelist?fields=list_status&nsfw=true&{query}",
+            self.api_base
+        ));
+        let mut seen_urls = HashSet::new();
+        let mut pages = 0usize;
+        let mut out = Vec::new();
+
+        #[derive(Deserialize)]
+        struct Page {
+            data: Vec<Item>,
+            paging: Option<Paging>,
+        }
+        #[derive(Deserialize)]
+        struct Paging {
+            next: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Item {
+            node: Node,
+            list_status: ListStatus,
+        }
+        #[derive(Deserialize)]
+        struct Node {
+            id: u32,
+        }
+
+        while let Some(url) = next_url.take() {
+            if pages >= MAX_PAGES || !seen_urls.insert(url.clone()) {
+                tracing::warn!(pages, "stopping MAL list pagination after limit or cycle");
+                break;
+            }
+            pages += 1;
+            let resp = self
+                .line
+                .send(|http| Ok(http.get(&url)?.bearer_auth(&token)))
+                .await?;
+            let status = resp.status();
+            if !status.is_success() {
+                let body = resp.text().await.unwrap_or_default();
+                return Err(Self::map_error_status(status, &body));
+            }
+            let page: Page = resp
+                .json()
+                .await
+                .map_err(|err| TrackerError::Network(format!("MAL list decode: {err}")))?;
+            let entries = page
+                .data
+                .into_iter()
+                .map(|item| item.list_status.into_remote(item.node.id));
+            match since {
+                None => out.extend(entries),
+                Some(since) => {
+                    if !take_changes(&mut out, entries, since) {
+                        break;
+                    }
+                }
+            }
+            next_url = page.paging.and_then(|p| p.next);
+        }
+
+        Ok(out)
+    }
+
     fn map_error_status(status: StatusCode, body: &str) -> TrackerError {
         let lower = body.to_ascii_lowercase();
         if (status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN)
@@ -179,11 +258,6 @@ impl MalTracker {
         }
         if status == StatusCode::UNAUTHORIZED {
             return TrackerError::AuthExpired("MyAnimeList returned 401".into());
-        }
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            return TrackerError::RateLimited {
-                retry_after_s: Some(60),
-            };
         }
         if status.is_server_error() {
             return TrackerError::Network(format!("MyAnimeList server error: {status}"));
@@ -247,20 +321,17 @@ impl Tracker for MalTracker {
         let effective_override = payload_client_id.as_deref().or(client_id_override);
         let client_id = self.effective_client_id(effective_override)?;
 
+        let form = [
+            ("grant_type", "authorization_code"),
+            ("client_id", client_id.as_str()),
+            ("code", code.as_str()),
+            ("code_verifier", code_verifier.as_str()),
+            ("redirect_uri", REDIRECT_URI),
+        ];
         let resp = self
-            .http
-            .post(&self.token_url)
-            .map_err(|err| TrackerError::Network(err.to_string()))?
-            .form(&[
-                ("grant_type", "authorization_code"),
-                ("client_id", client_id.as_str()),
-                ("code", code.as_str()),
-                ("code_verifier", code_verifier.as_str()),
-                ("redirect_uri", REDIRECT_URI),
-            ])
-            .send()
-            .await
-            .map_err(|err| TrackerError::Network(err.to_string()))?;
+            .line
+            .send_now(|http| Ok(http.post(&self.token_url)?.form(&form)))
+            .await?;
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
@@ -282,16 +353,9 @@ impl Tracker for MalTracker {
         // Fetch @me profile to record username and user_id.
         let me_url = format!("{}/users/@me", self.api_base);
         let me_resp = self
-            .http
-            .get(&me_url)
-            .map_err(|err| TrackerError::Network(err.to_string()))?
-            .header(
-                header::AUTHORIZATION,
-                format!("Bearer {}", tokens.access_token),
-            )
-            .send()
-            .await
-            .map_err(|err| TrackerError::Network(err.to_string()))?;
+            .line
+            .send_now(|http| Ok(http.get(&me_url)?.bearer_auth(&tokens.access_token)))
+            .await?;
         let me_status = me_resp.status();
         if !me_status.is_success() {
             let body = me_resp.text().await.unwrap_or_default();
@@ -331,67 +395,17 @@ impl Tracker for MalTracker {
     }
 
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
-        const MAX_PAGES: usize = 50;
-        let token = self.bearer(account).await?;
-        let mut next_url = Some(format!(
-            "{}/users/@me/animelist?fields=list_status&limit=1000&nsfw=true",
-            self.api_base
-        ));
-        let mut seen_urls = HashSet::new();
-        let mut pages = 0usize;
-        let mut out = Vec::new();
+        self.read_list(account, "limit=1000", None).await
+    }
 
-        #[derive(Deserialize)]
-        struct Page {
-            data: Vec<Item>,
-            paging: Option<Paging>,
-        }
-        #[derive(Deserialize)]
-        struct Paging {
-            next: Option<String>,
-        }
-        #[derive(Deserialize)]
-        struct Item {
-            node: Node,
-            list_status: ListStatus,
-        }
-        #[derive(Deserialize)]
-        struct Node {
-            id: u32,
-        }
-
-        while let Some(url) = next_url.take() {
-            if pages >= MAX_PAGES || !seen_urls.insert(url.clone()) {
-                tracing::warn!(pages, "stopping MAL list pagination after limit or cycle");
-                break;
-            }
-            pages += 1;
-            let resp = self
-                .http
-                .get(&url)
-                .map_err(|err| TrackerError::Network(err.to_string()))?
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .send()
-                .await
-                .map_err(|err| TrackerError::Network(err.to_string()))?;
-            let status = resp.status();
-            if !status.is_success() {
-                let body = resp.text().await.unwrap_or_default();
-                return Err(Self::map_error_status(status, &body));
-            }
-            let page: Page = resp
-                .json()
-                .await
-                .map_err(|err| TrackerError::Network(format!("MAL list decode: {err}")))?;
-            out.extend(
-                page.data
-                    .into_iter()
-                    .map(|item| item.list_status.into_remote(item.node.id)),
-            );
-            next_url = page.paging.and_then(|p| p.next);
-        }
-
-        Ok(out)
+    async fn fetch_changes(
+        &self,
+        account: &TrackerAccount,
+        since: i64,
+    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+        // The one just changed first, so that the reading can stop where it was the last time.
+        self.read_list(account, "limit=100&sort=list_updated_at", Some(since))
+            .await
     }
 
     async fn fetch_entry(
@@ -403,13 +417,9 @@ impl Tracker for MalTracker {
         let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
         let url = format!("{}/anime/{mal_id}?fields=my_list_status", self.api_base);
         let resp = self
-            .http
-            .get(&url)
-            .map_err(|err| TrackerError::Network(err.to_string()))?
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .send()
-            .await
-            .map_err(|err| TrackerError::Network(err.to_string()))?;
+            .line
+            .send(|http| Ok(http.get(&url)?.bearer_auth(&token)))
+            .await?;
         let status = resp.status();
         if status == StatusCode::NOT_FOUND {
             return Ok(None);
@@ -453,14 +463,9 @@ impl Tracker for MalTracker {
         }
 
         let resp = self
-            .http
-            .put(&url)
-            .map_err(|err| TrackerError::Network(err.to_string()))?
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .form(&form)
-            .send()
-            .await
-            .map_err(|err| TrackerError::Network(err.to_string()))?;
+            .line
+            .send(|http| Ok(http.put(&url)?.bearer_auth(&token).form(&form)))
+            .await?;
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
@@ -505,13 +510,9 @@ impl Tracker for MalTracker {
         let token = self.bearer(account).await?;
         let url = format!("{}/anime/{media_id}/my_list_status", self.api_base);
         let resp = self
-            .http
-            .delete(&url)
-            .map_err(|err| TrackerError::Network(err.to_string()))?
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .send()
-            .await
-            .map_err(|err| TrackerError::Network(err.to_string()))?;
+            .line
+            .send(|http| Ok(http.delete(&url)?.bearer_auth(&token)))
+            .await?;
         let status = resp.status();
         if status == StatusCode::NOT_FOUND || status.is_success() {
             return Ok(());

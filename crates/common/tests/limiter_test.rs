@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use moonreel_catalog::anilist::{Limiter, Priority};
+use moonreel_common::limiter::{Limiter, Priority};
 use tokio::time::{Instant, advance};
 
 async fn seconds_until_free(limiter: &Limiter, priority: Priority) -> u64 {
@@ -23,6 +23,15 @@ async fn five_go_at_once_and_then_one_every_three_seconds() {
     for _ in 0..3 {
         assert_eq!(seconds_until_free(&limiter, Priority::Visible).await, 3);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_service_has_a_pace_of_its_own() {
+    let limiter = Limiter::one_every(Duration::from_secs(1));
+    for _ in 0..5 {
+        assert_eq!(seconds_until_free(&limiter, Priority::Visible).await, 0);
+    }
+    assert_eq!(seconds_until_free(&limiter, Priority::Visible).await, 1);
 }
 
 #[tokio::test(start_paused = true)]

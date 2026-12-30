@@ -11,10 +11,10 @@ use ts_rs::TS;
 
 use super::client::AnilistClient;
 use super::discover::PageInfo;
-use super::limiter::Priority;
 use super::model::{CharacterEdges, Media, PersonNode, VoiceActorNode, description};
 use super::queries;
 use crate::CatalogError;
+use moonreel_common::limiter::Priority;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

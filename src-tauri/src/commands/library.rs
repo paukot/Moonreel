@@ -16,7 +16,6 @@ use tauri::{AppHandle, State, WebviewWindow};
 use ts_rs::TS;
 
 use crate::catalog::describe_new_shows;
-use crate::commands::trackers::forget_show_on_trackers;
 use crate::dialog;
 use crate::error::guarded;
 use crate::events::library_changed;
@@ -78,10 +77,12 @@ pub async fn import(state: &AppState, file: PathBuf) -> Result<ImportSummary, Co
     let library = tauri::async_runtime::spawn_blocking(move || LibraryFile::read(&file))
         .await
         .map_err(|error| CommandError::internal(error.to_string()))??;
-    Ok(state
-        .database()?
-        .import_library(&library, unix_now())
-        .await?)
+    let database = state.database()?;
+    let summary = database.import_library(&library, unix_now()).await?;
+    state
+        .tell_trackers(async |service| service.many_changed().await)
+        .await;
+    Ok(summary)
 }
 
 pub async fn list(state: &AppState, filter: LibraryFilter) -> Result<LibraryList, CommandError> {
@@ -95,7 +96,13 @@ pub async fn set_entry(
     patch: &LibraryPatch,
 ) -> Result<bool, CommandError> {
     let database = state.database()?;
-    Ok(database.change_library_entry(id, patch, unix_now()).await?)
+    let changed = database.change_library_entry(id, patch, unix_now()).await?;
+    if changed {
+        state
+            .tell_trackers(async |service| service.changed(&[id]).await)
+            .await;
+    }
+    Ok(changed)
 }
 
 /// The same for many shows, until one of them fails.
@@ -122,21 +129,19 @@ pub async fn remove(
     if options.forget_progress {
         state.marks_cleared(Some(id));
     }
+    state
+        .tell_trackers(async |service| service.removed(id, options.also_on_trackers).await)
+        .await;
     Ok(())
 }
 
-async fn remove_many(
-    state: &AppState,
-    folders: &Folders,
-    ids: &[AnilistId],
-) -> Result<(), CommandError> {
+async fn remove_many(state: &AppState, ids: &[AnilistId]) -> Result<(), CommandError> {
     let options = RemoveOptions {
         forget_progress: false,
         also_on_trackers: false,
     };
     for id in ids {
         remove(state, *id, options).await?;
-        forget_show_on_trackers(state, folders, *id, false).await?;
     }
     Ok(())
 }
@@ -153,6 +158,11 @@ pub async fn set_watched(
     let changed = database
         .set_watched(id, episodes, watched, rules, unix_now())
         .await?;
+    if changed {
+        state
+            .tell_trackers(async |service| service.changed(&[id]).await)
+            .await;
+    }
     Ok(changed)
 }
 
@@ -226,14 +236,13 @@ pub async fn library_set_entry(
 pub async fn library_remove(
     app: AppHandle,
     state: State<'_, AppState>,
-    folders: State<'_, Folders>,
     anilist_id: AnilistId,
     options: RemoveOptions,
 ) -> Result<(), CommandError> {
     guarded(async {
         remove(&state, anilist_id, options).await?;
         library_changed(&app, anilist_id);
-        forget_show_on_trackers(&state, &folders, anilist_id, options.also_on_trackers).await
+        Ok(())
     })
     .await
 }
@@ -263,11 +272,10 @@ pub async fn library_set_statuses(
 pub async fn library_remove_many(
     app: AppHandle,
     state: State<'_, AppState>,
-    folders: State<'_, Folders>,
     anilist_ids: Vec<AnilistId>,
 ) -> Result<(), CommandError> {
     guarded(async {
-        let removed = remove_many(&state, &folders, &anilist_ids).await;
+        let removed = remove_many(&state, &anilist_ids).await;
         // Also after a failure: those before it are gone.
         library_changed(&app, None);
         removed

@@ -187,6 +187,8 @@ pub(crate) async fn rekey_show(
             "DELETE FROM tracker_links WHERE anilist_id = ?1",
             "UPDATE OR IGNORE sync_conflicts SET anilist_id = ?2 WHERE anilist_id = ?1",
             "DELETE FROM sync_conflicts WHERE anilist_id = ?1",
+            "UPDATE OR IGNORE sync_outbox SET anilist_id = ?2 WHERE anilist_id = ?1",
+            "DELETE FROM sync_outbox WHERE anilist_id = ?1",
             // The subject names the show too, but only tells what was said before.
             "UPDATE notifications SET anilist_id = ?2 WHERE anilist_id = ?1",
         ],

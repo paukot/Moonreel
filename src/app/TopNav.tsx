@@ -10,6 +10,7 @@ import { IconButton } from '../components/ui/IconButton';
 import { Mark } from '../components/ui/Mark';
 import { Menu, MenuLink } from '../components/ui/Menu';
 import { Tooltip } from '../components/ui/Tooltip';
+import { useIsSyncing } from '../features/trackers/syncStore';
 import { useScanStore } from '../features/local/scanStore';
 import { NotificationBell } from '../features/notifications/NotificationBell';
 import { inSettings, isCurrent, MAIN_BAR, PAGES, type Page } from './pages';
@@ -134,14 +135,22 @@ function ProfileMenu() {
   const { pathname } = useLocation();
   const current = inSettings(pathname);
   const atAccounts = pathname === ACCOUNTS;
+  const syncing = useIsSyncing();
 
   return (
     <Menu
       trigger={
         <IconButton
-          label={t('profile')}
+          label={syncing ? t('profile_syncing') : t('profile')}
           icon={
-            <Avatar className="group-aria-[current]/profile:bg-accent-subtle group-aria-[current]/profile:text-accent" />
+            <span className="relative flex">
+              <Avatar className="group-aria-[current]/profile:bg-accent-subtle group-aria-[current]/profile:text-accent" />
+              {syncing && (
+                <span className="absolute -end-1 -bottom-1 rounded-full bg-surface-1 p-0.5 text-accent">
+                  <RefreshCw className="size-3 animate-spin" aria-hidden="true" />
+                </span>
+              )}
+            </span>
           }
           aria-current={current || undefined}
           className="group/profile"

@@ -5,6 +5,7 @@ import { OnScreenKeyboard } from '../components/OnScreenKeyboard';
 import { Toaster } from '../components/ui/Toast';
 import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useNotificationsMirror } from '../features/notifications/useNotificationsMirror';
+import { useTrackersMirror } from '../features/trackers/useTrackersMirror';
 import { useAppUpdateMirror } from '../features/updates/useAppUpdateMirror';
 import { useGamepad } from '../nav/useGamepad';
 import { useHostConnection } from './connection';
@@ -35,6 +36,7 @@ export function Root() {
   useHostConnection();
   useSessionMirror();
   useNotificationsMirror();
+  useTrackersMirror();
   useShortcuts();
   useHeadingFocus();
   useScreenPreload();

@@ -28,11 +28,11 @@ degraded limit of **30 per minute**. Responses carry `X-RateLimit-Limit` and
 `X-RateLimit-Remaining`; a 429 carries `Retry-After` and `X-RateLimit-Reset`. Clients that
 ignore 429s may be blocked.
 
-The catalog's limiter:
+The limiter for AniList:
 
 - One request every 3 s (**20 per minute**), burst 5.
-- If a response shows `X-RateLimit-Remaining` ≤ 3, all catalog requests stop for 60 s.
-- On 429: all catalog requests stop for `Retry-After` seconds (60 when the header is
+- If a response shows `X-RateLimit-Remaining` ≤ 3, all requests stop for 60 s.
+- On 429: all requests stop for `Retry-After` seconds (60 when the header is
   missing, at most an hour), then the request is sent once more. A second 429 is
   `catalog.rate_limited` with the parameter `seconds`, and the page asks again when the
   wait is over.
@@ -43,8 +43,13 @@ The catalog's limiter:
   exceptions that give up: a search after 10 s, and the title lookup of "Wrong
   show?" after 5 s.
 
-The limiter serves the catalog only. Requests of the AniList tracker do not pass through
-it ([Not built yet](#not-built-yet)), so the two share AniList's budget and not Moonreel's.
+The catalog and the AniList tracker share it (`crates/common`, [G97](17-decisions.md)):
+AniList counts their requests together. The tracker's requests are background ones, except
+those of a sign-in. MyAnimeList has a limiter of its own with one request a second: its
+documentation names no limit.
+
+A tracker's request that is answered with a 429 waits as long as it was told to and goes
+out again, so a sync goes on where it stopped. One that is refused three times has failed.
 
 Title searches and the rows of Home are combined into one request with GraphQL aliases.
 AniList may count each alias as a request of its own (seen once,
@@ -364,6 +369,8 @@ pub trait Tracker: Send + Sync {
     async fn finish_login(&self, payload: LoginPayload, client_id_override: Option<&str>)
         -> Result<TrackerAccount, TrackerError>;
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError>;
+    async fn fetch_changes(&self, account: &TrackerAccount, since: i64)
+        -> Result<Vec<RemoteEntry>, TrackerError>;   // changed at `since` or later
     async fn fetch_entry(&self, account: &TrackerAccount, media_id: &str)
         -> Result<Option<RemoteEntry>, TrackerError>;
     async fn upsert(&self, account: &TrackerAccount, media_id: &str, patch: &EntryPatch)
@@ -400,10 +407,12 @@ MyAnimeList's answer cannot be read, the entry is taken to be what was sent.
 | Command | Arguments | Gives |
 |---|---|---|
 | `trackers_status` | | The accounts: `tracker`, `username`, `user_id`, `client_id`, `status`, `last_synced_at`, `created_at` |
+| `trackers_queue` | | For each account: `tracker`, `running`, the `error` that ended the last sync, how many shows are `waiting`, and the `failed` ones, each with its `show`, `error` and `retry_at` |
 | `trackers_begin_login` | `tracker`, `client_id?` | `{tracker, authorize_url, redirect_uri, state}` |
 | `trackers_finish_login` | `tracker`, `payload`, `client_id?` | The account. `payload` is `{kind: "token", access_token, state?}` or `{kind: "code", code, state?}` |
 | `trackers_disconnect` | `tracker` | Nothing |
 | `trackers_sync_now` | `tracker` | `{tracker, pulled, pushed, merged, conflicts, unmatched}` |
+| `trackers_retry` | `tracker` | Nothing. The shows that failed are tried again at once |
 | `trackers_conflicts_list` | | The conflicts, newest first |
 | `trackers_conflict_resolve` | `conflict_id`, `choice`: `local` or `remote` | Nothing |
 
@@ -451,6 +460,9 @@ Moonreel stores a score from 0 to 100, or none.
   progress score(format: POINT_100) repeat updatedAt media { idMal } } } }`, in one
   request. An entry on several custom lists is read once per list; the last one read
   stays.
+- Changes: `Page(perPage: 50) { mediaList(userId:, type: ANIME, sort: UPDATED_TIME_DESC) }`
+  with the same fields, page by page until an entry is older than the last one known.
+  AniList has no filter by time.
 - One entry: `MediaList(userId:, mediaId:, type: ANIME)` with the same fields. "Not
   found" is no entry.
 - Write: `SaveMediaListEntry(mediaId:, status:, progress:, scoreRaw:, repeat:)`. Status
@@ -464,7 +476,9 @@ Moonreel stores a score from 0 to 100, or none.
 - Who: `GET /users/@me`.
 - List: `GET /users/@me/animelist?fields=list_status&limit=1000&nsfw=true`, following
   `paging.next` for at most 50 pages. Read: `node.id` and, of `list_status`, `status`,
-  `score`, `num_episodes_watched`, `is_rewatching`.
+  `score`, `num_episodes_watched`, `is_rewatching`, `updated_at`.
+- Changes: the same with `limit=100&sort=list_updated_at`, which gives the newest first,
+  until an entry is older than the last one known.
 - One entry: `GET /anime/<id>?fields=my_list_status`. A 404 is no entry.
 - Write: `PUT /anime/<id>/my_list_status` as a form. `status` and `num_watched_episodes`
   are always sent, `score` and `num_times_rewatched` only when they are to change.
@@ -526,21 +540,34 @@ No client secret is used.
 | Exchange | None | `POST https://myanimelist.net/v1/oauth2/token` with `grant_type=authorization_code`, `client_id`, `code`, `code_verifier`, `redirect_uri` |
 | Stored | The access token | Access token, refresh token and when the access token ends |
 
-`trackers_disconnect` deletes the tokens, the account, its links and its conflicts. It
-asks the service nothing, so the client stays allowed there until the user revokes it.
-Signing in again after a `needs_auth` keeps the links.
+`trackers_disconnect` ends a sync that runs and deletes the tokens, the account, its links,
+its conflicts and what waits for it. It asks the service nothing, so the client stays allowed there until the user revokes it.
+Signing in again after a `needs_auth` keeps the links; signing in as another user does not.
 
 ### Sync
 
-A sync brings the watchlist here and the list on one tracker in step. It runs for one
-tracker at a time: by "Sync now", and by itself ([The periodic sync](#the-periodic-sync)).
+A sync brings the watchlist here and the list on one tracker in step. One service in the
+host does it (`TrackerService` of `crates/trackers`, [G97](17-decisions.md)). For each
+tracker it does one thing at a time: a sync by "Sync now", a sync by itself
+([The periodic sync](#the-periodic-sync)), or the sending of single shows
+([What waits](#what-waits)). One tracker does not hold up the other.
 
-1. **Pull** the whole list. A failure ends the sync; a 401 also sets the account's status.
+1. **Pull.** "Sync now" reads the whole list. A sync by itself reads what was changed on the
+   tracker since the last one, and the whole list when that was last read 24 hours ago or
+   longer: only the whole list shows that an entry was deleted. How far the list was read is
+   the tracker's own time of its newest change, so the clock here does not matter. A failure
+   ends the sync; a 401 also sets the account's status.
 2. **Read** every watchlist entry here. Flagged shows are not among them.
 3. **Find the AniList ID** of every remote entry ([Service details](#service-details)).
-4. **Decide** for each show that either side or a link names, by the table below.
+4. **Decide** for each show that either side or a link names, by the table below. After a
+   pull of the changes these are the shows it named and those that changed here; the entry of
+   the latter is read first.
 5. Store when the sync ran and set the account to `connected`. When anything changed
    here, `moonreel://library/changed` is emitted.
+
+While it runs, `moonreel://trackers/sync` says so: `started`, `progress` with how many shows
+are done, and `finished` with the report or the error. The page shows it on Settings →
+Trackers and as a small mark on the button of the accounts in the top bar.
 
 **The link** (`tracker_links`) holds what the tracker had when the show was last in
 step, and the entry's `updated_at` here at that moment. From it:
@@ -574,23 +601,27 @@ step, and the entry's `updated_at` here at that moment. From it:
 | Decision | On the tracker | Here |
 |---|---|---|
 | Push | The entry is written with the status and progress from here; the score only with `trackers.sync_scores` on | Nothing |
-| Pull | Nothing | Episodes 1 to the remote progress are marked watched, without sittings, so the rules of [07](07-data-and-storage.md#rules-the-schema-cannot-express) run. Then the status is the remote one, and the score with `trackers.sync_scores` on |
-| Merge | The merged entry is written | The answer is applied as a pull |
+| Pull | Nothing | Episodes 1 to the remote progress are marked watched, without sittings, so the rules of [07](07-data-and-storage.md#rules-the-schema-cannot-express) run. A progress here that is higher is lowered to the remote one. Then the status is the remote one, and the score with `trackers.sync_scores` on |
+| Merge | The merged entry is written, unless the tracker has it already | The answer is applied as a pull |
 | Conflict | Nothing | Nothing. A row in `sync_conflicts` holds both sides |
 
-- **A pull never lowers progress here and never takes a watched mark away.** Marks are
-  only added.
+- **A progress that fell on the tracker falls here too**, when nothing changed here: the
+  watched marks of the episodes above it go. Where each episode was left stays, and so does
+  the history. A show that is on no list here keeps its marks.
 - **The rewatch count only rises.** A push sends the count from here only when it is
   higher than the one the tracker told; a pull raises the count here when the remote one
   is higher. A count the tracker did not tell is left alone, which is so for every entry
   of a MyAnimeList list.
-- A write that fails is logged and the sync goes on with the next show, except for a 401,
-  which ends it.
+- A show that fails is put with [what waits](#what-waits) and the sync goes on. A 401, a
+  third refusal with a 429, trouble with the database or the keychain, and three shows that
+  fail in a row end it. Everything before that is kept.
 - After a push, pull or merge the link is written anew.
 
 **Conflicts** are listed on Settings → Trackers with both sides and two buttons. A
-conflict blocks nothing: the show is judged again at every sync and its row written anew.
-No event announces one.
+conflict blocks nothing: the show is judged again at every sync that sees it, and its row
+written anew. One whose two sides agree by then is gone. A new one is told by
+`moonreel://trackers/conflict` and stands behind the bell
+([Notifications](#airing-and-notifications)).
 
 | Choice | What happens |
 |---|---|
@@ -598,57 +629,68 @@ No event announces one.
 | "Keep remote" (`remote`), the entry is still there | It is applied as a pull |
 | "Keep remote", the entry is gone from the tracker | The show is removed from the watchlist here; what was watched stays. On other trackers it is marked as removed here |
 
-#### After watching
+#### What waits
 
-With `trackers.push_on_watch` on (default), the player's change of a show is pushed to
-every `connected` account at once. It is the only push outside a sync.
+A change here goes out by itself. It is put into `sync_outbox`, one row for each show and
+tracker, for every `connected` account:
 
-- A saved position changes nothing of the entry, so it ends without a request.
-- The remote entry is read first. Where its progress is higher than the one here, nothing
-  is sent: **progress is never lowered** on a tracker either.
-- It sends only what the table above calls a push, or a merge whose result is the entry
-  from here; a merge is sent without the score. Everything else waits for a sync: a pull,
-  a conflict, an entry that is gone from the tracker.
-- A failure is logged and not tried again; the next sync brings the show in step.
+| Change | Queued |
+|---|---|
+| An episode was watched | With `trackers.push_on_watch` on (default) |
+| A list, a score or watched marks changed by hand, for one show or many; an import | Always |
+| A show removed with `also_on_trackers` | Always, as a deletion |
 
-A change made by hand (a status, a score, a mark set on the show page) is not pushed. It
-reaches a tracker at the next sync.
+- Nothing is queued when the entry has nothing new for the tracker, as after a saved
+  position, for a show the tracker does not know, and while a conflict of the show waits for
+  the user.
+- A row is held for **10 s**. A later change of the same show takes its place and begins the
+  10 s anew, so that quick changes go out as one.
+- Then the entry on the tracker is read and the table above decides, for this one show, as a
+  sync would. The answer may also be a pull, a merge or a conflict.
+- A failure is tried again after 1 min, 5 min, 30 min and 2 h, then daily for 7 days. After
+  that the row stays and is marked as failed, until the next change of the show, a sync that
+  gets it through, "Retry" or "Sync now".
+- Where the tracker cannot be reached, the other rows whose time has come fail with the first
+  one, without a request each. A sign-in that ended stops the sending and costs no row a try.
+- The rows survive a restart. Settings → Trackers shows how many wait, and which shows failed,
+  why, and when they are tried again.
 
 #### The periodic sync
 
-One task runs a sync for every `connected` account every `trackers.pull_interval_min`
-minutes (default 30, from 15 to 240). It starts when the first-run notice is accepted and
-waits one interval before its first sync: there is no sync at start. A failure is logged
-and the next round comes after the same wait. A changed interval holds from the round
-after the current one.
+The first sync of a run comes 20 s after the first-run notice is accepted and the page has
+drawn itself, the next ones every `trackers.pull_interval_min` minutes (default 30, from 15 to
+240). A changed interval holds from the round after the current one. The time the computer
+slept counts. A sync that fails is told on Settings → Trackers, and the next round comes
+after the same wait.
 
 #### Removing a show
 
 `library_remove` removes the show here first. Then, for each tracker account:
 
-- With `also_on_trackers` and a `connected` account, the entry is deleted on the tracker
-  and the link with it. Where the delete fails, the link is marked as removed here and the
-  failure is logged.
-- Otherwise the link is marked as removed here, and a show without a link gets a link
-  that is only that mark. A marked show is not pulled back. Adding the show again makes
-  it an entry like any other, which a sync then merges or pushes.
+- The link is marked as removed here, and a show without a link gets a link that is only that
+  mark. A marked show is not pulled back. Adding the show again makes it an entry like any
+  other, which a sync then merges or pushes.
+- With `also_on_trackers` and a `connected` account, the deletion of the entry is queued
+  ([What waits](#what-waits)). The link goes with it. A show that is back on a list by then is
+  brought in step instead.
 
 The page always sends `also_on_trackers: false`: it offers no such choice yet.
 
 ### Tracker errors
 
 A failed command of this section answers with one of these
-([10](10-errors-and-recovery.md#tracker)). None carries the tracker's name.
+([10](10-errors-and-recovery.md#tracker)). None carries the tracker's name. A show that waits
+keeps the code of its last failure.
 
 | Code | Cause | What follows |
 |---|---|---|
 | `tracker.auth_expired` | No stored token; a 401; a sync for a tracker without an account | The account is `needs_auth` until the user signs in again |
 | `tracker.auth_state_mismatch` | The answer to a sign-in names another `state`, or no sign-in waits for it | The answer is ignored; a sign-in that waits keeps waiting |
 | `tracker.client_revoked` | MyAnimeList rejects the client ID | The account is `client_revoked` until a sign-in or a sync succeeds |
-| `tracker.rate_limited` | A 429. `seconds` is given where the service said how long; for MyAnimeList it is always 60 | A sync that was pulling ends. Nothing waits and nothing is sent again |
-| `tracker.network` | No connection, a 5xx, an answer that cannot be read, a proxy that is not valid | Nothing is tried again |
+| `tracker.rate_limited` | A 429. `seconds` is given where the service said how long; else it is 60 | The third refusal of one request. A sync ends, a show that was sent waits |
+| `tracker.network` | No connection, a 5xx, an answer that cannot be read, a proxy that is not valid | A sync ends when the list cannot be read. A show that was sent waits |
 | `tracker.not_on_service` | "Keep mine" for a show the tracker does not have | The conflict stays |
-| `tracker.rejected` | Another 4xx; an error in AniList's answer; an empty token; **no client ID** | Nothing is tried again |
+| `tracker.rejected` | Another 4xx; an error in AniList's answer; an empty token; **no client ID** | A show that was sent waits |
 
 ### Not built yet
 
@@ -658,8 +700,7 @@ should be taken from an older text as a fact.
 | Missing | Today |
 |---|---|
 | Registration of the `moonreel://` link scheme | No package, desktop file or plugin registers it. A sign-in ends by pasting the token or the code |
-| A rate limiter, waiting and retries for tracker requests | Requests go out at once. A 429 ends a pull, or skips one show of a push |
-| A sync at start and after a sign-in; a push of changes made by hand; another try for a push that failed | The first sync comes one interval after the start, or by "Sync now". A failed push is logged |
+| A sync after a sign-in | It comes with the next round, or by "Sync now" |
 | Built-in client IDs | Every user enters an ID of their own. The sign-in button is shown also where none is set |
 | Start and finish dates, notes, custom lists, favourites, the private flag, tags, priority | Not read and not written |
 | MyAnimeList's rewatch count on a pull; starting and ending a rewatch | The list does not ask for `num_times_rewatched`; `is_rewatching` is never sent |
@@ -669,8 +710,6 @@ Also missing:
 - **Kitsu as a tracker.** There is no Kitsu sign-in and no Kitsu list.
 - **A first-sync dialog.** The first sync is an ordinary one: without a link, equal
   progress with two statuses, or two scores that differ, is a conflict.
-- **An event for a conflict** (`moonreel://trackers/conflict`), and a notice outside
-  Settings → Trackers.
 - **A list of shows a tracker does not have.** A show without a MyAnimeList ID is passed
   over silently.
 - **The tracker's name in an error.** The texts of the `tracker.*` codes name

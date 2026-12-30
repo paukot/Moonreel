@@ -59,6 +59,12 @@ impl From<sqlx::Error> for StorageError {
 
 impl From<StorageError> for CommandError {
     fn from(error: StorageError) -> Self {
+        Self::from(&error)
+    }
+}
+
+impl From<&StorageError> for CommandError {
+    fn from(error: &StorageError) -> Self {
         let detail = error.to_string();
         let command_error = match error {
             StorageError::NewerSchema { .. } => Self::new("storage.newer_schema"),

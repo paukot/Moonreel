@@ -7,6 +7,7 @@ pub mod host_text;
 pub mod http;
 pub mod ids;
 pub mod install_kind;
+pub mod limiter;
 pub mod names;
 pub mod paths;
 pub mod picture;

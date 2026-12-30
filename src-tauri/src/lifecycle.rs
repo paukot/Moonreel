@@ -152,6 +152,7 @@ pub fn restart(app: &AppHandle) -> bool {
 /// For a page that has drawn itself. One that is loaded again behind a closed window does not
 /// bring it back.
 pub fn page_is_drawn(app: &AppHandle) {
+    app.state::<StartClock>().page_is_drawn();
     let state = app.state::<AppState>();
     let hidden = state.background().is_hidden();
     if let Some(window) = app.get_webview_window("main")

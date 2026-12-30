@@ -46,6 +46,10 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 
 ### Improved
 
+- A change to your list reaches AniList and MyAnimeList within seconds, also one made by hand. What
+  does not get through is tried again by itself, and Settings, Trackers says what waits, what failed and why.
+- The first sync comes shortly after the start. Lowering the progress of a show on AniList or MyAnimeList
+  lowers it in Moonreel too.
 - One bar at the top takes the place of the two. It is clear over the picture of a show and solid
   elsewhere. Settings and your accounts are in the menu at its end.
 - The built-in player has more keyboard shortcuts: speed, single frames, looping an episode,

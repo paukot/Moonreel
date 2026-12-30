@@ -11,6 +11,8 @@ export const EVENT_NAMES = [
   'moonreel://player/next-offer',
   'moonreel://player/skip-offer',
   'moonreel://player/state',
+  'moonreel://trackers/conflict',
+  'moonreel://trackers/sync',
   'moonreel://updates/app',
 ] as const;
 

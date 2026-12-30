@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use moonreel_common::http::{HttpClient, StatusCode, header};
+use moonreel_common::http::{Response, StatusCode};
 use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
@@ -14,9 +14,12 @@ use serde::Deserialize;
 use serde_json::json;
 use url::Url;
 
+use crate::line::Line;
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_anilist_status, to_anilist_status};
-use crate::{Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
+use crate::{
+    Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError, take_changes,
+};
 
 const DEFAULT_ENDPOINT: &str = "https://graphql.anilist.co";
 const AUTHORIZE_BASE: &str = "https://anilist.co/api/v2/oauth/authorize";
@@ -37,6 +40,23 @@ const LIST_QUERY: &str = "query ($userId: Int!) {
         updatedAt
         media { idMal }
       }
+    }
+  }
+}";
+
+// The one just changed first, so that a reader can stop where it was the last time.
+const CHANGES_QUERY: &str = "query ($userId: Int!, $page: Int!) {
+  Page(page: $page, perPage: 50) {
+    pageInfo { hasNextPage }
+    mediaList(userId: $userId, type: ANIME, sort: UPDATED_TIME_DESC) {
+      id
+      mediaId
+      status
+      progress
+      score(format: POINT_100)
+      repeat
+      updatedAt
+      media { idMal }
     }
   }
 }";
@@ -133,20 +153,20 @@ impl ListEntry {
 }
 
 pub struct AnilistTracker {
-    http: HttpClient,
+    line: Line,
     tokens: Arc<dyn TokenStore>,
     endpoint: String,
     built_in_client_id: Option<String>,
 }
 
 impl AnilistTracker {
-    pub fn new(http: HttpClient, tokens: Arc<dyn TokenStore>) -> Self {
+    pub fn new(line: Line, tokens: Arc<dyn TokenStore>) -> Self {
         let built_in_client_id = option_env!("MOONREEL_ANILIST_CLIENT_ID")
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         Self {
-            http,
+            line,
             tokens,
             endpoint: DEFAULT_ENDPOINT.to_string(),
             built_in_client_id,
@@ -166,7 +186,7 @@ impl AnilistTracker {
     ) -> Result<T, TrackerError> {
         self.graphql_optional(token, query, variables)
             .await?
-            .ok_or_else(|| TrackerError::Rejected("AniList found nothing".into()))
+            .ok_or_else(found_nothing)
     }
 
     /// None when AniList says "Not Found": what was asked for does not exist.
@@ -176,74 +196,15 @@ impl AnilistTracker {
         query: &str,
         variables: serde_json::Value,
     ) -> Result<Option<T>, TrackerError> {
-        let req = self
-            .http
-            .post(&self.endpoint)
-            .map_err(|err| TrackerError::Network(err.to_string()))?
-            .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .json(&json!({ "query": query, "variables": variables }));
-        let resp = req
-            .send()
-            .await
-            .map_err(|err| TrackerError::Network(err.to_string()))?;
-        let status = resp.status();
-        if status == StatusCode::UNAUTHORIZED {
-            return Err(TrackerError::AuthExpired("AniList returned 401".into()));
-        }
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            let retry_after_s = resp
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.parse::<u64>().ok());
-            return Err(TrackerError::RateLimited { retry_after_s });
-        }
-        if status.is_server_error() {
-            return Err(TrackerError::Network(format!(
-                "AniList server error: {status}"
-            )));
-        }
-        if status == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        if !status.is_success() {
-            let body = resp.text().await.unwrap_or_default();
-            return Err(TrackerError::Rejected(format!(
-                "AniList HTTP {status}: {body}"
-            )));
-        }
-
-        #[derive(Deserialize)]
-        struct Envelope<D> {
-            data: Option<D>,
-            errors: Option<Vec<GqlError>>,
-        }
-        #[derive(Deserialize)]
-        struct GqlError {
-            message: String,
-            status: Option<u16>,
-        }
-
-        let env: Envelope<T> = resp
-            .json()
-            .await
-            .map_err(|err| TrackerError::Network(format!("AniList JSON decode: {err}")))?;
-        if let Some(errors) = env.errors
-            && !errors.is_empty()
-        {
-            if errors.iter().all(|e| e.status == Some(404)) {
-                return Ok(None);
-            }
-            let joined = errors
-                .into_iter()
-                .map(|e| e.message)
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(TrackerError::Rejected(joined));
-        }
-        env.data
-            .map(Some)
-            .ok_or_else(|| TrackerError::Rejected("AniList returned empty data".into()))
+        let body = json!({ "query": query, "variables": variables });
+        let resp = self
+            .line
+            .send(|http| {
+                let request = http.post(&self.endpoint)?;
+                Ok(request.bearer_auth(token).json(&body))
+            })
+            .await?;
+        read(resp).await
     }
 
     async fn bearer(&self) -> Result<String, TrackerError> {
@@ -252,6 +213,69 @@ impl AnilistTracker {
             .map(|t| t.access_token)
             .ok_or_else(|| TrackerError::AuthExpired("not signed in to AniList".into()))
     }
+}
+
+fn found_nothing() -> TrackerError {
+    TrackerError::Rejected("AniList found nothing".into())
+}
+
+fn user_id(account: &TrackerAccount) -> Result<i64, TrackerError> {
+    let id = account.user_id.parse();
+    id.map_err(|_| TrackerError::Rejected("invalid AniList user_id".into()))
+}
+
+/// The data of an answer. None when AniList says "Not Found".
+async fn read<T: for<'de> Deserialize<'de>>(resp: Response) -> Result<Option<T>, TrackerError> {
+    let status = resp.status();
+    if status == StatusCode::UNAUTHORIZED {
+        return Err(TrackerError::AuthExpired("AniList returned 401".into()));
+    }
+    if status.is_server_error() {
+        return Err(TrackerError::Network(format!(
+            "AniList server error: {status}"
+        )));
+    }
+    if status == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        return Err(TrackerError::Rejected(format!(
+            "AniList HTTP {status}: {body}"
+        )));
+    }
+
+    #[derive(Deserialize)]
+    struct Envelope<D> {
+        data: Option<D>,
+        errors: Option<Vec<GqlError>>,
+    }
+    #[derive(Deserialize)]
+    struct GqlError {
+        message: String,
+        status: Option<u16>,
+    }
+
+    let env: Envelope<T> = resp
+        .json()
+        .await
+        .map_err(|err| TrackerError::Network(format!("AniList JSON decode: {err}")))?;
+    if let Some(errors) = env.errors
+        && !errors.is_empty()
+    {
+        if errors.iter().all(|e| e.status == Some(404)) {
+            return Ok(None);
+        }
+        let joined = errors
+            .into_iter()
+            .map(|e| e.message)
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(TrackerError::Rejected(joined));
+    }
+    env.data
+        .map(Some)
+        .ok_or_else(|| TrackerError::Rejected("AniList returned empty data".into()))
 }
 
 #[async_trait]
@@ -315,7 +339,15 @@ impl Tracker for AnilistTracker {
             name: String,
         }
 
-        let data: ViewerData = self.graphql(&access_token, VIEWER_QUERY, json!({})).await?;
+        let body = json!({ "query": VIEWER_QUERY });
+        let resp = self
+            .line
+            .send_now(|http| {
+                let request = http.post(&self.endpoint)?;
+                Ok(request.bearer_auth(&access_token).json(&body))
+            })
+            .await?;
+        let data: ViewerData = read(resp).await?.ok_or_else(found_nothing)?;
         set_tokens_async(
             &self.tokens,
             TrackerKind::Anilist,
@@ -343,10 +375,7 @@ impl Tracker for AnilistTracker {
 
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
         let token = self.bearer().await?;
-        let user_id: i64 = account
-            .user_id
-            .parse()
-            .map_err(|_| TrackerError::Rejected("invalid AniList user_id".into()))?;
+        let user_id = user_id(account)?;
 
         #[derive(Deserialize)]
         struct CollectionData {
@@ -375,16 +404,51 @@ impl Tracker for AnilistTracker {
         Ok(out)
     }
 
+    async fn fetch_changes(
+        &self,
+        account: &TrackerAccount,
+        since: i64,
+    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+        let token = self.bearer().await?;
+        let user_id = user_id(account)?;
+
+        #[derive(Deserialize)]
+        struct PageData {
+            #[serde(rename = "Page")]
+            page: ListPage,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct ListPage {
+            page_info: PageInfo,
+            media_list: Vec<ListEntry>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct PageInfo {
+            has_next_page: Option<bool>,
+        }
+
+        let mut out = Vec::new();
+        for page in 1.. {
+            let variables = json!({ "userId": user_id, "page": page });
+            let data: PageData = self.graphql(&token, CHANGES_QUERY, variables).await?;
+            let more = data.page.page_info.has_next_page == Some(true);
+            let entries = data.page.media_list.into_iter().map(ListEntry::into_remote);
+            if !take_changes(&mut out, entries, since) || !more {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
     async fn fetch_entry(
         &self,
         account: &TrackerAccount,
         media_id: &str,
     ) -> Result<Option<RemoteEntry>, TrackerError> {
         let token = self.bearer().await?;
-        let user_id: i64 = account
-            .user_id
-            .parse()
-            .map_err(|_| TrackerError::Rejected("invalid AniList user_id".into()))?;
+        let user_id = user_id(account)?;
         let media_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
 
         #[derive(Deserialize)]

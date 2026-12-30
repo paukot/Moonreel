@@ -53,13 +53,13 @@ fails shows nothing, and a tracker's error text names no tracker
 | A picture cannot be loaded | The placeholder stays; the next visit tries again |
 | The keychain cannot be used | Keeps the tokens in a file only the user can read, and moves them into the keychain when it answers again ([07](07-data-and-storage.md#secrets)) |
 | A MyAnimeList token ends within a minute | Asks for a new one before the request |
+| A tracker answers 429 | Waits as long as it is told, then goes on. A third refusal of one request is `tracker.rate_limited` ([08](08-metadata-and-trackers.md#rate-limit)) |
+| A change does not reach a tracker | Tries again after 1 min, 5 min, 30 min and 2 h, then daily for 7 days ([08](08-metadata-and-trackers.md#what-waits)) |
 | The page's process dies | Loads the page again ([Crashes](#crashes)) |
 | "Delete all data" was cut off | Finishes it at the next start, before anything is opened |
 | The log level `debug` has lasted 24 hours | Sets it back to `info` |
 
-Nothing else is repeated. A request to a tracker that fails is not sent again and is not
-slowed down after a 429: the next sync, at most `trackers.pull_interval_min` later, is the
-retry ([08](08-metadata-and-trackers.md#not-built-yet)).
+Nothing else is repeated.
 
 ## Catalogue
 

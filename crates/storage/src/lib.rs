@@ -18,6 +18,7 @@ mod library;
 mod local_library;
 mod migrate;
 mod notifications;
+mod outbox;
 mod progress;
 mod recovery;
 mod replace;
@@ -48,6 +49,7 @@ pub use local_library::{
     LocalMediaFile, MatchStatus, MediaFileKind, NewLocalGroup, NewLocalMediaFile,
 };
 pub use notifications::{Notice, StoredNotification};
+pub use outbox::{OutboxAction, OutboxRow, PullState};
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
 };

@@ -194,6 +194,7 @@ pub fn catalog(
         http: Some(HttpClient::for_tests(&address.to_string()).unwrap()),
         endpoint: format!("http://{address}/graphql"),
         aniskip: format!("http://{address}"),
+        limiter: moonreel_common::limiter::Limiter::default(),
         images: folder.path().join("images"),
     })
 }

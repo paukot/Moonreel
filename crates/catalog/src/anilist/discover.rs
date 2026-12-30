@@ -9,10 +9,10 @@ use serde_json::{Map, Value, json};
 use ts_rs::TS;
 
 use super::client::AnilistClient;
-use super::limiter::Priority;
 use super::model::Media;
 use super::queries;
 use crate::CatalogError;
+use moonreel_common::limiter::Priority;
 
 /// Shows on one page of the filtered catalog.
 const PER_PAGE: u32 = 50;

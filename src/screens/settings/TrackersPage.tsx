@@ -20,8 +20,10 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { showToast } from '../../components/ui/toasts';
 import { catalogQuery } from '../../features/show/show';
-import { timeAgo } from '../../features/time';
+import { trackerAccountsQuery, trackerConflictsQuery } from '../../features/trackers/queries';
+import { useSyncStore } from '../../features/trackers/syncStore';
 import { SliderRow, SwitchRow } from './rows';
+import { SyncState } from './SyncState';
 
 const SERVICES: readonly { kind: TrackerKind; labelKey: 'trackers.anilist' | 'trackers.mal'; redirect: string }[] = [
   { kind: 'anilist', labelKey: 'trackers.anilist', redirect: 'moonreel://auth/anilist' },
@@ -31,14 +33,8 @@ const SERVICES: readonly { kind: TrackerKind; labelKey: 'trackers.anilist' | 'tr
 export function TrackersPage() {
   const { t } = useTranslation('settings');
   const client = useQueryClient();
-  const status = useQuery({
-    queryKey: ['trackers', 'status'],
-    queryFn: () => commands.trackers_status(),
-  });
-  const conflicts = useQuery({
-    queryKey: ['trackers', 'conflicts'],
-    queryFn: () => commands.trackers_conflicts_list(),
-  });
+  const status = useQuery(trackerAccountsQuery);
+  const conflicts = useQuery(trackerConflictsQuery);
 
   const resolveConflict = useMutation({
     mutationFn: ({ id, choice }: { id: number; choice: 'local' | 'remote' }) =>
@@ -207,6 +203,7 @@ function TrackerCard({
   const [clientIdDirty, setClientIdDirty] = useState(false);
   const [pendingLogin, setPendingLogin] = useState<LoginStart | null>(null);
   const [credential, setCredential] = useState('');
+  const isRunning = useSyncStore((state) => Boolean(state[kind]));
   const effectiveClientId = clientIdDirty ? clientId : (account?.client_id ?? clientId);
 
   const onError = (err: unknown) => {
@@ -329,7 +326,10 @@ function TrackerCard({
         });
       }
     },
-    onError,
+    // Why a sync did not reach its end stands in the card.
+    onError: (err) => {
+      if (!toIpcError(err).code.startsWith('tracker.')) onError(err);
+    },
   });
 
   const disconnect = useMutation({
@@ -354,23 +354,11 @@ function TrackerCard({
                 <Badge icon={<CircleAlert />}>{t('trackers.client_revoked')}</Badge>
               )}
             </div>
-            {account && (
-              <p className="text-caption text-text-muted">
-                {account.last_synced_at
-                  ? t('trackers.last_synced', { when: timeAgo(account.last_synced_at) })
-                  : t('trackers.never_synced')}
-              </p>
-            )}
           </div>
 
           {account && (
             <div className="flex items-center gap-2">
-              <Button
-                variant="primary"
-                icon={<RefreshCw />}
-                loading={syncNow.isPending}
-                onClick={() => syncNow.mutate()}
-              >
+              <Button icon={<RefreshCw />} loading={syncNow.isPending || isRunning} onClick={() => syncNow.mutate()}>
                 {t('trackers.sync_now')}
               </Button>
               <Button
@@ -384,6 +372,8 @@ function TrackerCard({
             </div>
           )}
         </div>
+
+        {account && <SyncState account={account} service={serviceName} />}
 
         {!account && (
           <div className="flex flex-col gap-3">

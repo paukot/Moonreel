@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Two-way tracker synchronization, background watch push, and conflict resolution orchestration
-//! (docs/08-metadata-and-trackers.md, Sync). Lives in `crates/trackers` per G51.
+//! Brings the watchlist here and the list on one tracker in step, show by show
+//! (docs/08-metadata-and-trackers.md, Sync). When that happens is up to the service.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
+use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId};
-use moonreel_common::time::unix_now;
 use moonreel_storage::{
-    Database, LibraryEntry, LibraryPatch, LibraryRules, LibraryStatus, TrackerAccount,
-    TrackerAccountStatus, TrackerKind, TrackerLink,
+    Database, LibraryEntry, LibraryPatch, LibraryRules, LibraryStatus, OutboxAction, OutboxRow,
+    PullState, SyncConflictRow, TrackerAccount, TrackerAccountStatus, TrackerKind, TrackerLink,
 };
 
+use crate::outbox::retry_at;
 use crate::sync::{
     LocalEntrySnapshot, SyncDecision, reconcile_entry_with_options, score_matches, status_key,
 };
@@ -19,516 +20,574 @@ use crate::{
     Change, ConflictChoice, EntryPatch, MalIdLookup, RemoteEntry, SyncReport, Tracker, TrackerError,
 };
 
-/// Runs a full two-way sync for one connected tracker. `lookup` is asked for the AniList IDs
-/// of the entries that MyAnimeList names and the database does not know.
-pub async fn sync_tracker(
-    db: &Database,
-    client: &dyn Tracker,
-    lookup: &dyn MalIdLookup,
-    tracker: TrackerKind,
-    rules: LibraryRules,
-    sync_scores: bool,
-) -> Result<SyncReport, TrackerError> {
-    let Some(account) = db.tracker_account_get(tracker).await? else {
-        return Err(TrackerError::AuthExpired("tracker is not connected".into()));
-    };
-    let remote_list = match client.fetch_list(&account).await {
-        Ok(list) => list,
-        Err(TrackerError::AuthExpired(msg)) => {
-            let _ = db
-                .tracker_account_set_status(tracker, TrackerAccountStatus::NeedsAuth)
-                .await;
-            return Err(TrackerError::AuthExpired(msg));
-        }
-        Err(TrackerError::ClientRevoked(msg)) => {
-            let _ = db
-                .tracker_account_set_status(tracker, TrackerAccountStatus::ClientRevoked)
-                .await;
-            return Err(TrackerError::ClientRevoked(msg));
-        }
-        Err(err) => return Err(err),
-    };
+/// How old the last reading of the whole list may be before a sync reads all of it again: only
+/// that shows what was deleted on the tracker.
+const WHOLE_LIST_EVERY_S: i64 = 24 * 60 * 60;
+/// So many shows that fail one after another end a sync: it is not the shows then.
+const FAILURES_IN_A_ROW: u32 = 3;
 
-    let links = db.tracker_links_list(tracker).await?;
-    let link_map: HashMap<AnilistId, TrackerLink> =
-        links.into_iter().map(|l| (l.anilist_id, l)).collect();
+/// How much of the tracker's list a sync reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pull {
+    Whole,
+    /// What was changed there since the last sync, where that is enough.
+    Changes,
+}
 
-    let mut local_map: HashMap<AnilistId, LocalEntrySnapshot> = HashMap::new();
-    for status in [
-        LibraryStatus::Watching,
-        LibraryStatus::Planning,
-        LibraryStatus::Completed,
-        LibraryStatus::Paused,
-        LibraryStatus::Dropped,
-    ] {
-        let rows = db.library_list(status).await?;
-        for item in rows.entries {
-            local_map.insert(item.anilist_id, snapshot(&item.entry));
+/// What a sync tells while it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// So many of the shows were compared.
+    Progress { done: u32, total: u32 },
+    /// A show needs the user, who has not been told of it before.
+    Conflict(AnilistId),
+    /// Watched marks of the show were taken away.
+    Lowered(AnilistId),
+}
+
+/// What one look at a show came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settled {
+    Nothing,
+    Pushed,
+    Pulled,
+    Merged,
+    Conflict,
+}
+
+impl Settled {
+    /// Whether the watchlist here is another one now.
+    pub fn changed_here(self) -> bool {
+        matches!(self, Self::Pulled | Self::Merged)
+    }
+}
+
+/// One connected account, and what a sync with it needs.
+pub struct Syncing<'a> {
+    pub db: &'a Database,
+    pub client: &'a dyn Tracker,
+    pub account: &'a TrackerAccount,
+    /// Asked for the AniList IDs of the entries that MyAnimeList names and the database does not
+    /// know.
+    pub lookup: &'a dyn MalIdLookup,
+    pub rules: LibraryRules,
+    pub sync_scores: bool,
+    pub now: &'a (dyn Fn() -> i64 + Send + Sync),
+    pub tell: &'a (dyn Fn(Step) + Send + Sync),
+}
+
+impl Syncing<'_> {
+    /// A sync of everything.
+    pub async fn run(&self, pull: Pull) -> Result<SyncReport, TrackerError> {
+        let result = self.compare_all(pull).await;
+        if let Err(error) = &result {
+            self.note_auth_failure(error).await;
         }
+        result
     }
 
-    let (remote_map, unmatched) = by_anilist_id(db, lookup, &link_map, remote_list).await?;
+    async fn compare_all(&self, pull: Pull) -> Result<SyncReport, TrackerError> {
+        let tracker = self.account.tracker;
+        let began = (self.now)();
+        let before = self.db.pull_state(tracker).await?;
+        let since = before.pulled_through.filter(|_| {
+            pull == Pull::Changes
+                && before
+                    .full_pull_at
+                    .is_some_and(|at| began - at < WHOLE_LIST_EVERY_S)
+        });
+        let listed = match since {
+            Some(since) => self.client.fetch_changes(self.account, since).await?,
+            None => self.client.fetch_list(self.account).await?,
+        };
+        let newest = listed.iter().filter_map(|entry| entry.updated_at).max();
 
-    let mut all_ids: Vec<AnilistId> = local_map
-        .keys()
-        .chain(remote_map.keys())
-        .chain(link_map.keys())
-        .copied()
-        .collect();
-    all_ids.sort_unstable();
-    all_ids.dedup();
+        let links = self.db.tracker_links_list(tracker).await?;
+        let links: HashMap<AnilistId, TrackerLink> = links
+            .into_iter()
+            .map(|link| (link.anilist_id, link))
+            .collect();
+        let here = self.entries_here().await?;
+        let outbox = self.db.outbox(tracker).await?;
+        let outbox: HashMap<AnilistId, OutboxRow> = outbox
+            .into_iter()
+            .map(|row| (row.anilist_id, row))
+            .collect();
+        let (remote, unmatched) = by_anilist_id(self.db, self.lookup, &links, listed).await?;
 
-    let now = unix_now();
-    let mut report = SyncReport {
-        tracker: Some(tracker),
-        unmatched,
-        ..SyncReport::default()
-    };
+        let mut ids: BTreeSet<AnilistId> = remote.keys().copied().collect();
+        if since.is_none() {
+            ids.extend(here.keys());
+            ids.extend(links.keys());
+        } else {
+            for id in here.keys() {
+                // What waits for another try has a time of its own.
+                if !outbox.contains_key(id) && has_news(self.db, tracker, *id).await? {
+                    ids.insert(*id);
+                }
+            }
+        }
 
-    for id in all_ids {
-        let loc = local_map.get(&id);
-        let rem = remote_map.get(&id);
-        let prev = link_map.get(&id);
-
-        match reconcile_entry_with_options(tracker, loc, rem, prev, sync_scores) {
-            SyncDecision::Noop => {}
-            SyncDecision::PushLocal => {
-                if let Some(local_snap) = loc {
-                    let Some(media_id) = resolve_remote_media_id(db, tracker, id, prev, rem).await
-                    else {
-                        continue;
-                    };
-                    let patch = EntryPatch {
-                        status: local_snap.status,
-                        progress: local_snap.progress,
-                        score: score_to_push(local_snap.score, sync_scores),
-                        started_on: None,
-                        finished_on: None,
-                        rewatches: rewatches_to_push(local_snap.rewatches, rem),
-                        rewatching: rem.is_some_and(|r| r.rewatching),
-                    };
-                    match client.upsert(&account, &media_id, &patch).await {
-                        Ok(saved) => {
-                            db.tracker_link_upsert(&TrackerLink {
-                                tracker,
-                                anilist_id: id,
-                                remote_media_id: saved.media_id,
-                                remote_entry_id: saved.entry_id,
-                                remote_status: status_key(saved.status).to_string(),
-                                remote_progress: saved.progress,
-                                remote_score: saved.score,
-                                synced_local_updated_at: local_snap.updated_at,
-                                local_removed: false,
-                            })
-                            .await?;
-                            report.pushed += 1;
-                        }
-                        Err(TrackerError::AuthExpired(detail)) => {
-                            let _ = db
-                                .tracker_account_set_status(
-                                    tracker,
-                                    TrackerAccountStatus::NeedsAuth,
-                                )
-                                .await;
-                            return Err(TrackerError::AuthExpired(detail));
-                        }
-                        Err(TrackerError::ClientRevoked(detail)) => {
-                            let _ = db
-                                .tracker_account_set_status(
-                                    tracker,
-                                    TrackerAccountStatus::ClientRevoked,
-                                )
-                                .await;
-                            return Err(TrackerError::ClientRevoked(detail));
-                        }
-                        Err(err) => {
-                            tracing::warn!(
-                                tracker = ?tracker,
-                                anilist_id = id.0,
-                                %err,
-                                "tracker push failed during sync"
-                            );
-                        }
+        let mut report = SyncReport {
+            tracker: Some(tracker),
+            unmatched,
+            ..SyncReport::default()
+        };
+        let total = u32::try_from(ids.len()).unwrap_or(u32::MAX);
+        let mut in_a_row = 0;
+        for (done, id) in (0..).zip(ids) {
+            (self.tell)(Step::Progress { done, total });
+            let row = outbox.get(&id);
+            if row.is_some_and(|row| row.action == OutboxAction::Delete) {
+                continue;
+            }
+            // An entry that is not listed is flagged, or came just now and is pushed by itself.
+            if !here.contains_key(&id) && self.db.library_entry(id).await?.is_some() {
+                continue;
+            }
+            let settled = match remote.get(&id) {
+                None if since.is_some() => self.settle_alone(id).await,
+                entry => self.settle(id, links.get(&id), entry).await,
+            };
+            match settled {
+                Ok(settled) => {
+                    in_a_row = 0;
+                    match settled {
+                        Settled::Nothing => {}
+                        Settled::Pushed => report.pushed += 1,
+                        Settled::Pulled => report.pulled += 1,
+                        Settled::Merged => report.merged += 1,
+                        Settled::Conflict => report.conflicts += 1,
+                    }
+                    if let Some(row) = row {
+                        self.db.outbox_done(tracker, id, row.version).await?;
+                    }
+                }
+                Err(error) if ends_a_sync(&error) => return Err(error),
+                Err(error) => {
+                    self.failed(id, row, &error).await?;
+                    in_a_row += 1;
+                    if in_a_row == FAILURES_IN_A_ROW {
+                        return Err(error);
                     }
                 }
             }
-            SyncDecision::ApplyRemote => {
-                if let Some(remote_entry) = rem {
-                    apply_remote_to_local(db, id, remote_entry, rules, sync_scores, now).await?;
-                    db.tracker_link_upsert(&TrackerLink {
-                        tracker,
-                        anilist_id: id,
-                        remote_media_id: remote_entry.media_id.clone(),
-                        remote_entry_id: remote_entry.entry_id.clone(),
-                        remote_status: status_key(remote_entry.status).to_string(),
-                        remote_progress: remote_entry.progress,
-                        remote_score: remote_entry.score,
-                        synced_local_updated_at: now,
-                        local_removed: false,
-                    })
-                    .await?;
-                    report.pulled += 1;
-                }
+        }
+
+        let state = PullState {
+            pulled_through: newest.or(before.pulled_through).or(Some(0)),
+            full_pull_at: if since.is_none() {
+                Some(began)
+            } else {
+                before.full_pull_at
+            },
+        };
+        self.db.set_pull_state(tracker, state).await?;
+        self.db
+            .tracker_account_mark_synced(tracker, (self.now)())
+            .await?;
+        Ok(report)
+    }
+
+    /// When each entry of the watchlist was changed. Flagged shows are not among them.
+    async fn entries_here(&self) -> Result<HashMap<AnilistId, i64>, TrackerError> {
+        let mut here = HashMap::new();
+        for status in [
+            LibraryStatus::Watching,
+            LibraryStatus::Planning,
+            LibraryStatus::Completed,
+            LibraryStatus::Paused,
+            LibraryStatus::Dropped,
+        ] {
+            let rows = self.db.library_list(status).await?;
+            let rows = rows.entries.into_iter();
+            here.extend(rows.map(|row| (row.anilist_id, row.entry.updated_at)));
+        }
+        Ok(here)
+    }
+
+    /// Notes that a show failed, and when it is tried again.
+    pub(crate) async fn failed(
+        &self,
+        id: AnilistId,
+        row: Option<&OutboxRow>,
+        error: &TrackerError,
+    ) -> Result<(), TrackerError> {
+        let tracker = self.account.tracker;
+        tracing::warn!(?tracker, anilist_id = id.0, %error, "a show was not synced");
+        let now = (self.now)();
+        let (version, attempts) = match row {
+            Some(row) => (row.version, row.attempts),
+            None => {
+                let action = OutboxAction::Push;
+                (self.db.outbox_put(tracker, id, action, now).await?, 0)
             }
-            SyncDecision::MergeBoth {
-                status,
-                progress,
-                score,
-            } => {
-                let Some(media_id) = resolve_remote_media_id(db, tracker, id, prev, rem).await
-                else {
-                    continue;
+        };
+        let code = CommandError::from(error).code;
+        self.db
+            .outbox_failed(tracker, id, version, &code, retry_at(attempts + 1, now))
+            .await?;
+        Ok(())
+    }
+
+    /// Brings one show in step, whose entry on the tracker is read first. Without anything new
+    /// here nobody is asked.
+    pub async fn settle_alone(&self, id: AnilistId) -> Result<Settled, TrackerError> {
+        let tracker = self.account.tracker;
+        if !has_news(self.db, tracker, id).await? {
+            return Ok(Settled::Nothing);
+        }
+        let link = self.db.tracker_link(tracker, id).await?;
+        let Some(media_id) = media_id_of(self.db, tracker, id, link.as_ref(), None).await else {
+            return Ok(Settled::Nothing);
+        };
+        let remote = self.client.fetch_entry(self.account, &media_id).await?;
+        self.settle(id, link.as_ref(), remote.as_ref()).await
+    }
+
+    /// Does for one show what the table of docs/08 says.
+    async fn settle(
+        &self,
+        id: AnilistId,
+        link: Option<&TrackerLink>,
+        remote: Option<&RemoteEntry>,
+    ) -> Result<Settled, TrackerError> {
+        let tracker = self.account.tracker;
+        // Read here and not when the sync began, which can be a while ago.
+        let entry = self.db.library_entry(id).await?;
+        let local = entry.as_ref().map(snapshot);
+        let decision =
+            reconcile_entry_with_options(tracker, local.as_ref(), remote, link, self.sync_scores);
+        let settled = match (decision, &local) {
+            (SyncDecision::Noop, Some(local)) => {
+                if let Some(remote) = remote
+                    && link.is_none_or(|link| !is_current(link, local, remote))
+                {
+                    let link = link_to(tracker, id, remote, local.updated_at);
+                    self.db.tracker_link_upsert(&link).await?;
+                    self.db.sync_conflict_settled(tracker, id).await?;
+                }
+                return Ok(Settled::Nothing);
+            }
+            (SyncDecision::PushLocal, Some(local)) => {
+                let Some(media_id) = media_id_of(self.db, tracker, id, link, remote).await else {
+                    return Ok(Settled::Nothing);
+                };
+                let patch = EntryPatch {
+                    status: local.status,
+                    progress: local.progress,
+                    score: score_to_push(local.score, self.sync_scores),
+                    started_on: None,
+                    finished_on: None,
+                    rewatches: rewatches_to_push(local.rewatches, remote),
+                    rewatching: remote.is_some_and(|remote| remote.rewatching),
+                };
+                if let Some(remote) = remote.filter(|remote| self.says(remote, &patch)) {
+                    let link = link_to(tracker, id, remote, local.updated_at);
+                    self.db.tracker_link_upsert(&link).await?;
+                    return Ok(Settled::Nothing);
+                }
+                let saved = self.client.upsert(self.account, &media_id, &patch).await?;
+                let link = link_to(tracker, id, &saved, local.updated_at);
+                self.db.tracker_link_upsert(&link).await?;
+                Settled::Pushed
+            }
+            (SyncDecision::ApplyRemote, _) => {
+                let Some(remote) = remote else {
+                    return Ok(Settled::Nothing);
+                };
+                self.apply(id, entry.as_ref(), remote).await?;
+                Settled::Pulled
+            }
+            (
+                SyncDecision::MergeBoth {
+                    status,
+                    progress,
+                    score,
+                },
+                Some(local),
+            ) => {
+                let Some(remote) = remote else {
+                    return Ok(Settled::Nothing);
                 };
                 let patch = EntryPatch {
                     status,
                     progress,
                     // A merged score is one that either side has: it takes none away.
-                    score: score_to_push(score, sync_scores),
+                    score: score_to_push(score, self.sync_scores),
                     started_on: None,
                     finished_on: None,
-                    rewatches: rewatches_to_push(loc.map_or(0, |l| l.rewatches), rem),
-                    rewatching: rem.is_some_and(|r| r.rewatching),
+                    rewatches: rewatches_to_push(local.rewatches, Some(remote)),
+                    rewatching: remote.rewatching,
                 };
-                match client.upsert(&account, &media_id, &patch).await {
-                    Ok(saved) => {
-                        apply_remote_to_local(db, id, &saved, rules, sync_scores, now).await?;
-                        db.tracker_link_upsert(&TrackerLink {
-                            tracker,
-                            anilist_id: id,
-                            remote_media_id: saved.media_id,
-                            remote_entry_id: saved.entry_id,
-                            remote_status: status_key(saved.status).to_string(),
-                            remote_progress: saved.progress,
-                            remote_score: saved.score,
-                            synced_local_updated_at: now,
-                            local_removed: false,
-                        })
-                        .await?;
-                        report.merged += 1;
-                    }
-                    Err(TrackerError::AuthExpired(detail)) => {
-                        let _ = db
-                            .tracker_account_set_status(tracker, TrackerAccountStatus::NeedsAuth)
-                            .await;
-                        return Err(TrackerError::AuthExpired(detail));
-                    }
-                    Err(TrackerError::ClientRevoked(detail)) => {
-                        let _ = db
-                            .tracker_account_set_status(
-                                tracker,
-                                TrackerAccountStatus::ClientRevoked,
-                            )
-                            .await;
-                        return Err(TrackerError::ClientRevoked(detail));
-                    }
-                    Err(err) => {
-                        tracing::warn!(
-                            tracker = ?tracker,
-                            anilist_id = id.0,
-                            %err,
-                            "tracker merge upsert failed during sync"
-                        );
-                    }
+                if self.says(remote, &patch) {
+                    self.apply(id, entry.as_ref(), remote).await?;
+                    Settled::Pulled
+                } else {
+                    let media_id = &remote.media_id;
+                    let saved = self.client.upsert(self.account, media_id, &patch).await?;
+                    self.apply(id, entry.as_ref(), &saved).await?;
+                    Settled::Merged
                 }
             }
-            SyncDecision::Conflict(kind) => {
-                let local_json = serde_json::to_string(&loc).unwrap_or_else(|_| "{}".into());
-                let remote_json = rem.and_then(|r| serde_json::to_string(r).ok());
-                db.sync_conflict_upsert(
-                    tracker,
-                    id,
-                    kind,
-                    &local_json,
-                    remote_json.as_deref(),
-                    now,
-                )
-                .await?;
-                report.conflicts += 1;
-            }
-        }
-    }
-
-    db.tracker_account_mark_synced(tracker, now).await?;
-    Ok(report)
-}
-
-/// Pushes a show's entry to one connected tracker after something was watched. The entry on
-/// the tracker is read first: nothing is sent when it is further on, when both sides changed
-/// in a way only a full sync can settle, or when there is nothing new to send.
-pub async fn push_show_to_tracker(
-    db: &Database,
-    client: &dyn Tracker,
-    account: &TrackerAccount,
-    anilist_id: AnilistId,
-    sync_scores: bool,
-) {
-    if let Err(err) = push_show(db, client, account, anilist_id, sync_scores).await {
-        note_auth_failure(db, account.tracker, &err).await;
-        tracing::warn!(tracker = ?account.tracker, %err, "background tracker push failed");
-    }
-}
-
-async fn push_show(
-    db: &Database,
-    client: &dyn Tracker,
-    account: &TrackerAccount,
-    anilist_id: AnilistId,
-    sync_scores: bool,
-) -> Result<(), TrackerError> {
-    let tracker = account.tracker;
-    let Some(entry) = db.library_entry(anilist_id).await? else {
-        return Ok(());
-    };
-    let local = snapshot(&entry);
-    let link = link_of(db, tracker, anilist_id).await?;
-    // Most calls follow a saved position, which changes nothing a tracker holds: those end
-    // here, without a request.
-    if let Some(link) = link.as_ref().filter(|link| !link.local_removed)
-        && (local.updated_at <= link.synced_local_updated_at
-            || same_as_synced(tracker, &local, link, sync_scores))
-    {
-        return Ok(());
-    }
-    let Some(media_id) =
-        resolve_remote_media_id(db, tracker, anilist_id, link.as_ref(), None).await
-    else {
-        return Ok(());
-    };
-    let remote = client.fetch_entry(account, &media_id).await?;
-    if remote.as_ref().is_some_and(|r| r.progress > local.progress) {
-        return Ok(());
-    }
-
-    let decision = reconcile_entry_with_options(
-        tracker,
-        Some(&local),
-        remote.as_ref(),
-        link.as_ref(),
-        sync_scores,
-    );
-    let score = match decision {
-        SyncDecision::PushLocal => score_to_push(local.score, sync_scores),
-        // The status and progress here stand, and the score is the tracker's to keep.
-        SyncDecision::MergeBoth {
-            status, progress, ..
-        } if status == local.status && progress == local.progress => Change::Keep,
-        SyncDecision::Noop => {
-            if let (None, Some(remote)) = (&link, &remote) {
-                db.tracker_link_upsert(&link_to(tracker, anilist_id, remote, entry.updated_at))
+            (SyncDecision::Conflict(kind), _) => {
+                let local_json = serde_json::to_string(&local).unwrap_or_else(|_| "{}".into());
+                let remote_json = remote.and_then(|entry| serde_json::to_string(entry).ok());
+                let new = self
+                    .db
+                    .sync_conflict_upsert(
+                        tracker,
+                        id,
+                        kind,
+                        &local_json,
+                        remote_json.as_deref(),
+                        (self.now)(),
+                    )
                     .await?;
+                if new {
+                    (self.tell)(Step::Conflict(id));
+                }
+                return Ok(Settled::Conflict);
             }
-            return Ok(());
-        }
-        _ => return Ok(()),
-    };
-    let patch = EntryPatch {
-        status: local.status,
-        progress: local.progress,
-        score,
-        started_on: None,
-        finished_on: None,
-        rewatches: rewatches_to_push(local.rewatches, remote.as_ref()),
-        rewatching: remote.as_ref().is_some_and(|r| r.rewatching),
-    };
-    let saved = client.upsert(account, &media_id, &patch).await?;
-    let mut synced = link_to(tracker, anilist_id, &saved, entry.updated_at);
-    if score == Change::Keep {
-        // The score was not compared. The link keeps the last one both sides agreed on, so
-        // that the next full sync still sees a score that changed on the tracker.
-        synced.remote_score = match &link {
-            Some(link) if !link.local_removed => link.remote_score,
-            _ => local.score,
+            _ => return Ok(Settled::Nothing),
         };
+        self.db.sync_conflict_settled(tracker, id).await?;
+        Ok(settled)
     }
-    db.tracker_link_upsert(&synced).await?;
-    Ok(())
-}
 
-/// Takes a show that left the list here out of one tracker's sync. With `delete_remote` its
-/// entry on the tracker is deleted too. Otherwise, and when the deletion fails, the link is
-/// marked, so that a sync neither brings the show back nor touches the entry on the tracker.
-pub async fn remove_show_from_tracker(
-    db: &Database,
-    client: &dyn Tracker,
-    account: &TrackerAccount,
-    anilist_id: AnilistId,
-    delete_remote: bool,
-) -> Result<(), TrackerError> {
-    let tracker = account.tracker;
-    let link = link_of(db, tracker, anilist_id).await?;
-    if !delete_remote {
-        return mark_removed_here(db, tracker, anilist_id, link).await;
+    /// Whether the entry on the tracker is what a push would make of it.
+    fn says(&self, remote: &RemoteEntry, patch: &EntryPatch) -> bool {
+        let score = match patch.score {
+            Change::Set(score) => score_matches(self.account.tracker, score, remote.score),
+            Change::Keep => true,
+        };
+        remote.status == patch.status
+            && remote.progress == patch.progress
+            && score
+            && patch.rewatches == Change::Keep
     }
-    match delete_remote_entry(db, client, account, anilist_id, link.as_ref()).await {
-        Ok(()) => {
-            db.tracker_link_delete(tracker, anilist_id).await?;
-            Ok(())
-        }
-        Err(err) => {
-            note_auth_failure(db, tracker, &err).await;
-            mark_removed_here(db, tracker, anilist_id, link).await?;
-            Err(err)
-        }
-    }
-}
 
-async fn delete_remote_entry(
-    db: &Database,
-    client: &dyn Tracker,
-    account: &TrackerAccount,
-    anilist_id: AnilistId,
-    link: Option<&TrackerLink>,
-) -> Result<(), TrackerError> {
-    let Some(media_id) = resolve_remote_media_id(db, account.tracker, anilist_id, link, None).await
-    else {
-        return Ok(());
-    };
-    let entry_id = match link.and_then(|link| link.remote_entry_id.clone()) {
-        Some(entry_id) => Some(entry_id),
-        None => match client.fetch_entry(account, &media_id).await? {
-            Some(entry) => entry.entry_id,
-            None => return Ok(()),
-        },
-    };
-    client.delete(account, &media_id, entry_id.as_deref()).await
-}
-
-/// Marks the link of a show as removed here. A show without a link gets one that says only
-/// this, and names no entry.
-async fn mark_removed_here(
-    db: &Database,
-    tracker: TrackerKind,
-    anilist_id: AnilistId,
-    link: Option<TrackerLink>,
-) -> Result<(), TrackerError> {
-    let link = match link {
-        Some(link) => TrackerLink {
-            local_removed: true,
-            ..link
-        },
-        None => TrackerLink {
-            tracker,
-            anilist_id,
-            remote_media_id: resolve_remote_media_id(db, tracker, anilist_id, None, None)
-                .await
-                .unwrap_or_default(),
-            remote_entry_id: None,
-            remote_status: String::new(),
-            remote_progress: 0,
-            remote_score: None,
-            synced_local_updated_at: 0,
-            local_removed: true,
-        },
-    };
-    db.tracker_link_upsert(&link).await?;
-    Ok(())
-}
-
-/// Resolves a stored sync conflict by keeping either local or remote state. Returns the
-/// affected `AnilistId` when local library state changed.
-pub async fn resolve_conflict(
-    db: &Database,
-    client_for: impl FnOnce(TrackerKind) -> Result<std::sync::Arc<dyn Tracker>, TrackerError>,
-    conflict_id: i64,
-    choice: ConflictChoice,
-    rules: LibraryRules,
-    sync_scores: bool,
-) -> Result<Option<AnilistId>, TrackerError> {
-    let conflicts = db.sync_conflicts_list().await?;
-    let Some(conflict) = conflicts.into_iter().find(|c| c.id == conflict_id) else {
-        return Ok(None);
-    };
-    let now = unix_now();
-    let mut changed_show = None;
-
-    match choice {
-        ConflictChoice::Local => {
-            if let (Some(account), Some(entry)) = (
-                db.tracker_account_get(conflict.tracker).await?,
-                db.library_entry(conflict.anilist_id).await?,
-            ) {
-                let client = client_for(conflict.tracker)?;
-                let existing_link = link_of(db, conflict.tracker, conflict.anilist_id).await?;
-                let remote_entry = conflict
-                    .remote_json
-                    .as_deref()
-                    .and_then(|raw| serde_json::from_str::<RemoteEntry>(raw).ok());
-                let Some(media_id) = resolve_remote_media_id(
-                    db,
-                    conflict.tracker,
-                    conflict.anilist_id,
-                    existing_link.as_ref(),
-                    remote_entry.as_ref(),
-                )
-                .await
-                else {
-                    return Err(TrackerError::NotOnService);
-                };
-                let patch = EntryPatch {
-                    status: entry.status,
-                    progress: entry.progress,
-                    score: score_to_push(snapshot(&entry).score, sync_scores),
-                    started_on: None,
-                    finished_on: None,
-                    rewatches: rewatches_to_push(entry.rewatches, remote_entry.as_ref()),
-                    rewatching: remote_entry.as_ref().is_some_and(|r| r.rewatching),
-                };
-                let saved = client.upsert(&account, &media_id, &patch).await?;
-                db.tracker_link_upsert(&TrackerLink {
-                    tracker: conflict.tracker,
-                    anilist_id: conflict.anilist_id,
-                    remote_media_id: saved.media_id,
-                    remote_entry_id: saved.entry_id,
-                    remote_status: status_key(saved.status).to_string(),
-                    remote_progress: saved.progress,
-                    remote_score: saved.score,
-                    synced_local_updated_at: entry.updated_at,
-                    local_removed: false,
-                })
+    /// Takes an entry of the tracker over, in place of `had`, and links the two.
+    async fn apply(
+        &self,
+        id: AnilistId,
+        had: Option<&LibraryEntry>,
+        remote: &RemoteEntry,
+    ) -> Result<(), TrackerError> {
+        let now = (self.now)();
+        // The marks go before the status: a mark puts a paused or planned show back to watching.
+        if remote.progress > 0 {
+            let episodes: Vec<EpisodeNumber> = (1..=remote.progress)
+                .map(|number| EpisodeNumber(number.to_string()))
+                .collect();
+            self.db
+                .set_watched(id, &episodes, true, self.rules, now)
                 .await?;
-            }
         }
-        ConflictChoice::Remote => {
-            if conflict.remote_json.is_none() {
+        // A show that is on no list here keeps what was watched of it.
+        if had.is_some() && self.db.lower_progress(id, remote.progress, now).await? {
+            (self.tell)(Step::Lowered(id));
+        }
+        // A count of rewatches only ever goes up, here as on the tracker.
+        let rewatched_here = had.map_or(0, |entry| entry.rewatches);
+        let patch = LibraryPatch {
+            status: Some(remote.status),
+            score: self.sync_scores.then(|| remote.score.map(u32::from)),
+            rewatches: remote.rewatches.filter(|count| *count > rewatched_here),
+            ..LibraryPatch::default()
+        };
+        self.db.change_library_entry(id, &patch, now).await?;
+        let link = link_to(self.account.tracker, id, remote, now);
+        self.db.tracker_link_upsert(&link).await?;
+        Ok(())
+    }
+
+    /// Deletes the entry of a show that left the list here. One that came back meanwhile is
+    /// brought in step instead.
+    pub async fn delete(&self, id: AnilistId) -> Result<(), TrackerError> {
+        if self.db.library_entry(id).await?.is_some() {
+            return self.settle_alone(id).await.map(drop);
+        }
+        let tracker = self.account.tracker;
+        let link = self.db.tracker_link(tracker, id).await?;
+        let Some(media_id) = media_id_of(self.db, tracker, id, link.as_ref(), None).await else {
+            return Ok(());
+        };
+        let entry_id = match link.and_then(|link| link.remote_entry_id) {
+            Some(entry_id) => Some(entry_id),
+            None => match self.client.fetch_entry(self.account, &media_id).await? {
+                Some(entry) => entry.entry_id,
+                None => return Ok(self.db.tracker_link_delete(tracker, id).await?),
+            },
+        };
+        self.client
+            .delete(self.account, &media_id, entry_id.as_deref())
+            .await?;
+        Ok(self.db.tracker_link_delete(tracker, id).await?)
+    }
+
+    /// Settles a conflict the way the user chose. The show, when its entry here changed.
+    pub async fn resolve(
+        &self,
+        conflict: &SyncConflictRow,
+        choice: ConflictChoice,
+    ) -> Result<Option<AnilistId>, TrackerError> {
+        let result = self.resolve_by(conflict, choice).await;
+        if let Err(error) = &result {
+            self.note_auth_failure(error).await;
+        }
+        result
+    }
+
+    async fn resolve_by(
+        &self,
+        conflict: &SyncConflictRow,
+        choice: ConflictChoice,
+    ) -> Result<Option<AnilistId>, TrackerError> {
+        let tracker = self.account.tracker;
+        let id = conflict.anilist_id;
+        let entry = self.db.library_entry(id).await?;
+        let remote = conflict
+            .remote_json
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<RemoteEntry>(raw).ok());
+        let mut changed = None;
+        match (choice, remote) {
+            (ConflictChoice::Local, remote) => {
+                if let Some(entry) = entry {
+                    let link = self.db.tracker_link(tracker, id).await?;
+                    let media_id =
+                        media_id_of(self.db, tracker, id, link.as_ref(), remote.as_ref()).await;
+                    let media_id = media_id.ok_or(TrackerError::NotOnService)?;
+                    let local = snapshot(&entry);
+                    let patch = EntryPatch {
+                        status: local.status,
+                        progress: local.progress,
+                        score: score_to_push(local.score, self.sync_scores),
+                        started_on: None,
+                        finished_on: None,
+                        rewatches: rewatches_to_push(local.rewatches, remote.as_ref()),
+                        rewatching: remote.as_ref().is_some_and(|remote| remote.rewatching),
+                    };
+                    let saved = self.client.upsert(self.account, &media_id, &patch).await?;
+                    let link = link_to(tracker, id, &saved, local.updated_at);
+                    self.db.tracker_link_upsert(&link).await?;
+                }
+            }
+            (ConflictChoice::Remote, Some(remote)) => {
+                self.apply(id, entry.as_ref(), &remote).await?;
+                changed = Some(id);
+            }
+            (ConflictChoice::Remote, None) if conflict.remote_json.is_none() => {
                 // The entry is gone from the tracker, and so it goes here. What was watched
                 // stays. The other trackers keep their entries, which must not bring it back.
-                db.remove_from_library(conflict.anilist_id, false).await?;
-                db.tracker_link_delete(conflict.tracker, conflict.anilist_id)
-                    .await?;
-                for other in db.tracker_accounts_list().await? {
-                    if other.tracker != conflict.tracker {
-                        let link = link_of(db, other.tracker, conflict.anilist_id).await?;
-                        mark_removed_here(db, other.tracker, conflict.anilist_id, link).await?;
-                    }
-                }
-                changed_show = Some(conflict.anilist_id);
-            } else if let Some(raw) = conflict.remote_json.as_deref()
-                && let Ok(remote) = serde_json::from_str::<RemoteEntry>(raw)
-            {
-                apply_remote_to_local(db, conflict.anilist_id, &remote, rules, sync_scores, now)
-                    .await?;
-                db.tracker_link_upsert(&TrackerLink {
-                    tracker: conflict.tracker,
-                    anilist_id: conflict.anilist_id,
-                    remote_media_id: remote.media_id,
-                    remote_entry_id: remote.entry_id,
-                    remote_status: status_key(remote.status).to_string(),
-                    remote_progress: remote.progress,
-                    remote_score: remote.score,
-                    synced_local_updated_at: now,
-                    local_removed: false,
-                })
-                .await?;
-                changed_show = Some(conflict.anilist_id);
+                self.db.remove_from_library(id, false).await?;
+                mark_removed_here(self.db, id).await?;
+                self.db.tracker_link_delete(tracker, id).await?;
+                changed = Some(id);
             }
+            (ConflictChoice::Remote, None) => {}
         }
+        self.db.sync_conflict_delete(conflict.id).await?;
+        Ok(changed)
     }
 
-    db.sync_conflict_delete(conflict_id).await?;
-    Ok(changed_show)
+    /// Notes on the account that it has to sign in again, when that is what `error` says.
+    pub(crate) async fn note_auth_failure(&self, error: &TrackerError) {
+        let status = match error {
+            TrackerError::AuthExpired(_) => TrackerAccountStatus::NeedsAuth,
+            TrackerError::ClientRevoked(_) => TrackerAccountStatus::ClientRevoked,
+            _ => return,
+        };
+        let tracker = self.account.tracker;
+        if let Err(error) = self.db.tracker_account_set_status(tracker, status).await {
+            tracing::warn!(?tracker, %error, "the state of an account was not stored");
+        }
+    }
 }
 
-async fn resolve_remote_media_id(
+/// Whether nothing more can come of a sync after this.
+fn ends_a_sync(error: &TrackerError) -> bool {
+    matches!(
+        error,
+        TrackerError::AuthExpired(_)
+            | TrackerError::ClientRevoked(_)
+            | TrackerError::RateLimited { .. }
+            | TrackerError::SecretStore(_)
+            | TrackerError::Storage(_)
+    )
+}
+
+/// Whether the entry of a show here says something that the tracker has not heard: false for a
+/// show on no list, one the tracker does not know, and one that waits for the user.
+pub async fn has_news(
+    db: &Database,
+    tracker: TrackerKind,
+    id: AnilistId,
+) -> Result<bool, TrackerError> {
+    let Some(entry) = db.library_entry(id).await? else {
+        return Ok(false);
+    };
+    let link = db.tracker_link(tracker, id).await?;
+    if let Some(link) = link.as_ref().filter(|link| !link.local_removed)
+        && entry.updated_at <= link.synced_local_updated_at
+    {
+        return Ok(false);
+    }
+    if media_id_of(db, tracker, id, link.as_ref(), None)
+        .await
+        .is_none()
+    {
+        return Ok(false);
+    }
+    let conflicts = db.sync_conflicts_list().await?;
+    Ok(!conflicts.iter().any(|conflict| {
+        (conflict.tracker, conflict.anilist_id) == (tracker, id)
+            && conflict.created_at >= entry.updated_at
+    }))
+}
+
+/// Has every account's sync leave a show alone that left the list here. A show without a link
+/// gets one that says only this, and names no entry.
+pub async fn mark_removed_here(db: &Database, id: AnilistId) -> Result<(), TrackerError> {
+    for account in db.tracker_accounts_list().await? {
+        let tracker = account.tracker;
+        let link = match db.tracker_link(tracker, id).await? {
+            Some(link) => TrackerLink {
+                local_removed: true,
+                ..link
+            },
+            None => TrackerLink {
+                tracker,
+                anilist_id: id,
+                remote_media_id: media_id_of(db, tracker, id, None, None)
+                    .await
+                    .unwrap_or_default(),
+                remote_entry_id: None,
+                remote_status: String::new(),
+                remote_progress: 0,
+                remote_score: None,
+                synced_local_updated_at: 0,
+                local_removed: true,
+            },
+        };
+        db.tracker_link_upsert(&link).await?;
+        // There is nothing left to choose between.
+        db.sync_conflict_settled(tracker, id).await?;
+    }
+    Ok(())
+}
+
+/// Whether a link still says what both sides are.
+fn is_current(link: &TrackerLink, local: &LocalEntrySnapshot, remote: &RemoteEntry) -> bool {
+    !link.local_removed
+        && local.updated_at <= link.synced_local_updated_at
+        && link.remote_status == status_key(remote.status)
+        && link.remote_progress == remote.progress
+        && link.remote_score == remote.score
+}
+
+async fn media_id_of(
     db: &Database,
     tracker: TrackerKind,
     id: AnilistId,
@@ -554,40 +613,6 @@ async fn resolve_remote_media_id(
             .and_then(|s| s.data.mal_id)
             .map(|mal_id| mal_id.0.to_string()),
     }
-}
-
-async fn apply_remote_to_local(
-    db: &Database,
-    id: AnilistId,
-    remote: &RemoteEntry,
-    rules: LibraryRules,
-    sync_scores: bool,
-    now: i64,
-) -> Result<(), TrackerError> {
-    // Mark watched episodes BEFORE setting status so `on_watched` does not promote
-    // remote `Paused` / `Planning` entries back to `Watching`.
-    if remote.progress > 0 {
-        let episodes: Vec<EpisodeNumber> = (1..=remote.progress)
-            .map(|n| EpisodeNumber(n.to_string()))
-            .collect();
-        if !episodes.is_empty() {
-            let _ = db.set_watched(id, &episodes, true, rules, now).await?;
-        }
-    }
-    // A count of rewatches only ever goes up, here as on the tracker.
-    let rewatched_here = db.library_entry(id).await?.map_or(0, |e| e.rewatches);
-    let patch = LibraryPatch {
-        status: Some(remote.status),
-        score: if sync_scores {
-            Some(remote.score.map(u32::from))
-        } else {
-            None
-        },
-        rewatches: remote.rewatches.filter(|count| *count > rewatched_here),
-        ..LibraryPatch::default()
-    };
-    db.change_library_entry(id, &patch, now).await?;
-    Ok(())
 }
 
 /// Gives every entry of a list its AniList ID. MyAnimeList knows only its own IDs: those are
@@ -671,18 +696,6 @@ fn snapshot(entry: &LibraryEntry) -> LocalEntrySnapshot {
     }
 }
 
-/// Whether the entry here is what the last sync left on the tracker.
-fn same_as_synced(
-    tracker: TrackerKind,
-    local: &LocalEntrySnapshot,
-    link: &TrackerLink,
-    sync_scores: bool,
-) -> bool {
-    status_key(local.status) == link.remote_status
-        && local.progress == link.remote_progress
-        && (!sync_scores || score_matches(tracker, local.score, link.remote_score))
-}
-
 /// The score a push sends: none at all while scores are not synced.
 fn score_to_push(local: Option<u8>, sync_scores: bool) -> Change<Option<u8>> {
     if sync_scores {
@@ -705,18 +718,6 @@ fn rewatches_to_push(local: u32, remote: Option<&RemoteEntry>) -> Change<u32> {
     }
 }
 
-async fn link_of(
-    db: &Database,
-    tracker: TrackerKind,
-    anilist_id: AnilistId,
-) -> Result<Option<TrackerLink>, TrackerError> {
-    Ok(db
-        .tracker_links_list(tracker)
-        .await?
-        .into_iter()
-        .find(|link| link.anilist_id == anilist_id))
-}
-
 /// The link that says `remote` is what the tracker holds for the entry here.
 fn link_to(
     tracker: TrackerKind,
@@ -735,14 +736,4 @@ fn link_to(
         synced_local_updated_at,
         local_removed: false,
     }
-}
-
-/// Notes on the account that it has to sign in again, when that is what `error` says.
-async fn note_auth_failure(db: &Database, tracker: TrackerKind, error: &TrackerError) {
-    let status = match error {
-        TrackerError::AuthExpired(_) => TrackerAccountStatus::NeedsAuth,
-        TrackerError::ClientRevoked(_) => TrackerAccountStatus::ClientRevoked,
-        _ => return,
-    };
-    let _ = db.tracker_account_set_status(tracker, status).await;
 }

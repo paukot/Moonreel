@@ -12,6 +12,8 @@ import type { PlayerSnapshot } from './bindings/PlayerSnapshot';
 import type { ScanProgress } from './bindings/ScanProgress';
 import type { SkipSegment } from './bindings/SkipSegment';
 import type { Toast } from './bindings/Toast';
+import type { TrackerConflict } from './bindings/TrackerConflict';
+import type { TrackerSync } from './bindings/TrackerSync';
 import type { EventName } from './events.generated';
 
 interface Payloads {
@@ -25,6 +27,8 @@ interface Payloads {
   'moonreel://player/next-offer': NextOffer;
   'moonreel://player/skip-offer': SkipSegment;
   'moonreel://player/state': PlayerSnapshot;
+  'moonreel://trackers/conflict': TrackerConflict;
+  'moonreel://trackers/sync': TrackerSync;
   'moonreel://updates/app': AppUpdate;
 }
 

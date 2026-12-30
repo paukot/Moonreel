@@ -216,19 +216,19 @@ impl Database {
     }
 
     pub async fn tracker_account_delete(&self, tracker: TrackerKind) -> Result<(), StorageError> {
-        let writer = self.writer()?;
-        sqlx::query("DELETE FROM sync_conflicts WHERE tracker = ?")
-            .bind(tracker.as_str())
-            .execute(writer)
-            .await?;
-        sqlx::query("DELETE FROM tracker_links WHERE tracker = ?")
-            .bind(tracker.as_str())
-            .execute(writer)
-            .await?;
-        sqlx::query("DELETE FROM tracker_accounts WHERE tracker = ?")
-            .bind(tracker.as_str())
-            .execute(writer)
-            .await?;
+        let mut transaction = self.writer()?.begin().await?;
+        for sql in [
+            "DELETE FROM sync_outbox WHERE tracker = ?",
+            "DELETE FROM sync_conflicts WHERE tracker = ?",
+            "DELETE FROM tracker_links WHERE tracker = ?",
+            "DELETE FROM tracker_accounts WHERE tracker = ?",
+        ] {
+            sqlx::query(sql)
+                .bind(tracker.as_str())
+                .execute(&mut *transaction)
+                .await?;
+        }
+        transaction.commit().await?;
         Ok(())
     }
 
@@ -247,6 +247,25 @@ impl Database {
         .fetch_all(self.reader())
         .await?;
         rows.into_iter().map(row_to_link).collect()
+    }
+
+    pub async fn tracker_link(
+        &self,
+        tracker: TrackerKind,
+        anilist_id: AnilistId,
+    ) -> Result<Option<TrackerLink>, StorageError> {
+        let row = sqlx::query(
+            "SELECT tracker, anilist_id, remote_media_id, remote_entry_id,
+                    remote_status, remote_progress, remote_score,
+                    synced_local_updated_at, local_removed
+             FROM tracker_links
+             WHERE tracker = ? AND anilist_id = ?",
+        )
+        .bind(tracker.as_str())
+        .bind(anilist_id.0)
+        .fetch_optional(self.reader())
+        .await?;
+        row.map(row_to_link).transpose()
     }
 
     pub async fn tracker_link_upsert(&self, link: &TrackerLink) -> Result<(), StorageError> {
@@ -303,6 +322,7 @@ impl Database {
         rows.into_iter().map(row_to_conflict).collect()
     }
 
+    /// Whether it is a new one. One that is there already takes what the two sides are now.
     pub async fn sync_conflict_upsert(
         &self,
         tracker: TrackerKind,
@@ -311,7 +331,15 @@ impl Database {
         local_json: &str,
         remote_json: Option<&str>,
         created_at: i64,
-    ) -> Result<(), StorageError> {
+    ) -> Result<bool, StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        let known: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM sync_conflicts WHERE tracker = ? AND anilist_id = ?)",
+        )
+        .bind(tracker.as_str())
+        .bind(anilist_id.0)
+        .fetch_one(&mut *transaction)
+        .await?;
         sqlx::query(
             "INSERT INTO sync_conflicts
                 (tracker, anilist_id, kind, local_json, remote_json, created_at)
@@ -328,8 +356,23 @@ impl Database {
         .bind(local_json)
         .bind(remote_json)
         .bind(created_at)
-        .execute(self.writer()?)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
+        Ok(!known)
+    }
+
+    /// The two sides of a show agree again.
+    pub async fn sync_conflict_settled(
+        &self,
+        tracker: TrackerKind,
+        anilist_id: AnilistId,
+    ) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM sync_conflicts WHERE tracker = ? AND anilist_id = ?")
+            .bind(tracker.as_str())
+            .bind(anilist_id.0)
+            .execute(self.writer()?)
+            .await?;
         Ok(())
     }
 

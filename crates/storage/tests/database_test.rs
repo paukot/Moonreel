@@ -71,6 +71,7 @@ async fn a_new_database_has_every_table() {
             "source_episodes",
             "source_refs",
             "sync_conflicts",
+            "sync_outbox",
             "tracker_accounts",
             "tracker_links",
             "unmatched_shows",

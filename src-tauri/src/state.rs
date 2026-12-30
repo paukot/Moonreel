@@ -17,7 +17,8 @@ use moonreel_storage::{Database, StorageError};
 use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::process::Processes;
 use moonreel_tools::setup::{Setup, SetupParts};
-use moonreel_trackers::pending::PendingLogins;
+use moonreel_trackers::TrackerError;
+use moonreel_trackers::service::TrackerService;
 use tokio::sync::watch;
 use tokio::time::timeout;
 
@@ -28,6 +29,7 @@ use crate::local_runtime::{LocalRuntime, ScanGuard};
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
+use crate::trackers::{self, Trackers};
 use crate::updater::Updater;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
@@ -54,6 +56,8 @@ pub struct AppState {
     services: Result<Services, CommandError>,
     /// None without a database, and before `start_catalog`.
     listings: Option<Listings>,
+    /// None without a database, and before `start_trackers`.
+    trackers: Option<Trackers>,
     /// None without a database, and before `start_updater`.
     updater: Option<Updater>,
     background: Mutex<Background>,
@@ -63,8 +67,6 @@ pub struct AppState {
     end: End,
     video_surface: Arc<crate::video_surface::GtkVideoSurface>,
     local: LocalRuntime,
-    /// The tracker sign-ins that wait for their answer.
-    pending_logins: PendingLogins,
 }
 
 /// What needs the database.
@@ -124,6 +126,7 @@ impl AppState {
             processes: Processes::default(),
             services: Err(CommandError::internal("services have not started")),
             listings: None,
+            trackers: None,
             updater: None,
             background: Mutex::default(),
             accepted: watch::Sender::new(accepted),
@@ -131,14 +134,9 @@ impl AppState {
             end: End::default(),
             video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
             local: LocalRuntime::new(),
-            pending_logins: PendingLogins::default(),
         };
         state.apply_settings().await;
         state
-    }
-
-    pub fn pending_logins(&self) -> &PendingLogins {
-        &self.pending_logins
     }
 
     /// Bounds concurrent local episode thumbnail extractions.
@@ -173,6 +171,25 @@ impl AppState {
                 overrides,
             ));
         }
+    }
+
+    /// The trackers need the catalog. `tokens` is the file for the tokens on a system without a
+    /// keychain.
+    pub fn start_trackers(&mut self, tokens: PathBuf) -> Option<trackers::Events> {
+        let (Storage::Open { database, settings }, Some(listings)) =
+            (&self.storage, &self.listings)
+        else {
+            return None;
+        };
+        let (trackers, events) = Trackers::start(
+            database.clone(),
+            settings.clone(),
+            listings,
+            &self.version,
+            tokens,
+        );
+        self.trackers = Some(trackers);
+        Some(events)
     }
 
     /// The updates of the app itself need the database and the settings.
@@ -291,6 +308,28 @@ impl AppState {
 
     fn running(&self) -> Result<&Services, CommandError> {
         self.services.as_ref().map_err(Clone::clone)
+    }
+
+    pub fn trackers(&self) -> Result<&Trackers, CommandError> {
+        match &self.trackers {
+            Some(trackers) => Ok(trackers),
+            None => Err(self
+                .storage_error()
+                .unwrap_or_else(|| CommandError::internal("the trackers have not started"))),
+        }
+    }
+
+    /// Has a change of the library go to the trackers too. The change stands without it: the
+    /// next sync finds what was not queued.
+    pub async fn tell_trackers(
+        &self,
+        tell: impl AsyncFnOnce(&TrackerService) -> Result<(), TrackerError>,
+    ) {
+        if let Some(trackers) = &self.trackers
+            && let Err(error) = tell(&trackers.service).await
+        {
+            tracing::warn!(%error, "a change was not queued for the trackers");
+        }
     }
 
     /// The updates of the app itself.
@@ -412,6 +451,9 @@ impl AppState {
             .set_light_theme(settings.theme == moonreel_storage::settings::Theme::Light);
         if let Some(listings) = &self.listings {
             listings.set_proxy(&self.version, &settings.proxy);
+            if let Some(trackers) = &self.trackers {
+                trackers.set_proxy(listings, &self.version, &settings.proxy);
+            }
         }
         if let Some(updater) = &self.updater {
             updater.set_proxy(&self.version, &settings.proxy);
