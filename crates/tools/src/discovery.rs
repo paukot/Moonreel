@@ -202,11 +202,15 @@ impl Discovery {
     /// As [`Self::find`], but looks once more where the tool was not: it may have been installed
     /// since.
     pub async fn look(&self, tool: Tool) -> ToolState {
-        let state = self.find(tool).await;
-        if state.path().is_some() {
-            return state;
+        let mut state = self.state.lock().await;
+        if state
+            .known
+            .get(&tool)
+            .is_some_and(|known| known.path().is_none())
+        {
+            state.known.remove(&tool);
         }
-        self.forget(tool).await;
+        drop(state);
         self.find(tool).await
     }
 

@@ -122,6 +122,25 @@ async fn answers_are_kept_until_a_refresh() {
 }
 
 #[tokio::test]
+async fn a_look_asks_a_program_once_whatever_was_known_of_it() {
+    let root = TempDir::new().unwrap();
+    let bin = root.path().join("bin");
+    let mpv = program(&bin, "mpv", "echo mpv 0.1.0");
+    let discovery = discovery(&root, &["bin"], &[]);
+
+    let state = discovery.look(Tool::Mpv).await;
+    assert!(matches!(state, ToolState::TooOld { .. }), "{state:?}");
+    assert_eq!(calls(&mpv), 1);
+
+    // Another has taken its place, and that one is kept.
+    program(&bin, "mpv", "echo mpv 0.40.0");
+    for _ in 0..2 {
+        assert_eq!(path_of(&discovery.look(Tool::Mpv).await), mpv);
+        assert_eq!(calls(&mpv), 2);
+    }
+}
+
+#[tokio::test]
 async fn a_missing_folder_is_not_taken_for_a_missing_tool() {
     let root = TempDir::new().unwrap();
     let mpv = program(&root.path().join("bin"), "mpv", "echo mpv 0.41.0");
