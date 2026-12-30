@@ -8,7 +8,14 @@ function row(duration = '180ms') {
   element.style.setProperty('--duration-base', duration);
   element.style.setProperty('--duration-fast', duration);
   const cancel = vi.fn();
-  const animate = vi.fn(() => ({ finished: Promise.resolve(), cancel }) as unknown as Animation);
+  const animate = vi.fn(
+    () =>
+      ({
+        finished: Promise.resolve(),
+        cancel,
+        effect: { getTiming: () => ({ duration: 180 }) },
+      }) as unknown as Animation,
+  );
   element.animate = animate;
   document.body.append(element);
   return { element, animate, cancel };

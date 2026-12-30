@@ -28,7 +28,7 @@ async function leave(row: HTMLElement, closes: boolean): Promise<Animation[]> {
   // With reduced motion there is no time for it.
   if (!slow || !('animate' in row)) return [];
   const steps = [row.animate({ opacity: 0 }, { duration: time('--duration-fast'), easing, fill: 'forwards' })];
-  await steps[0]!.finished;
+  await over(steps[0]!);
   if (closes) {
     steps.push(
       row.animate(
@@ -36,7 +36,13 @@ async function leave(row: HTMLElement, closes: boolean): Promise<Animation[]> {
         { duration: slow, easing, fill: 'forwards' },
       ),
     );
-    await steps[1]!.finished;
+    await over(steps[1]!);
   }
   return steps;
+}
+
+/** When a step is over, or should be: a window that is not drawn plays none. */
+function over(step: Animation): Promise<unknown> {
+  const { duration } = step.effect!.getTiming();
+  return Promise.race([step.finished, new Promise((resolve) => setTimeout(resolve, Number(duration) * 2))]);
 }

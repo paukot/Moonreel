@@ -141,7 +141,8 @@ which most are, is not shown.
 (`moonreel://app/connection`), never a flag of the system. The banner is the only thing
 that changes: screens go on showing what is cached.
 
-**Toasts.** Bottom centre, above the now-playing bar, three at most. Five seconds; ten
+**Toasts.** Bottom centre, above the now-playing bar, three at most, stacked until the pointer or
+the focus is on them. Five seconds; ten
 with an action; an error stays until it is closed.
 
 **Focus and scroll.** A new screen starts at its top with the focus on its heading. Back
