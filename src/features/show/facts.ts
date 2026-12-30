@@ -158,3 +158,15 @@ export function startsOn(info: ShowInfo): string {
     date: new Intl.DateTimeFormat(i18next.language, format).format(date),
   });
 }
+
+const CHARACTER_ROLES = {
+  MAIN: 'show:role.MAIN',
+  SUPPORTING: 'show:role.SUPPORTING',
+  BACKGROUND: 'show:role.BACKGROUND',
+} as const;
+
+/** How large the part of a character is. Nothing for a word that is not known. */
+export function characterRole(role: string | null): string | undefined {
+  const name = CHARACTER_ROLES[role as keyof typeof CHARACTER_ROLES];
+  return name && i18next.t(name);
+}

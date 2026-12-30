@@ -104,6 +104,7 @@ it('asks for what the address says, names it on chips, and lets go of each', asy
     'On disk only',
     'Not in my list',
     'Clear all',
+    'About Studio Breakwater',
   ]);
   await expectAccessible();
 

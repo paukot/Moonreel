@@ -12,7 +12,7 @@ src/locales/
   languages.json            registry: tag, own name, English name, completeness
   en/
     common.json             buttons, units, generic words, and the host's texts (host.*)
-    nav.json  home.json  browse.json  search.json  show.json  player.json
+    nav.json  home.json  browse.json  search.json  show.json  people.json  player.json
     library.json            the watchlist
     local.json              My Library: folders, scans, matching
     history.json  settings.json  setup.json  notices.json  a11y.json

@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Who is in a show, who speaks them and who made it (docs/02, Show page).
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { commands } from '../../api/commands';
-import { anilistPicture } from '../../api/images';
 import { GENRES_AND_TAGS } from '../../app/lifetimes';
-import { Avatar } from '../../components/ui/Avatar';
-import { cn } from '../../components/ui/cn';
+import { PersonLine } from '../../components/PersonLine';
 import { Select } from '../../components/ui/Select';
-
-const ROLES = {
-  MAIN: 'role.MAIN',
-  SUPPORTING: 'role.SUPPORTING',
-  BACKGROUND: 'role.BACKGROUND',
-} as const;
+import { characterPath, staffPath } from '../../features/catalog/people';
+import { characterRole } from '../../features/show/facts';
 
 /** What AniList calls the language that is shown first. */
 const FIRST = 'Japanese';
@@ -67,15 +61,27 @@ function Cast({ info }: { info: ShowInfo }) {
       </div>
       <ul className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
         {info.characters.map((character, at) => {
-          const role = ROLES[character.role as keyof typeof ROLES];
           const voices = cast.data?.find((one) => one.character.id === character.id)?.voices;
           const voice = voices
             ? voices.find((one) => one.language === language)?.person
-            : character.va_name && { name: character.va_name, image_url: character.va_image_url };
+            : character.va_name && { id: character.va_id, name: character.va_name, image_url: character.va_image_url };
           return (
-            <li key={at} className="flex gap-3 rounded-lg bg-surface-2 p-3">
-              <PersonLine name={character.name} image={character.image_url} note={role && t(role)} />
-              {voice && <PersonLine name={voice.name} image={voice.image_url} note={t('voice')} atEnd />}
+            <li key={at} className="flex rounded-lg bg-surface-2">
+              <PersonLine
+                name={character.name}
+                image={character.image_url}
+                note={characterRole(character.role)}
+                to={character.id === null ? undefined : characterPath(character.id)}
+              />
+              {voice && (
+                <PersonLine
+                  name={voice.name}
+                  image={voice.image_url}
+                  note={t('voice')}
+                  to={voice.id === null ? undefined : staffPath(voice.id)}
+                  atEnd
+                />
+              )}
             </li>
           );
         })}
@@ -94,38 +100,17 @@ function Staff({ staff }: { staff: ShowInfo['staff'] }) {
       </h2>
       <ul className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
         {staff.map((person, at) => (
-          <li key={at} className="flex rounded-lg bg-surface-2 p-3">
+          <li key={at} className="flex rounded-lg bg-surface-2">
             {/* AniList writes what somebody did in English. */}
             <PersonLine
               name={person.name}
               image={person.image_url}
               note={person.role && <span lang="en">{person.role}</span>}
+              to={person.id === null ? undefined : staffPath(person.id)}
             />
           </li>
         ))}
       </ul>
     </section>
-  );
-}
-
-function PersonLine({
-  name,
-  image,
-  note,
-  atEnd,
-}: {
-  name: string;
-  image: string | null;
-  note?: ReactNode;
-  atEnd?: boolean;
-}) {
-  return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-3', atEnd && 'flex-row-reverse text-end')}>
-      <Avatar name={name} image={anilistPicture(image)?.src} size="md" className="size-12" />
-      <div className="min-w-0">
-        <p className="text-label wrap-anywhere">{name}</p>
-        {note && <p className="text-caption wrap-anywhere text-text-muted">{note}</p>}
-      </div>
-    </div>
   );
 }

@@ -46,6 +46,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/schedule` | Schedule | Schedule |
 | `/show/:anilistId` | Show page | |
 | `/show/local/:groupId` | Show page of a folder without a match | |
+| `/studio/:id`, `/staff/:id`, `/character/:id` | A studio, a person, a character, by AniList's number | |
 | `/watchlist` | Watchlist | Watchlist |
 | `/history` | History | History |
 | `/settings/:page?` | Settings | The menu at the end |
@@ -216,8 +217,7 @@ error message yet.
   was made from, country, and the tags by their category or by a name that is typed. The genres
   and tags are those AniList has (`catalog_filters`).
 - **What is set** stands below as chips, each with a button that removes it, and "Clear all",
-  which leaves the words and the order as they are. A studio that was picked in the search is
-  such a chip too.
+  which leaves the words and the order as they are. A studio is such a chip too, with "About <name>", which leads to its page.
 - **Sort.** "Trending", "Most popular", "Highest rated", "Newest", "Title". While there are words
   also "Best match", which is then the order without a choice.
 - **Results.** The number of shows ("More than N shows" while there are more), and a grid of
@@ -259,7 +259,7 @@ A field that lies over the screen, with what it finds below it. It begins empty 
 |---|---|---|
 | "On disk", "In your list" | Up to six shows each, by any of their titles | `catalog_search_own`, at every key |
 | "AniList" | Up to six other shows, and "All results for “<query>”" | `catalog_search`, 250 ms after the last key and from two letters on |
-| "Studios and people" | A studio leads to Browse with its shows; a person opens on AniList in the browser | The same request |
+| "Studios and people" | Each leads to [its page](#studio-staff-and-character) | The same request |
 | "Pages and actions" | The pages of the bar, "Accounts", "Settings", "Add folder", "Scan folders" | The names of these |
 
 - **Enter** in the field goes to Browse with the words. Up and Down go through the results.
@@ -372,10 +372,11 @@ above it.
 **Details.** The full synopsis; rankings; how many gave each score and have it on each list; tags,
 with spoilers behind "Show spoiler tags (N)"; the pages AniList names for it, which open in the
 browser (`catalog_open_link`). Beside them the facts (format, dates, season, studios, producers,
-source, genres, the three titles, the first file's quality). Studios, genres and tags lead to
-[Browse](#browse). In a narrow window the facts come first and are folded.
+source, genres, the three titles, the first file's quality). Genres and tags lead to
+[Browse](#browse), studios to [their page](#studio-staff-and-character). In a narrow window the facts come first and are folded.
 
 **Cast and staff.** The characters with their voices, in a language that is chosen, and the staff.
+Each leads to [their page](#studio-staff-and-character).
 
 **Related.** Every relation AniList names, as cards with the kind ("Prequel", "Side story", …)
 and the drive badge.
@@ -402,6 +403,25 @@ A dialog, "Is this the right show?", that changes which AniList entry a show is.
 
 It also opens when a list or mark action is asked of a show without an AniList ID:
 nothing is kept for a show that has no match.
+
+## Studio, staff and character
+
+`/studio/:id`, `/staff/:id` and `/character/:id` (`catalog_studio`, `catalog_staff`,
+`catalog_character`). Each has a head, and below it a grid of poster cards as on Browse, by "Most
+popular" or "Newest" (`?sort=newest`). The next page is asked for near the end of the last one.
+
+- **All three:** the name, and "Open on AniList".
+- **A studio:** whether it animates or produces, and "Filter in Browse", which leads to Browse with
+  the studio set.
+- **Somebody:** a portrait, the native name, what they do and AniList's text about them, of which a
+  long one is folded. The shows are in two tabs, "Voice roles" and "Other work" (`?part=work`); a
+  card names the characters or the work in the place of its facts.
+- **A character:** the same head; everyone who speaks it, with the language, each leading to their
+  page; the shows, each with how large the part is.
+
+A show that AniList marks as adult is left out, as everywhere. States: skeletons in the shape of
+the page; the error box, without "Retry" where AniList has no such page; the same box below the
+shows when only the next page failed.
 
 ## Player
 

@@ -9,7 +9,7 @@
   },
   "all": "All results for “{{query}}”",
   "studio": "Studio",
-  "person": "Opens on AniList in your browser",
+  "person": "Works on shows",
   "searching": "Searching…",
   "count_one": "{{count}} result",
   "count_other": "{{count}} results",

@@ -26,6 +26,7 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 - The page of a show has tabs: episodes, similar shows, details with rankings and scores, cast and
   staff with the voices of each language, related shows and reviews. Episodes that are out but not on
   your disk are listed too, a menu leads to the other seasons, and the trailer opens in your browser.
+- Studios, voice actors, staff and characters have pages of their own with all their shows.
 
 ### Improved
 

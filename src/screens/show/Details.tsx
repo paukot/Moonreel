@@ -15,6 +15,7 @@ import { Button } from '../../components/ui/Button';
 import { cn } from '../../components/ui/cn';
 import { StatBar } from '../../components/ui/StatBar';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { studioPath } from '../../features/catalog/people';
 import { browsePath } from '../../features/browse/filters';
 import { fileTags } from '../../features/local/files';
 import { FORMATS, genreName, SEASONS, SOURCES, STATUSES, titleLang } from '../../features/show/facts';
@@ -209,7 +210,7 @@ function Studios({ studios }: { studios: readonly StudioEntry[] }) {
         id === null ? (
           <span key={name}>{name}</span>
         ) : (
-          <Link key={name} to={browsePath({ studio: { id, name } })} className="text-accent hover:underline">
+          <Link key={name} to={studioPath(id)} className="text-accent hover:underline">
             {name}
           </Link>
         ),

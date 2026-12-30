@@ -1,0 +1,19 @@
+{
+  "title": "Studio or person",
+  "studio": "Animation studio",
+  "producer": "Producer",
+  "filter": "Filter in Browse",
+  "sort": "Sort",
+  "popular": "Most popular",
+  "newest": "Newest",
+  "shows": "Shows",
+  "parts": "What they did",
+  "voice_roles": "Voice roles",
+  "works": "Other work",
+  "voices": "Voices",
+  "more_one": "and {{count, number}} more",
+  "more_other": "and {{count, number}} more",
+  "none": "AniList names no shows here.",
+  "read_on": "Read on",
+  "less": "Show less"
+}

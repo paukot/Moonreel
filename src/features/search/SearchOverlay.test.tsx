@@ -56,7 +56,7 @@ it('groups what it finds, each show once, and goes to one with the search kept',
   expect(kept).toHaveBeenCalledWith('lantern');
 });
 
-it('opens Browse with the words on Enter, and with a studio that is picked', async () => {
+it('opens Browse with the words on Enter, and the page of a studio that is picked', async () => {
   const router = await open();
   const user = userEvent.setup();
 
@@ -69,18 +69,17 @@ it('opens Browse with the words on Enter, and with a studio that is picked', asy
   expect((await field()).value).toBe('');
   await user.type(await field(), 'works');
   await user.click(await screen.findByRole('link', { name: /Lantern Works/ }));
-  expect(router.state.location.search).toBe('?studio=45-Lantern+Works');
+  expect(router.state.location.pathname).toBe('/studio/45');
 });
 
-it('opens the page of a person on AniList', async () => {
-  const outside = vi.fn();
-  await open([], { app_open_external: ({ url }) => (outside(url), null) });
+it('opens the page of a person', async () => {
+  const router = await open();
   const user = userEvent.setup();
 
   await user.type(await field(), 'mori');
-  await user.click(await screen.findByRole('button', { name: /Hana Mori/ }));
+  await user.click(await screen.findByRole('link', { name: /Hana Mori/ }));
 
-  expect(outside).toHaveBeenCalledWith('https://anilist.co/staff/12');
+  expect(router.state.location.pathname).toBe('/staff/12');
 });
 
 it('asks AniList once for each pause of the keys', async () => {

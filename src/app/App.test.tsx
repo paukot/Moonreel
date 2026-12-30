@@ -19,7 +19,7 @@ import {
   listingsFixture,
   searchFixture,
 } from '../api/mocks/catalog';
-import { filtersFixture, foundFixture } from '../api/mocks/rows';
+import { castFixture, characterFixture, filtersFixture, foundFixture, staffFixture } from '../api/mocks/rows';
 import { settingsFixture } from '../api/mocks/settings';
 import { systemCopiesFixture } from '../api/mocks/setup';
 import { opening } from '../features/home/opening';
@@ -61,6 +61,10 @@ const SCREENS = [
   ['/show/1?tab=cast', 'The Lantern Keeper'],
   ['/show/1?tab=related', 'The Lantern Keeper'],
   ['/show/1?tab=reviews', 'The Lantern Keeper'],
+  ['/studio/44', 'Studio Breakwater'],
+  ['/staff/12', 'Hana Mori'],
+  ['/staff/12?part=work', 'Hana Mori'],
+  ['/character/11', 'The Keeper'],
   ['/watchlist', 'Watchlist'],
   ['/history', 'History'],
   ['/settings/general', 'Settings'],
@@ -173,6 +177,17 @@ const DATA = new Set([
   ...filtersFixture.genres,
   ...filtersFixture.tags.flatMap(({ name, category }) => [name, category!.replace('-', ': ')]),
   ...foundFixture('').people.map(({ name }) => name),
+  ...[staffFixture(12).staff.person, characterFixture(11).character.character].flatMap((one) => [
+    one.name,
+    one.native_name!,
+    one.description!,
+  ]),
+  ...staffFixture(12).staff.occupations,
+  ...staffFixture(12).staff.worked.map(({ role }) => role!),
+  ...castFixture.flatMap(({ character, voices }) => [
+    character.name,
+    ...voices.flatMap(({ person, language }) => [person.name, language!]),
+  ]),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
   // The programs: their own names, where they are and the command that installs them.

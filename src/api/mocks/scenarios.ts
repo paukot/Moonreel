@@ -6,6 +6,7 @@ import type { Bootstrap } from '../bindings/Bootstrap';
 import type { CatalogRow } from '../bindings/CatalogRow';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CatalogTaste } from '../bindings/CatalogTaste';
+import type { CharacterPage } from '../bindings/CharacterPage';
 import type { CommandError } from '../bindings/CommandError';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
@@ -15,10 +16,13 @@ import type { LibraryList } from '../bindings/LibraryList';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { LocalAvailability } from '../bindings/LocalAvailability';
+import type { Person } from '../bindings/Person';
 import type { RowId } from '../bindings/RowId';
 import type { SearchResults } from '../bindings/SearchResults';
 import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
+import type { StaffPage } from '../bindings/StaffPage';
+import type { StudioPage } from '../bindings/StudioPage';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
 import { catalogFixture, listingsFixture, showInfoFixture } from './catalog';
@@ -259,6 +263,14 @@ const longCards = () =>
     };
   });
 
+const longPerson = (id: number): Person => ({
+  id,
+  name: TITLES[0]!,
+  native_name: TITLES[2]!,
+  image_url: null,
+  description: `${'Born by the sea, and never far from it since. '.repeat(40)}\n\n${TITLES[1]}`,
+});
+
 const longHome: Answers = {
   ...home(
     () => {
@@ -335,6 +347,39 @@ const worst: Answers = {
     people: TITLES.map((name, at) => ({ id: at + 1, name, image_url: null })),
   }),
   catalog_discover: () => ({ shows: longCards(), current_page: 1, has_next_page: false, total: TITLES.length }),
+  catalog_studio: ({ id }): StudioPage => ({
+    studio: { id: Number(id), name: TITLES[1]!, animation: false, has_next_page: false },
+    shows: longCards(),
+  }),
+  catalog_staff: ({ id }): StaffPage => ({
+    staff: {
+      person: longPerson(Number(id)),
+      occupations: ['Voice Actor', 'Director', 'Original Character Designer', TITLES[1]!],
+      voiced: TITLES.map((name, at) => ({
+        anilist_id: (at % 3) + 1,
+        role: null,
+        character: { id: at + 1, name, image_url: null },
+      })),
+      worked: TITLES.map((role, at) => ({ anilist_id: at + 1, role })),
+      has_next_page: false,
+    },
+    shows: longCards(),
+  }),
+  catalog_character: ({ id }): CharacterPage => ({
+    character: {
+      character: longPerson(Number(id)),
+      roles: TITLES.map((_, at) => ({
+        anilist_id: at + 1,
+        role: at % 2 ? 'SUPPORTING' : null,
+        voices: TITLES.map((name, of) => ({
+          person: { id: at * 10 + of, name, image_url: null },
+          language: of % 2 ? 'Portuguese (Brazil)' : null,
+        })),
+      })),
+      has_next_page: false,
+    },
+    shows: longCards(),
+  }),
   catalog_filters: () => ({
     genres: [...filtersFixture.genres, TITLES[1]],
     tags: Array.from({ length: 400 }, (_, at) => ({

@@ -2,23 +2,13 @@
 // The search that lies over the page (docs/02, Search): what is found while the user types, or what
 // was searched before.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import {
-  Building2,
-  ExternalLink,
-  FolderPlus,
-  RefreshCw,
-  Search,
-  Settings,
-  UserRound,
-  type LucideIcon,
-} from 'lucide-react';
+import { Building2, FolderPlus, RefreshCw, Search, Settings, UserRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, type To } from 'react-router';
-import type { PersonRef } from '../../api/bindings/PersonRef';
 import type { ShowCard } from '../../api/bindings/ShowCard';
 import { commands } from '../../api/commands';
-import { coverOf } from '../../api/images';
+import { anilistPicture, coverOf } from '../../api/images';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { ASKED_ANEW } from '../../app/lifetimes';
@@ -26,12 +16,13 @@ import { PAGES } from '../../app/pages';
 import { useSearchStore } from '../../app/search';
 import { Facts } from '../../components/Facts';
 import { Picture } from '../../components/Picture';
+import { Avatar } from '../../components/ui/Avatar';
 import { Input } from '../../components/ui/Input';
 import { Palette } from '../../components/ui/Palette';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { showToast } from '../../components/ui/toasts';
 import { Waiting } from '../../components/Waiting';
 import { browsePath } from '../browse/filters';
+import { staffPath, studioPath } from '../catalog/people';
 import { useAddFolder } from '../local/useAddFolder';
 import { cardFacts, titleLang } from '../show/facts';
 import { useNaming } from '../show/named';
@@ -196,7 +187,7 @@ function Found({ words, folder }: { words: string; folder: Folder }) {
         {studios.map((studio) => (
           <Result
             key={`studio-${studio.id}`}
-            to={browsePath({ studio })}
+            to={studioPath(studio.id)}
             onPick={picked}
             picture={<Mark Icon={Building2} />}
             second={t('studio')}
@@ -205,7 +196,16 @@ function Found({ words, folder }: { words: string; folder: Folder }) {
           </Result>
         ))}
         {people.map((person) => (
-          <PersonResult key={`person-${person.id}`} person={person} onPick={picked} />
+          <Result
+            key={`person-${person.id}`}
+            to={staffPath(person.id)}
+            onPick={picked}
+            picture={<Avatar name={person.name} image={anilistPicture(person.image_url)?.src} className="size-8" />}
+            second={t('person')}
+            lang={titleLang(person.name)}
+          >
+            {person.name}
+          </Result>
         ))}
       </Group>
       <Group name={t('groups.places')}>
@@ -322,27 +322,6 @@ function ShowResult({ card, onPick }: { card: ShowCard; onPick: () => void }) {
       second={info && <Facts facts={cardFacts(info)} />}
     >
       {title}
-    </Result>
-  );
-}
-
-/** Their page is on AniList, and opens in the browser. */
-function PersonResult({ person, onPick }: { person: PersonRef; onPick: () => void }) {
-  const { t } = useTranslation('search');
-  return (
-    <Result
-      onPick={() => {
-        onPick();
-        commands.app_open_external(`https://anilist.co/staff/${person.id}`).catch((error: unknown) => {
-          const { title, body } = errorText(toIpcError(error));
-          showToast({ level: 'danger', title, message: body });
-        });
-      }}
-      picture={<Mark Icon={ExternalLink} />}
-      second={t('person')}
-      lang={titleLang(person.name)}
-    >
-      {person.name}
     </Result>
   );
 }

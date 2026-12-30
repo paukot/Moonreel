@@ -65,8 +65,15 @@ export function usePoster(props: ShowCardProps) {
   };
 }
 
-export function ShowPoster(props: ShowCardProps) {
-  return <PosterCard {...usePoster(props)} />;
+export function ShowPoster({
+  says,
+  ...props
+}: ShowCardProps & {
+  /** In the place of its facts. */
+  says?: readonly string[];
+}) {
+  const poster = usePoster(props);
+  return <PosterCard {...poster} {...(says && { facts: says, score: undefined })} />;
 }
 
 export function ShowPreview(props: ShowCardProps) {

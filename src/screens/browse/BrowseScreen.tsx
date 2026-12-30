@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The catalog of AniList with every filter there is (docs/02, Browse). What is chosen is in the
 // address and nowhere else, so that Back from a show finds the same list.
+import { Building2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import type { ShowCard } from '../../api/bindings/ShowCard';
 import { useSettings } from '../../app/queries';
 import { CARD } from '../../components/card';
@@ -23,6 +24,7 @@ import { Waiting } from '../../components/Waiting';
 import { exactMatches } from '../../features/browse/exactMatches';
 import { NO_FILTERS, readFilters, writeFilters, type BrowseFilters } from '../../features/browse/filters';
 import { useGenresAndTags, useResults } from '../../features/browse/results';
+import { studioPath } from '../../features/catalog/people';
 import { useFilterWords, type ActiveFilter } from '../../features/browse/words';
 import { keyOfCard, ShowMenu, ShowPoster, ShowPreview, useQuickView } from '../../features/home/showCards';
 import { GENRE_NAMES } from '../../features/show/facts';
@@ -73,7 +75,7 @@ export function BrowseScreen() {
         set={chips.length}
         onClear={clear}
       />
-      <ActiveFilters chips={chips} onChange={change} onClear={clear} />
+      <ActiveFilters chips={chips} studio={filters.studio} onChange={change} onClear={clear} />
       <Results
         filters={filters}
         view={view}
@@ -87,14 +89,17 @@ export function BrowseScreen() {
 
 function ActiveFilters({
   chips,
+  studio,
   onChange,
   onClear,
 }: {
   chips: readonly ActiveFilter[];
+  studio: BrowseFilters['studio'];
   onChange: (change: Partial<BrowseFilters>) => void;
   onClear: () => void;
 }) {
   const { t } = useTranslation('browse');
+  const navigate = useNavigate();
   // A chip that is pressed goes with the focus in it.
   const holding = useFocusAfter(
     () => document.querySelector<HTMLElement>('#active-filters button') ?? document.querySelector('h1'),
@@ -115,6 +120,13 @@ function ActiveFilters({
               {t('clear')}
             </Button>
           </li>
+          {studio && (
+            <li className="flex max-w-full">
+              <Button variant="ghost" icon={<Building2 />} onClick={() => void navigate(studioPath(studio.id))}>
+                {t('about_studio', { name: studio.name })}
+              </Button>
+            </li>
+          )}
         </ul>
       )}
     </div>

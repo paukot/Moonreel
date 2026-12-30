@@ -31,6 +31,7 @@
   "to": "{{to}} or less",
   "between": "{{from}} to {{to}}",
   "studio": "Studio",
+  "about_studio": "About {{name}}",
   "on_disk": "On disk only",
   "watchlist": "Watchlist",
   "on_list": "In my list",
