@@ -5,7 +5,7 @@ anime folders, let it recognize seasons, movies, OVAs and extras read-only, fetc
 from AniList, and watch in the built-in `libmpv` player or with external `mpv`, VLC, Syncplay
 or a custom player.
 
-> **Alpha (`v0.1.0`).** Built for Linux x86-64 (desktop and Steam Deck). An `AppImage`, a
+> Built for Linux x86-64 (desktop and Steam Deck). An `AppImage`, a
 > portable `.tar.gz`, a `.deb` and an `.rpm` are attached to GitHub Releases. These and
 > `install.sh` are the only official channels.
 
@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | b
 curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --format appimage
 
 # Pin a specific release tag
-curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --version v0.1.0
+curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --version v1.0.0
 ```
 
 Manual downloads (`.AppImage`, `.tar.gz`, `.deb`, `.rpm`, and `SHA256SUMS`) are also available on

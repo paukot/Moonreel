@@ -3,150 +3,74 @@
 What changed for people who use Moonreel, newest first. The technical side is in the commits.
 An entry headed by a date alone is not released yet: it gets its version with the release.
 
-## 2026-12-30
+## 1.0.0 (2026-12-30)
 
-A new Home, one catalogue to browse, pages with tabs for every show, and AniList and MyAnimeList kept in
-step with your list in full.
+The first stable release. It has a new Home, one catalogue to browse, pages with tabs for every show, and
+keeps AniList and MyAnimeList in step with your whole list.
 
 ### New
 
-- Signing in to AniList or MyAnimeList takes one button and your browser. Before the first sync
-  Moonreel shows how the two lists differ, and changes nothing until you say so.
-- With an AniList account: a profile page with your statistics and favourites, a heart on shows, studios,
-  people and characters, what the people you follow made of a show, a vote on recommendations, AniList's
-  notifications in the bell, and the rows Recommended for you and Favourites on disk on Home.
-- The profile page has a tab with what the people you follow on AniList have been watching, where you can like
-  it, and one with those people.
-- With a MyAnimeList account: its statistics on the profile page, the row Suggested by MyAnimeList on Home,
-  and its score, rank and popularity among the details of a show.
-- The window can be made as small as 640 by 480, and every screen fits it. With little room the
-  pages are in one menu, and the settings are chosen from a list above the page.
-- A new Home. At the top stands the show you are watching if it is on your computer, and next to it
-  a few of this season, which change only when you ask. Below are rows for what is next on your
-  disk, new files, the top ten of this week, what airs today from your list, shows like those
-  you watched, your genres, sequels you have not started and shows to watch again.
-- Choose which rows Home has and in what order, under Settings, General.
-- The arrow keys move between cards, rows and buttons on every screen, and each row remembers its place.
-- With a controller, the show at the top of Home follows the card you are on, X opens the list editor and
-  Start the card's menu, Y on the watch screen leads to its controls, and the bar at the bottom names what the
-  buttons do right there, drawn as they are on your controller.
-- Browse is now one page for the whole catalogue of AniList, in place of Discover, the lists and the search
-  results. Filter by genre, tag, year, season, format, status, score, episodes, length, country, what is
-  on your disk and what is in your list. Coming back from a show finds the same results at the same place.
-- Search from anywhere with Ctrl+K, the slash key or Y on a controller. It finds the shows on your disk
-  and in your list while you type, then shows, studios and people on AniList, and the pages of Moonreel.
-- Rest the pointer on a card of Home or Browse, or press I, to see what a show is about and play it from there.
-  More info opens the show without leaving the page, with its first episodes on your disk.
-- The page of a show has tabs: episodes, similar shows, details with rankings and scores, cast and
-  staff with the voices of each language, related shows and reviews. Episodes that are out but not on
-  your disk are listed too, a menu leads to the other seasons, and the trailer opens in your browser.
-- Studios, voice actors, staff and characters have pages of their own with all their shows.
-- My Library has filters for format, what you have watched, folder, resolution, dual audio and shows with
-  episodes missing, a table, and a view of what takes up space on your disk.
-- The Watchlist is now called My List. It has a table where one press marks the next episode, and Select
-  moves or removes several shows at once.
+- A new Home. At the top stands the show you are watching, and below it rows for what is next on your disk, new
+  files, the top ten of this week, what airs today, shows like those you watched and more. Choose the rows
+  and their order under Settings, General.
+- Browse is one page for the whole catalogue of AniList, in place of Discover. Filter by genre, tag, season,
+  format, score, length, what is on your disk, what is in your list and more.
+- Search from anywhere with Ctrl+K, the slash key or Y on a controller: the shows on your disk and in your
+  list, then shows, studios and people on AniList.
+- The page of a show has tabs for episodes, similar shows, details, cast and staff, related shows and reviews.
+  Studios, voice actors, staff and characters have pages of their own.
+- Rest the pointer on a card, or press I, to see what a show is about and play it from there.
+- The Watchlist is now My List, with a table, changes to several shows at once, rewatches, notes and
+  collections of your own. One editor holds everything that is kept of a show.
+- My Library has more filters, a table, and a view of what takes up space on your disk. Folders without a
+  match are shown as cards with a frame of an episode, and take fewer steps to match by hand.
+- A queue with Play next and Add to queue, Shuffle for all episodes of a show, and a sleep timer.
+- The player remembers the audio track, subtitles, subtitle delay and speed of each show. When an episode ends
+  it shows the next one, then the next season or similar shows.
+- With an AniList account: a profile page with your statistics and favourites, what the people you follow are
+  watching, votes on recommendations, and AniList's notifications. With one of MyAnimeList: its
+  statistics, suggestions and scores.
+- Statistics from your own history, counted on this computer: time, episodes, days in a row, and a year of days.
+- A bell lists new episodes, new files, trouble with a tracker and new versions of Moonreel. It shows the ten
+  newest, and a page has all of them.
 - The schedule shows a whole week, and the weeks before and after it.
-- A queue: Play next and Add to queue in the menu of a show or an episode, while something plays.
-  Shuffle plays all episodes of a show on your disk in random order.
-- A sleep timer in the player, for the end of the episode or after 15 to 90 minutes.
-- The player remembers the audio track, subtitles, subtitle delay and speed of each show. The menu
-  on the show's page can forget them.
-- When an episode ends, the built-in player shows a picture of the next one. After the last it offers the next
-  season, or three similar shows, and you can rate the show. The list next to the video can switch to other seasons.
-- Statistics, from the History page: how long and how many episodes you watched, days in a row, a year of
-  days, and your time by genre, studio, format and year. All of it is counted on this computer.
-- One editor for everything kept of a show on your list: status, episodes, score, dates, rewatches, notes and
-  more. Open it from the menu of any card, the show's page or the list.
-- Rewatching is a list of its own. Playing a show you have completed asks whether you watch it again, and the
-  end counts the rewatch.
-- Collections of your own, as tabs of My List and rows of Home. With AniList connected they are its custom lists.
-- When you finish a show without a score, Moonreel offers to rate it.
-- A bell in the bar lists new episodes of what you watch, new files, trouble with a tracker and new
-  versions of Moonreel.
+- The window can be made as small as 640 by 480, and every screen fits it.
 
 ### Improved
 
-- A change to your list reaches AniList and MyAnimeList within seconds, also one made by hand. What
-  does not get through is tried again by itself, and Settings, Trackers says what waits, what failed and why.
-- AniList and MyAnimeList are now synced with everything an entry holds: dates, rewatches, the private flag,
-  priority, tags and custom lists, and your notes if you turn that on. Changes to different things on the two
-  sides no longer ask you, and a conflict shows what differs.
-- Scores are written the way your account does it: out of 100, out of 10, as stars or as faces.
-- Settings, Trackers lists the shows that are not on a tracker. Removing a show can remove it there too.
-- The first sync comes shortly after the start. Lowering the progress of a show on AniList or MyAnimeList
-  lowers it in Moonreel too.
-- One bar at the top takes the place of the two. It is clear over the picture of a show and solid
-  elsewhere. Settings and your accounts are in the menu at its end.
-- The built-in player has more keyboard shortcuts: speed, single frames, looping an episode,
-  chapters, audio and subtitle tracks and their delays, aspect ratio, zoom, deinterlacing and
-  screenshots. Each one says on the video what it did, and the list of shortcuts is grouped.
-- Chapters inside a file mark its intro, outro and recap on the seek bar without a connection.
-  AniSkip is asked only for files that have none.
-- Settings has a page for updates, and the Players page chooses the default player.
-- The app starts with less to load: each page is loaded when you open it, or when you point at
-  its link. Long rows and grids do less work while you scroll.
-- Pictures are loaded in the size they are shown at, and fade in once they are there. Home, the
-  library and your list open faster with many shows.
-- Continue watching and History show a picture of the episode itself, and History says how much is left.
-- The show at the top of Home has its story and its picture at once. The rows of Home and the results
-  of Browse are kept for an hour or longer, so opening them again needs no connection.
-- Leaving a long page of posters gives back most of the memory its pictures took.
-- The limit on the picture cache also counts portraits and the frames of your episodes. Clearing the
-  cache removes them too.
+- Lists are synced with everything an entry holds: dates, rewatches, notes if you want, tags and custom lists.
+  Changes arrive within seconds, and what does not get through is tried again by itself. Before the
+  first sync Moonreel shows how the lists differ, and changes nothing until you say so.
+- Settings, Trackers says what waits, what failed and why, and lists the shows that are not on a tracker.
+- Season folders are recognized far more often: a season in words, a part with another name on AniList, episode
+  numbers that run on over the seasons, and files named only by their number.
+- The controls over a playing video answer at once, and vanish as soon as the pointer rests. The player has
+  more keyboard shortcuts, and each says on the video what it did.
+- Scanning no longer moves anything on the page, does not run all the time while files are being
+  downloaded, and does not ask AniList again for what it has answered.
+- One bar at the top takes the place of the two. Corners are squarer, menus are more compact, and labels are
+  left for what is out of the ordinary.
+- The picture of a card grows into the page of its show, messages stack, and a theme you choose spreads
+  from where you chose it. With reduced motion none of this moves.
+- The app starts with less to load, pictures come in the size they are shown at, and long lists scroll with
+  less work.
+- The arrow keys and a controller reach everything on every screen, and the bar at the bottom names what the
+  buttons do right there.
 
 ### Fixed
 
-- Adding, scanning, removing and cleaning up folders, showing a file in its folder, loading subtitles, and the
-  switches and controller buttons of the watch page say so when they fail.
-- After "Retry" the keyboard and the controller go on from the title of the page on every screen.
-- In the statistics, a time span that cannot be read no longer hides the choice of another.
-- On the watch page the aspect ratio key gets back to the file's own ratio, the zoom key steps through 100, 110,
-  125 and 150 %, and all keys keep working after a slider was used.
-- An app that was full screen before a file was played is shown so on the watch page, and stays full screen after.
-- The scan indicator goes away also when the scan ends while the watch page is open.
-- In the list editor, choosing "Rewatching" and then something else no longer loses the episode you were at.
-- A show removed from your list while a sync runs stays removed, and a conflict you settle during a sync stays
-  settled.
-- New entries on MyAnimeList arrive with the next sync also when AniList could not be asked about them before.
-- A sign-in that was renewed while the keychain was locked is no longer forgotten once it opens.
-- Clearing the history also empties the statistics that are on screen.
-- Resetting the settings turns watching the folders back on at once.
-- The titles of a show's later episodes no longer stay away for a week when Kitsu failed halfway.
-- Playing an extra, such as an opening or a trailer, no longer marks episode 1 as watched or changes where it
-  was left, and Replay plays the same file again.
-- The player in the window starts each show as it should: subtitles that were turned off, a loop, zoom,
-  rotation and the like no longer carry over from what was played before.
-- With skipping by itself on, a start in the middle of an opening is skipped too in the player in the window.
-- Episodes named only by their number (01.mkv, Show 01.mkv, Show E01.mkv) are recognized as episodes. They were
-  taken for movies, and a whole season for one episode. The next scan reads the names again.
-- Clearing the metadata cache no longer takes the title and cover of shows that are only on your disk.
-- A folder inside a library folder, or around it, can no longer be added: both would claim the same files.
-- Folders whose files are gone no longer stay under Unmatched.
-- Without a connection a scan still finds the files in all your folders. It stopped at the first folder
-  it wanted to look up.
-- A show you chose for a folder by hand stays, also when a scan runs at that moment.
-- A folder with a second season is no longer taken for the first one when AniList does not answer. It waits
-  under Unmatched and is tried again by the next scan.
-- The sign that a scan runs goes away when the scan fails, and a folder added in the settings is scanned at once.
-- The built-in player waits until it can show a picture before it starts a file. The first play could fail,
-  or have sound without a picture, above all on a slow computer.
+- Syncing no longer overwrites a list on AniList or MyAnimeList: both are read before anything is written, and a
+  list that did not change sends nothing. Rewatch counts, scores and removed shows stay as you left them.
+- A conflict you settle and a show you remove while a sync runs stay that way.
+- A show you chose for a folder by hand stays, and a second season is no longer taken for the first one.
+- A scan without a connection finds the files in all your folders. It stopped at the first one it wanted to look up.
+- The first play in the built-in player could fail, or have sound without a picture.
 - When the built-in player cannot play a file, it says why and offers the other players you have.
-  It showed its controls and nothing else.
-- The built-in player notices the end of an episode, so the next one is offered and started.
-- A change made in the same second as a sync is sent to your trackers. It could be lost.
-- The report for a problem, the player and Wrong show no longer speak of streams, sources and downloads,
-  which Moonreel does not have.
-- On the watch screen, the shows beside the video have the titles you chose in the settings, and the player's
-  controls no longer lie over the title when the page is scrolled.
-- With reduced motion, nothing turns or slides any more but the sign that something is waited for.
-- A folder that was not matched to a show opens on a page of its own from the player bar. It said that
-  there was no such show.
-- The next airing of a show you are watching stays up to date without opening its page.
-- The frame of an episode is made again after its file has been replaced.
-- Syncing no longer overwrites a list on AniList or MyAnimeList: both lists are read before
-  anything is written, and a list that did not change sends nothing.
-- Rewatch counts are no longer reset, scores are no longer cleared while their sync is off, and
-  a show that was removed from a list stays removed.
+- The built-in player starts each show as it should: zoom, rotation, a loop or subtitles that were turned off
+  no longer carry over from what was played before.
+- Playing an extra, such as an opening, no longer marks episode 1 as watched.
+- What fails now says so, on every screen, and after Retry the keyboard and the controller go on from there.
+- Clearing the metadata cache no longer takes the title and cover of shows that are only on your disk.
 
 ## 0.1.0 (2026-12-28)
 
