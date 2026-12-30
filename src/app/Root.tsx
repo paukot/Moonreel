@@ -6,6 +6,7 @@ import { OnScreenKeyboard } from '../components/OnScreenKeyboard';
 import { Toaster } from '../components/ui/Toast';
 import { useListStore } from '../features/library/listStore';
 import { useOfferToRate } from '../features/library/useOfferToRate';
+import { useScanProgressListener } from '../features/local/scanStore';
 import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useNotificationsMirror } from '../features/notifications/useNotificationsMirror';
 import { useTrackersMirror } from '../features/trackers/useTrackersMirror';
@@ -49,6 +50,7 @@ export function Root() {
   useSessionMirror();
   useOfferToRate();
   useNotificationsMirror();
+  useScanProgressListener();
   useTrackersMirror();
   useShortcuts();
   useArrowKeys();

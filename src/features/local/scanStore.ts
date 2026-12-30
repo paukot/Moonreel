@@ -15,7 +15,7 @@ export const useScanStore = create<ScanStore>((set) => ({
   setProgress: (progress) => set({ progress }),
 }));
 
-/** Subscribes once in the app shell to live local library scan progress events. */
+/** For the whole app: the end of a scan has to be heard on the watch page too, which has no shell. */
 export function useScanProgressListener() {
   useEffect(() => {
     let active = true;
@@ -36,6 +36,9 @@ export function useScanProgressListener() {
         useScanStore.getState().setProgress(payload);
       }
     });
+
+    // Without it only the indicator is missing.
+    listening.catch(() => undefined);
 
     return () => {
       active = false;

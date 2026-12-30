@@ -96,6 +96,7 @@ step with your list in full.
 
 ### Fixed
 
+- The scan indicator goes away also when the scan ends while the watch page is open.
 - In the list editor, choosing "Rewatching" and then something else no longer loses the episode you were at.
 - A show removed from your list while a sync runs stays removed, and a conflict you settle during a sync stays
   settled.
