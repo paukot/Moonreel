@@ -11,7 +11,7 @@ mod error;
 mod home;
 mod identity;
 mod images;
-mod kitsu;
+pub mod kitsu;
 mod lists;
 mod results;
 mod rows;
@@ -65,6 +65,8 @@ pub struct CatalogParts {
     pub endpoint: String,
     /// Where AniSkip answers, [`aniskip::ENDPOINT`] but for a test.
     pub aniskip: String,
+    /// Where Kitsu answers, [`kitsu::ENDPOINT`] but for a test.
+    pub kitsu: String,
     /// The folder of the image cache.
     pub images: PathBuf,
 }
@@ -75,6 +77,7 @@ pub struct Catalog {
     settings: Arc<SettingsStore>,
     anilist: AnilistClient,
     aniskip: AniSkip,
+    kitsu: String,
     /// Shared with the removal of a picture that is still being downloaded.
     images: Arc<ImageCache>,
     connection: Connection,
@@ -104,6 +107,7 @@ impl Catalog {
         Self {
             anilist: AnilistClient::new(connection.clone(), parts.endpoint, parts.limiter),
             aniskip: AniSkip::new(connection.clone(), parts.aniskip),
+            kitsu: parts.kitsu,
             images: Arc::new(ImageCache::new(
                 parts.database.clone(),
                 parts.settings.clone(),
@@ -231,7 +235,7 @@ impl Catalog {
         {
             return Ok(cached);
         }
-        if let Some(fresh) = kitsu::fetch_episodes(&self.connection, id).await {
+        if let Some(fresh) = kitsu::fetch_episodes(&self.connection, &self.kitsu, id).await {
             let _ = self.database.put_episode_metadata(id, &fresh, now).await;
             return Ok(fresh);
         }

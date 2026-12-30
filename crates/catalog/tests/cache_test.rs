@@ -16,7 +16,7 @@ use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_common::time::unix_now;
 use moonreel_storage::{CachedImage, LibraryStatus};
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use common::{PNG, World, media, stored_show};
@@ -605,4 +605,35 @@ async fn clearing_what_was_fetched_keeps_the_shows_of_the_library() {
     assert_eq!(world.database.show(AnilistId(2)).await.unwrap(), None);
     let [trending, _] = lists(&world).await;
     assert!(trending.stale && trending.fetched_at.is_none());
+}
+
+#[tokio::test]
+async fn a_part_of_the_episodes_does_not_stand_for_all_of_them() {
+    let world = World::new().await;
+    let of_the_show =
+        json!({ "data": [{ "relationships": { "item": { "data": { "id": "9" } } } }] });
+    let answer = ResponseTemplate::new(200).set_body_json(of_the_show);
+    serves(&world, "/mappings", answer).await;
+    let page = |offset: &str, body: Option<Value>| {
+        let answer = match body {
+            Some(body) => ResponseTemplate::new(200).set_body_json(body),
+            None => ResponseTemplate::new(503),
+        };
+        Mock::given(path("/anime/9/episodes"))
+            .and(query_param("page[offset]", offset))
+            .respond_with(answer)
+    };
+    let of_an_episode = json!({ "attributes": { "number": 1, "canonicalTitle": "One" } });
+    let first = json!({ "data": [of_an_episode], "links": { "next": "more" } });
+    page("0", Some(first)).mount(&world.server).await;
+    let gone = page("20", None).mount_as_scoped(&world.server).await;
+
+    assert_eq!(world.catalog.episode_metadata(SHOW).await.unwrap(), []);
+
+    // It is asked for again, and not in seven days.
+    drop(gone);
+    let last = json!({ "data": [] });
+    page("20", Some(last)).mount(&world.server).await;
+    let episodes = world.catalog.episode_metadata(SHOW).await.unwrap();
+    assert_eq!(episodes[0].title.as_deref(), Some("One"));
 }

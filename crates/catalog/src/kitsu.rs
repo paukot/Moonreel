@@ -10,7 +10,8 @@ use moonreel_common::ids::AnilistId;
 use moonreel_storage::EpisodeMetadata;
 use serde::Deserialize;
 
-const KITSU_API: &str = "https://kitsu.app/api/edge";
+/// Where Kitsu answers.
+pub const ENDPOINT: &str = "https://kitsu.app/api/edge";
 const TIMEOUT: Duration = Duration::from_secs(12);
 const PAGE_LIMIT: usize = 20;
 const MAX_PAGES: usize = 5;
@@ -71,11 +72,12 @@ struct EpisodeAttributes {
 /// Fetches up to 100 episode entries (title, synopsis, air date) for an AniList show via Kitsu.
 pub(crate) async fn fetch_episodes(
     connection: &Connection,
+    endpoint: &str,
     anilist_id: AnilistId,
 ) -> Option<Vec<EpisodeMetadata>> {
     let client = connection.client()?;
     let mapping_url = format!(
-        "{KITSU_API}/mappings?filter[externalSite]=anilist/anime&filter[externalId]={}&include=item",
+        "{endpoint}/mappings?filter[externalSite]=anilist/anime&filter[externalId]={}&include=item",
         anilist_id.0
     );
     let resp = client
@@ -102,7 +104,7 @@ pub(crate) async fn fetch_episodes(
     for page in 0..MAX_PAGES {
         let offset = page * PAGE_LIMIT;
         let url = format!(
-            "{KITSU_API}/anime/{kitsu_id}/episodes?sort=number&page[limit]={PAGE_LIMIT}&page[offset]={offset}"
+            "{endpoint}/anime/{kitsu_id}/episodes?sort=number&page[limit]={PAGE_LIMIT}&page[offset]={offset}"
         );
         let resp = client
             .get(&url)
@@ -113,7 +115,8 @@ pub(crate) async fn fetch_episodes(
             .await
             .ok()?;
         if !resp.status().is_success() {
-            break;
+            // A part of the list would stand for all of it until it is old.
+            return None;
         }
         let body: EpisodesResponse = resp.json().await.ok()?;
         for item in body.data {

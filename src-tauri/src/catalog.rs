@@ -55,6 +55,7 @@ impl Listings {
             http: server.client(version, &settings.current().proxy),
             endpoint: server.endpoint(),
             aniskip: server.aniskip(),
+            kitsu: moonreel_catalog::kitsu::ENDPOINT.into(),
             database,
             settings,
             images,
