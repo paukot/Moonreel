@@ -3,11 +3,11 @@
 
 /** As mpv takes them. */
 export const ASPECT_RATIOS = [
-  { value: '-1', key: 'menu.aspect_auto' },
-  { value: '16:9', key: 'menu.aspect_16_9' },
-  { value: '4:3', key: 'menu.aspect_4_3' },
-  { value: '21:9', key: 'menu.aspect_21_9' },
-  { value: '1:1', key: 'menu.aspect_1_1' },
+  { value: '-1', key: 'player:menu.aspect_auto' },
+  { value: '16:9', key: 'player:menu.aspect_16_9' },
+  { value: '4:3', key: 'player:menu.aspect_4_3' },
+  { value: '21:9', key: 'player:menu.aspect_21_9' },
+  { value: '1:1', key: 'player:menu.aspect_1_1' },
 ] as const;
 
 /** The steps of the `Z` key, in percent. */

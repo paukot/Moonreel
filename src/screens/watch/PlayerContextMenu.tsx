@@ -80,7 +80,7 @@ export function PlayerContextMenu({
   onOpenShow,
   onRevealFile,
 }: PlayerContextMenuProps) {
-  const { t } = useTranslation('player');
+  const { t } = useTranslation(['player']);
 
   const audioDelayMs = Math.round(snapshot.audio_delay * 1000);
   const subDelayMs = Math.round(snapshot.subtitle_delay * 1000);

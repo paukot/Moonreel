@@ -43,7 +43,7 @@ export function useWatchShortcuts({
   onToggleShortcuts: () => void;
   onOsd: (message: string) => void;
 }) {
-  const { t } = useTranslation('player');
+  const { t } = useTranslation(['player']);
   const trackLabel = useTrackLabel();
 
   useEffect(() => {
