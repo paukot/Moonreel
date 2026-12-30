@@ -187,37 +187,45 @@ impl KeychainTokenStore {
     fn entry(&self, tracker: TrackerKind) -> Result<keyring::Entry, keyring::Error> {
         keyring::Entry::new(&self.service, tracker.as_str())
     }
+
+    /// Leaves the token in the file while there is no keychain.
+    fn move_to_keychain(&self, tracker: TrackerKind, tokens: &StoredTokens) {
+        let Ok(json) = serde_json::to_string(tokens) else {
+            return;
+        };
+        if self
+            .entry(tracker)
+            .and_then(|e| e.set_password(&json))
+            .is_ok()
+        {
+            let _ = self.fallback.delete(tracker);
+        }
+    }
 }
 
 impl TokenStore for KeychainTokenStore {
     fn get(&self, tracker: TrackerKind) -> Result<Option<StoredTokens>, TrackerError> {
-        match self.entry(tracker).and_then(|e| e.get_password()) {
-            Ok(raw) => {
-                let tokens = serde_json::from_str::<StoredTokens>(&raw).map_err(|err| {
-                    TrackerError::SecretStore(format!("parse keychain token: {err}"))
-                })?;
+        // A token is in the file only when the keychain did not take it, so it is the newer one.
+        match self.fallback.get(tracker) {
+            Ok(Some(tokens)) => {
+                self.move_to_keychain(tracker, &tokens);
                 return Ok(Some(tokens));
             }
-            Err(keyring::Error::NoEntry) => {
-                // Migrate any token left in the fallback file into the keychain now that it works.
-                if let Some(migrated) = self.fallback.get(tracker)? {
-                    if let Ok(json) = serde_json::to_string(&migrated)
-                        && self
-                            .entry(tracker)
-                            .and_then(|e| e.set_password(&json))
-                            .is_ok()
-                    {
-                        let _ = self.fallback.delete(tracker);
-                    }
-                    return Ok(Some(migrated));
-                }
-                return Ok(None);
-            }
-            Err(err) => {
-                tracing::info!(tracker = ?tracker, %err, "keychain unavailable, reading 0600 fallback store");
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(?tracker, %error, "the file of the tokens is not readable")
             }
         }
-        self.fallback.get(tracker)
+        match self.entry(tracker).and_then(|e| e.get_password()) {
+            Ok(raw) => serde_json::from_str(&raw)
+                .map(Some)
+                .map_err(|err| TrackerError::SecretStore(format!("parse keychain token: {err}"))),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(err) => {
+                tracing::info!(?tracker, %err, "keychain unavailable");
+                Ok(None)
+            }
+        }
     }
 
     fn set(&self, tracker: TrackerKind, tokens: &StoredTokens) -> Result<(), TrackerError> {
@@ -236,10 +244,12 @@ impl TokenStore for KeychainTokenStore {
     }
 
     fn delete(&self, tracker: TrackerKind) -> Result<(), TrackerError> {
-        if let Ok(entry) = self.entry(tracker) {
-            let _ = entry.delete_credential();
+        let gone = self.entry(tracker).and_then(|e| e.delete_credential());
+        self.fallback.delete(tracker)?;
+        match gone {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(TrackerError::SecretStore(format!("delete token: {err}"))),
         }
-        self.fallback.delete(tracker)
     }
 }
 
@@ -262,6 +272,17 @@ pub async fn set_tokens_async(
 ) -> Result<(), TrackerError> {
     let store = std::sync::Arc::clone(store);
     tokio::task::spawn_blocking(move || store.set(tracker, &tokens))
+        .await
+        .map_err(|err| TrackerError::SecretStore(format!("token store task: {err}")))?
+}
+
+/// Runs `TokenStore::delete` on a blocking thread so keychain D-Bus / file I/O never stalls Tokio.
+pub async fn delete_tokens_async(
+    store: &std::sync::Arc<dyn TokenStore>,
+    tracker: TrackerKind,
+) -> Result<(), TrackerError> {
+    let store = std::sync::Arc::clone(store);
+    tokio::task::spawn_blocking(move || store.delete(tracker))
         .await
         .map_err(|err| TrackerError::SecretStore(format!("token store task: {err}")))?
 }

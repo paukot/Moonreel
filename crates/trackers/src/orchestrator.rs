@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, MalId};
+use moonreel_common::redact::mark_show;
 use moonreel_storage::{
     Database, LibraryEntry, LibraryPatch, LibraryStatus, OutboxAction, OutboxRow, PullState,
     SyncConflictRow, TrackerAccount, TrackerAccountStatus, TrackerKind, TrackerLink,
@@ -115,7 +116,11 @@ impl Syncing<'_> {
             .into_iter()
             .map(|row| (row.anilist_id, row))
             .collect();
-        let (remote, unmatched) = by_anilist_id(self.db, self.lookup, &links, listed).await?;
+        let Matched {
+            entries: remote,
+            unmatched,
+            all_asked,
+        } = by_anilist_id(self.db, self.lookup, &links, listed).await?;
 
         let mut ids: BTreeSet<AnilistId> = remote.keys().copied().collect();
         if since.is_none() {
@@ -149,7 +154,7 @@ impl Syncing<'_> {
             }
             let settled = match remote.get(&id) {
                 None if since.is_some() => self.settle_alone(id).await,
-                entry => self.settle(id, links.get(&id), entry).await,
+                entry => self.settle(id, entry).await,
             };
             match settled {
                 Ok(settled) => {
@@ -184,7 +189,10 @@ impl Syncing<'_> {
                 before.full_pull_at
             },
         };
-        self.db.set_pull_state(tracker, state).await?;
+        // An entry that could not be named is to be read again.
+        if all_asked {
+            self.db.set_pull_state(tracker, state).await?;
+        }
         self.db
             .tracker_account_mark_synced(tracker, (self.now)())
             .await?;
@@ -203,8 +211,11 @@ impl Syncing<'_> {
     async fn compare_lists(&self) -> Result<ListComparison, TrackerError> {
         let tracker = self.account.tracker;
         let listed = self.client.fetch_list(self.account).await?.entries;
-        let (remote, unmatched) =
-            by_anilist_id(self.db, self.lookup, &HashMap::new(), listed).await?;
+        let Matched {
+            entries: remote,
+            unmatched,
+            ..
+        } = by_anilist_id(self.db, self.lookup, &HashMap::new(), listed).await?;
         let mut comparison = ListComparison {
             unmatched,
             ..ListComparison::default()
@@ -272,7 +283,7 @@ impl Syncing<'_> {
         error: &TrackerError,
     ) -> Result<(), TrackerError> {
         let tracker = self.account.tracker;
-        tracing::warn!(?tracker, anilist_id = id.0, %error, "a show was not synced");
+        tracing::warn!(?tracker, show = %mark_show(id), %error, "a show was not synced");
         let now = (self.now)();
         let (version, attempts) = match row {
             Some(row) => (row.version, row.attempts),
@@ -300,19 +311,21 @@ impl Syncing<'_> {
             return Ok(Settled::Nothing);
         };
         let remote = self.client.fetch_entry(self.account, &media_id).await?;
-        self.settle(id, link.as_ref(), remote.as_ref()).await
+        self.settle(id, remote.as_ref()).await
     }
 
     /// Does for one show what the table of docs/08 says.
     async fn settle(
         &self,
         id: AnilistId,
-        link: Option<&TrackerLink>,
         remote: Option<&RemoteEntry>,
     ) -> Result<Settled, TrackerError> {
         let tracker = self.account.tracker;
-        // Read here and not when the sync began, which can be a while ago.
+        // Read here and not when the sync began, which can be a while ago: the show may have been
+        // removed since.
         let entry = self.db.library_entry(id).await?;
+        let link = self.db.tracker_link(tracker, id).await?;
+        let link = link.as_ref();
         let local = entry.as_ref().map(|entry| self.snapshot(entry));
         let remote = remote.map(|remote| self.told(remote));
         let remote = remote.as_ref();
@@ -334,7 +347,9 @@ impl Syncing<'_> {
                     return Ok(Settled::Nothing);
                 };
                 let saved = self.push(&media_id, &agreed, remote).await?;
-                let link = link_to(tracker, id, &saved, local.updated_at);
+                let mut link = link_to(tracker, id, &saved, local.updated_at);
+                // It may have left the list while it was sent.
+                link.local_removed = self.db.library_entry(id).await?.is_none();
                 self.db.tracker_link_upsert(&link).await?;
                 Settled::Pushed
             }
@@ -659,6 +674,15 @@ async fn media_id_of(
     }
 }
 
+/// The entries of a tracker's list by their AniList IDs.
+struct Matched {
+    entries: HashMap<AnilistId, RemoteEntry>,
+    /// So many have none, or none that is known.
+    unmatched: u32,
+    /// AniList answered for all that had to be asked about.
+    all_asked: bool,
+}
+
 /// Gives every entry of a list its AniList ID. MyAnimeList knows only its own IDs: those are
 /// looked up in the links, then among the shows the database holds, and the rest are asked
 /// of AniList. The entries AniList has no show for are counted, and nothing is done to them.
@@ -667,7 +691,7 @@ async fn by_anilist_id(
     lookup: &dyn MalIdLookup,
     links: &HashMap<AnilistId, TrackerLink>,
     remote_list: Vec<RemoteEntry>,
-) -> Result<(HashMap<AnilistId, RemoteEntry>, u32), TrackerError> {
+) -> Result<Matched, TrackerError> {
     let mut matched: HashMap<AnilistId, RemoteEntry> = HashMap::new();
     let mut unnamed = Vec::new();
     for entry in remote_list {
@@ -679,7 +703,11 @@ async fn by_anilist_id(
         }
     }
     if unnamed.is_empty() {
-        return Ok((matched, 0));
+        return Ok(Matched {
+            entries: matched,
+            unmatched: 0,
+            all_asked: true,
+        });
     }
 
     let linked: HashMap<&str, AnilistId> = links
@@ -703,16 +731,20 @@ async fn by_anilist_id(
             None => unknown.push(mal_id),
         }
     }
+    let mut all_asked = true;
     if !unknown.is_empty() {
         // Without an answer the entries count as unmatched for this run: the next one asks
         // again, and nothing is written for a show that could not be named.
         match lookup.anilist_ids(&unknown).await {
             Ok(found) => known.extend(found),
-            Err(err) => tracing::warn!(
-                %err,
-                count = unknown.len(),
-                "MyAnimeList IDs could not be looked up on AniList"
-            ),
+            Err(err) => {
+                all_asked = false;
+                tracing::warn!(
+                    %err,
+                    count = unknown.len(),
+                    "MyAnimeList IDs could not be looked up on AniList"
+                );
+            }
         }
     }
 
@@ -727,7 +759,11 @@ async fn by_anilist_id(
             _ => unmatched += 1,
         }
     }
-    Ok((matched, unmatched))
+    Ok(Matched {
+        entries: matched,
+        unmatched,
+        all_asked,
+    })
 }
 
 /// The link that says `remote` is what the tracker holds for the entry here.

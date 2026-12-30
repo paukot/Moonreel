@@ -9,11 +9,14 @@ mod common;
 
 use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_storage::{
-    LibraryPatch, LibraryStatus, OutboxAction, PullState, SyncConflictKind, TrackerAccountStatus,
-    TrackerKind,
+    LibraryPatch, LibraryStatus, OutboxAction, PullState, SyncConflictKind, TrackerAccount,
+    TrackerAccountStatus, TrackerKind,
 };
-use moonreel_trackers::orchestrator::{Pull, Settled, Step};
-use moonreel_trackers::{Change, ConflictChoice, TrackerError};
+use moonreel_trackers::orchestrator::{Pull, Settled, Step, mark_removed_here};
+use moonreel_trackers::{
+    Change, Client, ConflictChoice, EntryPatch, LoginDetails, LoginStart, RemoteEntry, RemoteList,
+    Tracker, TrackerError,
+};
 
 use common::{
     Desk, FakeLookup, FakeTracker, NOW, change, database, keep, know_show, link, link_of, push,
@@ -139,6 +142,8 @@ async fn t1_a_lookup_that_fails_leaves_the_entries_alone() {
     assert_eq!((report.pulled, report.unmatched), (0, 1));
     assert!(client.upserts().is_empty());
     assert!(db.tracker_links_list(MAL).await.unwrap().is_empty());
+    // They are read again with the next sync.
+    assert_eq!(db.pull_state(MAL).await.unwrap(), PullState::default());
 }
 
 #[tokio::test]
@@ -673,4 +678,108 @@ async fn a_show_whose_deletion_waits_is_left_alone() {
 
     assert_eq!(report.pulled, 0);
     assert_eq!(db.outbox(ANILIST).await.unwrap().len(), 1);
+}
+
+/// Does what the user would while the first show is sent.
+struct Meanwhile<'a> {
+    tracker: &'a FakeTracker,
+    db: &'a moonreel_storage::Database,
+}
+
+#[async_trait::async_trait]
+impl Tracker for Meanwhile<'_> {
+    fn id(&self) -> TrackerKind {
+        self.tracker.id()
+    }
+    fn begin_login(
+        &self,
+        client: Client<'_>,
+        at: Option<&str>,
+    ) -> Result<LoginStart, TrackerError> {
+        self.tracker.begin_login(client, at)
+    }
+    async fn finish_login(
+        &self,
+        credential: String,
+        details: &LoginDetails,
+    ) -> Result<TrackerAccount, TrackerError> {
+        self.tracker.finish_login(credential, details).await
+    }
+    async fn fetch_list(&self, account: &TrackerAccount) -> Result<RemoteList, TrackerError> {
+        self.tracker.fetch_list(account).await
+    }
+    async fn fetch_changes(
+        &self,
+        account: &TrackerAccount,
+        since: i64,
+    ) -> Result<RemoteList, TrackerError> {
+        self.tracker.fetch_changes(account, since).await
+    }
+    async fn fetch_entry(
+        &self,
+        account: &TrackerAccount,
+        media_id: &str,
+    ) -> Result<Option<RemoteEntry>, TrackerError> {
+        self.tracker.fetch_entry(account, media_id).await
+    }
+    async fn upsert(
+        &self,
+        account: &TrackerAccount,
+        media_id: &str,
+        patch: &EntryPatch,
+    ) -> Result<RemoteEntry, TrackerError> {
+        for id in [7, 8] {
+            let id = AnilistId(id);
+            self.db.remove_from_library(id, false).await?;
+            mark_removed_here(self.db, id).await?;
+        }
+        self.tracker.upsert(account, media_id, patch).await
+    }
+    async fn delete(
+        &self,
+        account: &TrackerAccount,
+        media_id: &str,
+        entry_id: Option<&str>,
+    ) -> Result<(), TrackerError> {
+        self.tracker.delete(account, media_id, entry_id).await
+    }
+    async fn add_custom_lists(
+        &self,
+        account: &TrackerAccount,
+        names: &[String],
+    ) -> Result<Vec<String>, TrackerError> {
+        self.tracker.add_custom_lists(account, names).await
+    }
+    async fn delete_custom_list(
+        &self,
+        account: &TrackerAccount,
+        name: &str,
+    ) -> Result<(), TrackerError> {
+        self.tracker.delete_custom_list(account, name).await
+    }
+}
+
+#[tokio::test]
+async fn a_show_that_is_removed_during_a_sync_stays_away() {
+    let (_folder, db) = database(&[ANILIST]).await;
+    let there = [7, 8].map(|id| remote(ANILIST, id, LibraryStatus::Watching, 1, None));
+    for (id, entry) in [7, 8].into_iter().zip(&there) {
+        keep(&db, id, LibraryStatus::Watching, 1, 200).await;
+        link(&db, ANILIST, id, entry, 200).await;
+    }
+    // This one is sent, and both leave the list meanwhile.
+    keep(&db, 7, LibraryStatus::Watching, 2, 300).await;
+    let tracker = FakeTracker::new(ANILIST, there.to_vec());
+    let client = Meanwhile {
+        tracker: &tracker,
+        db: &db,
+    };
+
+    sync_all(&db, &client, true).await;
+    sync_all(&db, &client, true).await;
+
+    for id in [7, 8] {
+        assert_eq!(db.library_entry(AnilistId(id)).await.unwrap(), None);
+        assert!(link_of(&db, ANILIST, id).await.unwrap().local_removed);
+    }
 }

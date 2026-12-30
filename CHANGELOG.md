@@ -96,6 +96,10 @@ step with your list in full.
 
 ### Fixed
 
+- A show removed from your list while a sync runs stays removed, and a conflict you settle during a sync stays
+  settled.
+- New entries on MyAnimeList arrive with the next sync also when AniList could not be asked about them before.
+- A sign-in that was renewed while the keychain was locked is no longer forgotten once it opens.
 - Playing an extra, such as an opening or a trailer, no longer marks episode 1 as watched or changes where it
   was left, and Replay plays the same file again.
 - The player in the window starts each show as it should: subtitles that were turned off, a loop, zoom,

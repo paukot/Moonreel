@@ -684,8 +684,9 @@ When the keychain gives any error on a write (no Secret Service running, as can 
 Steam Deck's Gaming Mode), the tokens go to `<data>/tracker-tokens.json` instead: a JSON
 object from tracker name to the same value, written beside itself and renamed, with file
 mode `0600`. The fallback is logged; the page shows no notice of it. A token found in the
-file is moved into the keychain the next time it is read while the keychain answers; its
-entry then leaves the file, and the file stays. With a working keychain the file exists
+file is newer than one in the keychain, and counts before it. It is moved into the keychain
+the next time it is read while the keychain answers; its entry then leaves the file, and the
+file stays. With a working keychain the file exists
 too, holding `{}`.
 
 Tokens never appear in the database, logs, events or diagnostics. A client ID may stand

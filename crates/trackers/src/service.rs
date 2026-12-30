@@ -21,7 +21,7 @@ use ts_rs::TS;
 use crate::identifiers::Identifiers;
 use crate::orchestrator::{Pull, Step, Syncing, has_news, mark_removed_here};
 use crate::outbox::HOLD_S;
-use crate::secrets::TokenStore;
+use crate::secrets::{TokenStore, delete_tokens_async};
 use crate::sign_in::{Answer, PendingLogins};
 use crate::{
     Client, ConflictChoice, ListComparison, LoginStart, MalIdLookup, SyncReport, Tracker,
@@ -568,6 +568,8 @@ impl TrackerService {
         let tracker = login.tracker;
         let desk = self.desk(tracker);
         let account = desk.client.finish_login(credential, &login.details).await?;
+        // A sync that runs is still about the account before.
+        let _turn = desk.turn.lock().await;
         let before = self.database.tracker_account_get(tracker).await?;
         if before.is_some_and(|before| before.user_id != account.user_id) {
             // What was compared with one list says nothing of another.
@@ -596,7 +598,9 @@ impl TrackerService {
         let desk = self.desk(tracker);
         desk.signed_out.notify_waiters();
         let _turn = desk.turn.lock().await;
-        let _ = self.tokens.delete(tracker);
+        if let Err(error) = delete_tokens_async(&self.tokens, tracker).await {
+            tracing::warn!(?tracker, %error, "a token was not deleted");
+        }
         self.database.tracker_account_delete(tracker).await?;
         *desk.seen() = Seen::default();
         self.tell(ServiceEvent::AccountsChanged);
@@ -626,11 +630,20 @@ impl TrackerService {
         conflict_id: i64,
         choice: ConflictChoice,
     ) -> Result<(), TrackerError> {
-        let conflicts = self.database.sync_conflicts_list().await?;
-        let Some(conflict) = conflicts.into_iter().find(|one| one.id == conflict_id) else {
+        let find = async || {
+            let conflicts = self.database.sync_conflicts_list().await?;
+            let found = conflicts.into_iter().find(|one| one.id == conflict_id);
+            Ok::<_, TrackerError>(found)
+        };
+        let Some(conflict) = find().await? else {
             return Ok(());
         };
         let desk = self.desk(conflict.tracker);
+        let _turn = desk.turn.lock().await;
+        // A sync that ran until now may have settled it.
+        let Some(conflict) = find().await? else {
+            return Ok(());
+        };
         let account = self.database.tracker_account_get(conflict.tracker).await?;
         let account = account.ok_or_else(signed_out)?;
         let tell = |step| self.tell_what(desk, step);

@@ -260,8 +260,8 @@ them from Kitsu, without an account:
 
 Of each episode the number, `canonicalTitle`, `synopsis` (else `description`) and
 `airdate` are kept, in `episode_metadata`, for 7 days. Each request has 12 s. When Kitsu
-cannot be reached or has no mapping, the stored rows are returned, however old, or an
-empty list. Nothing records that Kitsu had no answer, so such a show is asked about again
+cannot be reached or has no mapping, or when one of the pages fails, the stored rows are
+returned, however old, or an empty list. Nothing records that Kitsu had no answer, so such a show is asked about again
 at every call. Kitsu is not a tracker here.
 
 ## Titles
@@ -628,18 +628,21 @@ A sync brings the watchlist here and the list on one tracker in step. One servic
 host does it (`TrackerService` of `crates/trackers`, [G97](17-decisions.md)). For each
 tracker it does one thing at a time: a sync by "Sync now", a sync by itself
 ([The periodic sync](#the-periodic-sync)), or the sending of single shows
-([What waits](#what-waits)). One tracker does not hold up the other.
+([What waits](#what-waits)). A sign-in is stored, and a conflict settled, only when nothing
+else runs. One tracker does not hold up the other.
 
 1. **Pull.** "Sync now" reads the whole list. A sync by itself reads what was changed on the
    tracker since the last one, and the whole list when that was last read 24 hours ago or
    longer: only the whole list shows that an entry was deleted. How far the list was read is
-   the tracker's own time of its newest change, so the clock here does not matter. A failure
-   ends the sync; a 401 also sets the account's status.
+   the tracker's own time of its newest change, so the clock here does not matter. It is not
+   moved on when AniList could not be asked for the IDs of new entries: those are read again. A
+   failure ends the sync; a 401 also sets the account's status.
 2. **Read** every watchlist entry here. Flagged shows are not among them.
 3. **Find the AniList ID** of every remote entry ([Service details](#service-details)).
 4. **Decide** for each show that either side or a link names, by the table below. After a
    pull of the changes these are the shows it named and those that changed here; the entry of
-   the latter is read first.
+   the latter is read first. The entry here and the link are read at that moment, so a show that
+   was removed since the sync began stays away.
 5. Store when the sync ran and set the account to `connected`. When anything changed
    here, `moonreel://library/changed` is emitted.
 

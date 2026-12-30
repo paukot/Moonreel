@@ -488,3 +488,45 @@ async fn a_client_of_the_users_own_comes_before_the_one_built_in() {
     let without = world.service.begin_login(MAL, None);
     assert!(matches!(without, Err(TrackerError::NotConfigured(_))));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_conflict_and_a_sign_in_wait_for_the_sync_that_runs() {
+    let mut tracker = FakeTracker::new(ANILIST, vec![]);
+    tracker.hangs = true;
+    let mut world = World::new(tracker).await;
+    let detail = moonreel_storage::SyncConflictKind::RemoteDeleted;
+    world
+        .db
+        .sync_conflict_upsert(ANILIST, SHOW, detail, "{}", None, START)
+        .await
+        .unwrap();
+    let conflict = world.db.sync_conflicts_list().await.unwrap().remove(0);
+    let service = world.service.clone();
+    let sync = tokio::spawn(async move { service.sync_now(ANILIST).await });
+    world.until(|step| *step == SyncStep::Started).await;
+
+    let service = world.service.clone();
+    world.service.begin_login(ANILIST, None).unwrap();
+    let db = world.db.clone();
+    let mut waiting = std::pin::pin!(async {
+        tokio::join!(
+            service.resolve(conflict.id, ConflictChoice::Remote),
+            service.finish_login(ANILIST, "42"),
+        )
+    });
+    tokio::select! {
+        biased;
+        _ = &mut waiting => panic!("nobody waited"),
+        // Many times the questions that either would have asked by then.
+        () = async {
+            for _ in 0..100 {
+                assert_eq!(db.sync_conflicts_list().await.unwrap().len(), 1);
+            }
+        } => {}
+    }
+    sync.abort();
+    let (resolved, signed_in) = waiting.await;
+    resolved.unwrap();
+    signed_in.unwrap();
+    assert!(world.db.sync_conflicts_list().await.unwrap().is_empty());
+}
