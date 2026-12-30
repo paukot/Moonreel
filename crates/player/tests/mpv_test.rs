@@ -152,6 +152,7 @@ fn media(what: &str) -> Media {
         speed: 1.0,
         subtitles_visible: true,
         subtitle_scale: 1.0,
+        subtitle_delay: 0.0,
     }
 }
 
@@ -392,6 +393,7 @@ async fn the_countdown_takes_its_key_only_while_it_runs() {
     let offer = NextOffer {
         episode: EpisodeNumber("2.5".into()),
         seconds: 1,
+        queued: None,
     };
     let countdown = PortCommand::Countdown(Some(offer));
     setup.mpv.command(countdown).await.unwrap();

@@ -22,6 +22,7 @@ mod recovery;
 mod replace;
 mod searches;
 pub mod settings;
+mod show_playback;
 mod shows;
 mod skip_times;
 mod sources;
@@ -49,6 +50,7 @@ pub use progress::{
 };
 pub use recovery::{Backup, newest_backup, restore_backup, start_fresh};
 pub use replace::{make_beside, put_in_place, remove_beside, write_replacing};
+pub use show_playback::{ShowPlayback, TrackChoice};
 pub use shows::{
     CharacterEntry, EpisodeMetadata, EpisodeTitle, ExternalLink, KnownShow, OwnShow, Picture,
     Ranking, Recommendation, Relation, ReviewEntry, ScoreCount, ShowData, ShowDetailExtra, ShowTag,

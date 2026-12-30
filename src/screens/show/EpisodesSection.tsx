@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import type { QueueItem } from '../../api/bindings/QueueItem';
 import type { Relation } from '../../api/bindings/Relation';
 import type { TitleLanguage } from '../../api/bindings/TitleLanguage';
 import { commands } from '../../api/commands';
@@ -24,6 +25,7 @@ import { useDiskCount } from '../../features/local/useDiskCount';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import type { How, Intent } from '../../features/player/play';
 import { PlayWith } from '../../features/player/PlayWith';
+import { QueueItems } from '../../features/player/QueueItems';
 import type { EpisodeWords, FilesByEpisode } from '../../features/show/episodes';
 import { showTitle } from '../../features/show/facts';
 import { nextUp } from '../../features/show/nextUp';
@@ -52,6 +54,8 @@ interface ListProps {
   settled: boolean;
   onPlay: (episode: EpisodeNumber, intent: Intent, how?: How) => void;
   onMark: (episodes: EpisodeNumber[], watched: boolean) => void;
+  /** The episode as the queue takes it. */
+  itemOf: (episode: EpisodeNumber) => QueueItem;
 }
 
 export function EpisodesSection({
@@ -214,6 +218,7 @@ function List({
   onChoose,
   onPlay,
   onMark,
+  itemOf,
 }: ListProps & {
   chosen: ReadonlySet<EpisodeNumber> | null;
   onChoose: (episode: EpisodeNumber) => void;
@@ -249,6 +254,7 @@ function List({
             <MenuItem icon={<RotateCcw />} onClick={() => onPlay(episode, 'beginning')}>
               {t('from_beginning')}
             </MenuItem>
+            <QueueItems item={itemOf(episode)} />
           </>
         )}
         {cuts.length > 1 && (

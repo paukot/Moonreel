@@ -167,7 +167,8 @@ there is no wide picture, the poster stands beside the words.
   then skeletons hold its height, so that the page never moves.
 - **A press** on any other card opens the page of its show. In controller mode and at `xs`, where
   cards have no preview, it opens the quick view.
-- **A card's menu:** "Play episode N", "Open show", "More info", "Mark episode N as watched",
+- **A card's menu:** "Play episode N", "Play next" and "Add to queue" for the same episode while
+  something plays, "Open show", "More info", "Mark episode N as watched",
   "Remove from Continue watching" (`history_hide_continue`), and the five list statuses.
 
 States: skeletons in the shape of the billboard and the rows; one box with "Retry" when the
@@ -340,9 +341,9 @@ doubt opens ["Wrong show?"](#wrong-show).
 | "Watch again" | The first episode from the beginning, when all are watched |
 | "Play", disabled | Nothing: no files |
 
-Its arrow, "More ways to play": "Play from the beginning"; "Play a range…" (two fields,
-from and to; only with a player that can be controlled, else a note says which player
-can); and "Play with…", the players that are available, for this play only.
+Its arrow, "More ways to play": "Play from the beginning"; "Shuffle", all episodes on disk in an
+order of chance ([05](05-player.md#the-queue)); "Play a range…" (two fields,
+from and to). Both need a player that can be controlled, else a note says which player can. Then "Play with…", the players that are available, for this play only.
 
 On a folder without a match "Match to AniList" is the gold button before it, and opens
 ["Wrong show?"](#wrong-show). It cannot play a range.
@@ -359,7 +360,8 @@ and "Remove from My List".
 **"Trailer"** opens the trailer in the browser. It is there when AniList names one on YouTube or
 Dailymotion.
 
-**"More".** "Open on AniList", "Refresh", "Wrong show?", "Copy title".
+**"More".** "Open on AniList", "Refresh", "Wrong show?", "Copy title"; and "Forget tracks and
+speed", where the show has [its own](05-player.md#what-is-kept-for-a-show).
 
 **Tabs.** The one that is open is in the address (`?tab=`), and choosing another adds nothing to
 the history. Only the episodes are loaded with the page. A tab without anything in it is left
@@ -375,7 +377,8 @@ file are muted, say "Not on this computer" and cannot be played, but can be mark
   the usual length.
 - A click plays the episode. This is the play that may ask about
   [resuming](#resume-prompt).
-- A row's menu: "Play", "Play from the beginning", the cuts when an episode has several
+- A row's menu: "Play", "Play from the beginning", "Play next" and "Add to queue" while something
+  plays ([05](05-player.md#the-queue)), the cuts when an episode has several
   files, "Mark as watched" or "Mark as unwatched", "Mark all up to here as watched"
   (`progress_set`), "Play with…", "Reveal in folder". Without a file only the marks.
 - "Select" turns the rows into checkboxes, with "Mark watched" and "Mark unwatched" for
@@ -474,7 +477,7 @@ next-episode card.
 **Controls.** Under the timeline, left: "Previous episode", "Play" or "Pause", "Next
 episode", the time, the chapter. Right: "Mute", "Volume", "Audio track" (with more than
 one), "Subtitle track" (with "Show subtitles" and "Load external subtitle…",
-`player_pick_subtitle`), the speed (0.75× to 2×), "Mini player", "Fullscreen". They stay
+`player_pick_subtitle`), the speed (0.75× to 2×), "Sleep timer", "Mini player", "Fullscreen". They stay
 while the video is paused and hide, with the cursor, 3 s after the last pointer move or
 key while it plays.
 
@@ -482,17 +485,29 @@ key while it plays.
 it shows the time, the chapter and the segment's name. Dragging seeks as it goes.
 
 **Skip and next.** While a segment is on offer: "Skip intro", "Skip outro" or "Skip
-recap". At the end of an episode, when another follows: "Next: Episode N in S", "Play
-now", "Cancel" ([05](05-player.md#resume-watched-and-next-the-rules)).
+recap". At the end of an episode, when another follows, a small card "Up next": its frame,
+"Starts in N seconds", the episode and its title (for one from the queue, its show), "Play now",
+"Cancel" ([05](05-player.md#resume-watched-and-next-the-rules)).
+
+**Sleep timer.** "Off", "After this episode", or 15 to 90 minutes. While it is on, the button says
+what is left ([05](05-player.md#the-sleep-timer)).
+
+**After the last episode.** When a session ends that nobody stopped, the page says so and offers one
+thing to play: the next episode, where it did not start by itself; else the next season, if it is on
+disk; after the sleep timer the episode it stopped, from there. With none of them, three shows that
+AniList's users recommend, those on disk first. "Rate it" opens "Score and dates…" for a show on My
+List, and "Show page" leads there.
 
 **Under the stage** (not in fullscreen): the toggles "Auto Skip"
 (`playback.auto_skip_intro`), "Auto Next" (`playback.auto_next`), "Lights off" (dims
 everything but the stage) and "Shortcuts"; "Prev" and "Next"; a card with the episode's
 title, synopsis, the file's facts and "Show page".
 
-**Beside the stage** (not in fullscreen): "Episodes", the show's episodes on disk as a
-list with frames or as a grid of numbers, in either order; a click plays that episode in
-the running session. Below it "More like this" and "Related", which lead to show pages.
+**Beside the stage** (not in fullscreen; under it where the page is narrower than class `md`):
+"Queue", while anything waits in it, with "Clear", and each entry to play or to remove. "Episodes",
+the show's episodes on disk as a list with frames or as a grid of numbers, in either order; a click
+plays that episode in the running session. Where other seasons are on disk, a list above it chooses
+one, and a click then starts that show. An episode's menu has "Play", "Play next" and "Add to queue". Below it "More like this" and "Related", which lead to show pages.
 
 **Menu** (right click): "Play" or "Pause", "Stop"; "Playback" (previous, next, "Replay
 episode", frame steps, "Jump", "Speed" 0.25× to 2×, "Loop episode", "A-B loop");
@@ -533,11 +548,11 @@ the **now-playing bar** sits under the screen, on every screen of the shell.
 |---|---|
 | Starting | A spinner, the title, "Finding the episode…" or "Loading the stream…", "Cancel" |
 | mpv, under control | Title and "Episode N"; a seek slider with the segments marked; "Previous episode", "Play" or "Pause", "Next episode"; the time; "Skip intro" while on offer; "More controls"; "Stop" |
-| "More controls" | "Mute" and "Volume", "Subtitles", "Speed" (0.5× to 2×), "Episodes" (the show page's list) |
+| "More controls" | "Mute" and "Volume", "Subtitles", "Speed" (0.5× to 2×), "Sleep timer", "Episodes" (the show page's list) |
 | VLC, Syncplay, own command | Title, "Playing in <player>", "Stop". Nothing else can be known or done |
 | mpv, connection lost | As the row above, with "Lost the connection to the player. Controls are unavailable for this episode." |
 | Closed early | "Mark Episode N as watched?", "Yes", "No", for 30 s ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)) |
-| Countdown | "Next: Episode N in S", "Play now", "Cancel" |
+| Countdown | "Next: Episode N in S" (with its show, for one from the queue), "Play now", "Cancel" |
 | Error | The error's title and body; "Retry" where it can help; for `player.no_backend` the install command, "Open Tools" (the Players page) and "Play with…"; a button to dismiss |
 
 During a range the title adds "Range A–B". The title is a link to the show page.

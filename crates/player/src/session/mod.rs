@@ -18,7 +18,7 @@ use moonreel_common::redact::mark_show;
 use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
-use moonreel_storage::{Position, SegmentKind, StoredSegment};
+use moonreel_storage::{Position, SegmentKind, ShowPlayback, StoredSegment, TrackChoice};
 use moonreel_tools::distro;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
@@ -33,9 +33,9 @@ use crate::progress::{LocalFile, SessionStore, Sitting};
 use crate::rules;
 use crate::segments::{self, SkipSegment};
 use crate::types::{
-    BackendInfo, Capabilities, ChapterInfo, EpisodeRange, MediaStats, NextOffer, PlaybackRequest,
-    PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState, StartAt, TrackInfo, Unavailable,
-    backend_name,
+    BackendInfo, Capabilities, ChapterInfo, Ending, EpisodeRange, MediaStats, NextOffer,
+    PlaybackRequest, PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState, QueueEntry,
+    QueueItem, SleepTimer, StartAt, TrackInfo, Unavailable, backend_name,
 };
 
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -48,6 +48,10 @@ const LOUDEST: u8 = 100;
 const NEAR: f64 = 2.0;
 /// For how long the user is asked whether they watched an episode.
 const ASKS_FOR: Duration = Duration::from_secs(30);
+/// The page is told of the whole queue every second.
+const MOST_QUEUED: usize = 100;
+/// In minutes.
+const LONGEST_SLEEP_TIMER: u16 = 600;
 
 pub struct PlayerParts {
     /// The back ends of this build.
@@ -74,6 +78,7 @@ enum Message {
     Command(PlayerCommand),
     Key(MediaKey),
     MarksCleared(Option<AnilistId>),
+    PlaybackForgotten(AnilistId),
     Moved {
         from: WantedShow,
         to: AnilistId,
@@ -137,6 +142,11 @@ impl Player {
     /// stored is stored again.
     pub fn marks_cleared(&self, show: Option<AnilistId>) {
         self.send(Message::MarksCleared(show));
+    }
+
+    /// How `show` was played is forgotten. What the session does now goes on.
+    pub fn playback_forgotten(&self, show: AnilistId) {
+        self.send(Message::PlaybackForgotten(show));
     }
 
     /// The show `from` is `to` from here on. When this returns, a session that plays it saves
@@ -224,5 +234,5 @@ async fn result_of<T>(work: &mut Work<Result<T, CommandError>>) -> Result<T, Com
 mod stage;
 mod state;
 
-use stage::{Stage, seconds_left};
+use stage::{Stage, minutes_left, seconds_left};
 use state::*;

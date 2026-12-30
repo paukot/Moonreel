@@ -172,6 +172,15 @@ pub(crate) async fn rekey_show(
              ON CONFLICT (anilist_id) DO UPDATE SET
                hidden_at = max(hidden_at, excluded.hidden_at)",
             "DELETE FROM continue_hidden WHERE anilist_id = ?1",
+            "INSERT INTO show_playback_prefs
+             SELECT ?2, audio, subtitles, subtitle_delay, speed, updated_at
+             FROM show_playback_prefs WHERE anilist_id = ?1
+             ON CONFLICT (anilist_id) DO UPDATE SET
+               audio = excluded.audio, subtitles = excluded.subtitles,
+               subtitle_delay = excluded.subtitle_delay, speed = excluded.speed,
+               updated_at = excluded.updated_at
+             WHERE excluded.updated_at > show_playback_prefs.updated_at",
+            "DELETE FROM show_playback_prefs WHERE anilist_id = ?1",
             "UPDATE local_groups SET anilist_id = ?2 WHERE anilist_id = ?1",
             "UPDATE local_files SET anilist_id = ?2 WHERE anilist_id = ?1",
             "UPDATE OR IGNORE tracker_links SET anilist_id = ?2 WHERE anilist_id = ?1",

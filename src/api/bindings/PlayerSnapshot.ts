@@ -4,6 +4,7 @@ import type { Backend } from "./Backend";
 import type { Capabilities } from "./Capabilities";
 import type { ChapterInfo } from "./ChapterInfo";
 import type { CommandError } from "./CommandError";
+import type { Ending } from "./Ending";
 import type { EpisodeNumber } from "./EpisodeNumber";
 import type { EpisodeRange } from "./EpisodeRange";
 import type { MediaStats } from "./MediaStats";
@@ -11,7 +12,9 @@ import type { Mode } from "./Mode";
 import type { NextOffer } from "./NextOffer";
 import type { PlayerState } from "./PlayerState";
 import type { QualityPref } from "./QualityPref";
+import type { QueueEntry } from "./QueueEntry";
 import type { SkipSegment } from "./SkipSegment";
+import type { SleepTimer } from "./SleepTimer";
 import type { StartAt } from "./StartAt";
 import type { TrackInfo } from "./TrackInfo";
 
@@ -57,6 +60,14 @@ segments: Array<SkipSegment>,
  * The one of them that plays and can be skipped now.
  */
 skip_offer: SkipSegment | null, has_next: boolean, has_previous: boolean, range: EpisodeRange | null, 
+/**
+ * What waits, the next one first.
+ */
+queue: Array<QueueEntry>, sleep: SleepTimer | null, 
+/**
+ * Null while the session runs, and after one that was stopped or failed.
+ */
+ending: Ending | null, 
 /**
  * Why the session ended. With another state than `Error`: what does not work any more.
  */

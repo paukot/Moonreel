@@ -676,6 +676,7 @@ impl PlayerPort for EmbeddedMpv {
             let _ = mpv.set_property("pause", media.paused);
             let _ = mpv.set_property("sub-visibility", media.subtitles_visible);
             let _ = mpv.set_property("sub-scale", media.subtitle_scale);
+            let _ = mpv.set_property("sub-delay", media.subtitle_delay);
             let _ = mpv.set_property("sub-color", settings.subtitle_color.as_str());
             let _ = mpv.set_property("sub-border-size", settings.subtitle_outline);
             if !settings.audio_language.trim().is_empty() {

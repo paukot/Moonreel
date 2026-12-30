@@ -8,11 +8,13 @@ import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
+import type { QueueItem } from '../../api/bindings/QueueItem';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { showToast } from '../../components/ui/toasts';
+import { QueueItems } from '../player/QueueItems';
 import { LIST_STATUSES } from '../show/facts';
 import { catalogQuery, showPath } from '../show/show';
 import { useShowActions } from '../show/useShowActions';
@@ -28,6 +30,7 @@ export function CardMenu({
   show,
   episode,
   onPlay,
+  item,
   onMore,
   continuing,
 }: {
@@ -35,6 +38,8 @@ export function CardMenu({
   /** The episode the card names, if it names one. */
   episode?: EpisodeNumber;
   onPlay?: () => void;
+  /** The same episode, for the queue. */
+  item?: QueueItem;
   /** Opens the quick view, for a card that has one. */
   onMore?: () => void;
   /** For a card of Continue watching, which can be taken off it. */
@@ -53,6 +58,7 @@ export function CardMenu({
           {t('menu.play', { episode })}
         </MenuItem>
       )}
+      {item && <QueueItems item={item} />}
       <MenuItem icon={onMore ? <PanelTop /> : <Info />} onClick={() => void navigate(showPath(wanted))}>
         {t('menu.open')}
       </MenuItem>

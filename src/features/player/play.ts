@@ -3,6 +3,7 @@
 // here, before there is a session, and the host never asks (docs/02, Resume prompt).
 import type { QueryClient } from '@tanstack/react-query';
 import type { PlayerCommand } from '../../api/bindings/PlayerCommand';
+import type { QueueItem } from '../../api/bindings/QueueItem';
 import type { StartAt } from '../../api/bindings/StartAt';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
@@ -10,6 +11,7 @@ import { errorText } from '../../app/errorText';
 import { backendsQuery, settingsQuery } from '../../app/queries';
 import { showToast } from '../../components/ui/toasts';
 import { catalogQuery } from '../show/show';
+import { MOST_QUEUED } from './queue';
 import { usePlayerStore, type Wish } from './store';
 
 /**
@@ -29,7 +31,19 @@ function report(error: unknown): void {
 
 export const sendPlayer = (command: PlayerCommand) => commands.player_command(command).catch(report);
 
-export async function start(client: QueryClient, wish: Wish, at: StartAt): Promise<void> {
+/** Plays the episodes one after the other, in the order they are given. */
+export async function playInOrder(client: QueryClient, items: readonly QueueItem[]): Promise<void> {
+  const [first, ...rest] = items;
+  if (!first) return;
+  const { file_id, ...wish } = first;
+  if (!(await start(client, { ...wish, ...(file_id !== null && { file_id }) }, 'beginning'))) return;
+  // What waited belongs to an order that is given up.
+  await sendPlayer('queue_clear');
+  await sendPlayer({ queue_last: rest.slice(0, MOST_QUEUED) });
+}
+
+/** True once there is a session. */
+export async function start(client: QueryClient, wish: Wish, at: StartAt): Promise<boolean> {
   usePlayerStore.setState({ question: null });
   try {
     const settings = await client.query({ ...settingsQuery, staleTime: 'static' });
@@ -45,8 +59,10 @@ export async function start(client: QueryClient, wish: Wish, at: StartAt): Promi
       ...(wish.file_id !== undefined ? { file_id: wish.file_id } : {}),
     });
     usePlayerStore.setState({ asked: { session, wish } });
+    return true;
   } catch (error) {
     report(error);
+    return false;
   }
 }
 
@@ -58,16 +74,21 @@ async function canResume(client: QueryClient, wish: Wish): Promise<boolean> {
 }
 
 export async function play(client: QueryClient, wish: Wish, intent: Intent): Promise<void> {
-  if (intent !== 'saved') return start(client, wish, intent);
+  const at = intent === 'saved' ? await savedStart(client, wish) : intent;
+  if (at) await start(client, wish, at);
+}
+
+/** Where the setting has it start. Nothing where the user is asked, or where that cannot be told. */
+async function savedStart(client: QueryClient, wish: Wish): Promise<StartAt | undefined> {
   try {
     const policy = (await client.query({ ...settingsQuery, staleTime: 'static' }))['playback.resume'];
-    if (policy !== 'ask') return start(client, wish, policy === 'always' ? 'resume' : 'beginning');
+    if (policy !== 'ask') return policy === 'always' ? 'resume' : 'beginning';
     const shown = await client.query(catalogQuery(wish.show));
     const position = shown.episodes.find((saved) => saved.episode === wish.episode)?.resume_at;
-    if (position === null || position === undefined) return start(client, wish, 'beginning');
-    if (!(await canResume(client, wish))) return start(client, wish, 'beginning');
+    if (position === null || position === undefined || !(await canResume(client, wish))) return 'beginning';
     usePlayerStore.setState({ question: { ...wish, position } });
   } catch (error) {
     report(error);
   }
+  return undefined;
 }

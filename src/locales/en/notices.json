@@ -9,6 +9,10 @@
         "title": "Player did not start",
         "body": "{{backend}} did not start. Using {{used}} instead."
       },
+      "queue_full": {
+        "title": "The queue is full",
+        "body": "It holds {{most}} episodes."
+      },
       "range_ended": {
         "title": "Range ended",
         "body": "{{backend}} does not say when an episode is over, so the range ends with this one."

@@ -114,9 +114,10 @@ export function ShowMenu({
   goesOn?: boolean;
   continuing?: boolean;
 }) {
-  const { play } = useNextEpisode(card);
+  const { play, item } = useNextEpisode(card);
   return (
     <CardMenu
+      item={item}
       show={card.show.anilist_id}
       episode={goesOn || play ? card.next?.episode : undefined}
       onPlay={play?.onClick}

@@ -2,8 +2,9 @@
 // The whole interface of an external player (docs/02, External playback). It draws a session
 // and says what was asked for; whoever owns the session does it.
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
-import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { sleepCommand, useSleepChoices } from '../features/player/sleep';
 import { SPEEDS } from '../features/player/speeds';
 import { Link } from 'react-router';
 import type { Backend } from '../api/bindings/Backend';
@@ -22,6 +23,7 @@ import { IconButton } from './ui/IconButton';
 import { Menu, MenuItem } from './ui/Menu';
 import { Popover, PopoverClose } from './ui/Popover';
 import { RadioGroup } from './ui/RadioGroup';
+import { Select } from './ui/Select';
 import { Slider } from './ui/Slider';
 import { Spinner } from './ui/Spinner';
 import { useHeightVariable } from './useHeightVariable';
@@ -59,7 +61,12 @@ const ownPress = (act: () => void) => ({
 export interface NowPlayingBarProps {
   snapshot: PlayerSnapshot;
   /** The next episode that is counted down to. */
-  offer?: { episode: EpisodeNumber; seconds: number };
+  offer?: {
+    episode: EpisodeNumber;
+    /** Of one from the queue, which can be of another show. */
+    show?: string;
+    seconds: number;
+  };
   /** The show page. Without it the title is no link. */
   showPath?: string;
   /** How the player is called, such as "mpv". */
@@ -121,7 +128,9 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
       ) : snapshot.state === 'ended' && offer ? (
         <>
           <Title {...props} />
-          <p className="min-w-0 grow basis-48 text-end">{t('bar.next_in', { ...offer })}</p>
+          <p className="min-w-0 grow basis-48 text-end">
+            {offer.show === undefined ? t('bar.next_in', { ...offer }) : t('bar.next_show_in', { ...offer })}
+          </p>
           {/* Not the gold one: the screen above has its own. */}
           <Button data-takes-focus="" {...ownPress(() => props.onCommand('next'))}>
             {t('bar.play_now')}
@@ -307,6 +316,8 @@ function SkipSlot({ snapshot, onCommand }: NowPlayingBarProps) {
 function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
   const { t } = useTranslation('player');
   const { capabilities } = snapshot;
+  const sleep = useSleepChoices(snapshot.sleep);
+  const sleepLabel = useId();
   const box = useRef<HTMLDivElement>(null);
   // The offer can end while the menu is open, and the menu stays open.
   const holding = useFocusAfter(() => box.current?.querySelector<HTMLElement>('button, input'));
@@ -353,6 +364,20 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
           onChange={(speed) => onCommand({ set_speed: Number(speed) })}
         />
       )}
+      <div className="flex flex-col gap-1">
+        <span id={sleepLabel} className="text-label">
+          {t('sleep.label')}
+        </span>
+        <Select
+          aria-labelledby={sleepLabel}
+          value={sleep.value}
+          options={sleep.options}
+          onChange={(value) => {
+            const command = sleepCommand(value);
+            if (command) onCommand(command);
+          }}
+        />
+      </div>
       <PopoverClose>
         <Button onClick={onEpisodes}>{t('more.episodes')}</Button>
       </PopoverClose>

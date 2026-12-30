@@ -19,7 +19,7 @@ use moonreel_player::{
     StartAt, Unavailable, backend_name,
 };
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
-use moonreel_storage::{EpisodeProgress, Position, SegmentKind, StoredSegment};
+use moonreel_storage::{EpisodeProgress, Position, SegmentKind, ShowPlayback, StoredSegment};
 use tokio::sync::{mpsc, watch};
 
 pub const SHOW: AnilistId = AnilistId(7);
@@ -161,6 +161,8 @@ pub struct FakeStore {
     pub known: Mutex<Vec<EpisodeNumber>>,
     /// The next mark cannot be stored.
     pub refuses_a_mark: Mutex<bool>,
+    /// How the shows are played, by their ID.
+    pub playback: Mutex<HashMap<u32, ShowPlayback>>,
     /// What was written, in order.
     pub written: Mutex<Vec<String>>,
 }
@@ -244,6 +246,16 @@ impl SessionStore for FakeStore {
 
     async fn remember_speed(&self, speed: f64) {
         self.write(format!("speed {speed}"));
+    }
+
+    async fn show_playback(&self, id: AnilistId) -> ShowPlayback {
+        let playback = self.playback.lock().unwrap();
+        playback.get(&id.0).cloned().unwrap_or_default()
+    }
+
+    async fn keep_show_playback(&self, id: AnilistId, playback: &ShowPlayback) {
+        let mut kept = self.playback.lock().unwrap();
+        kept.insert(id.0, playback.clone());
     }
 }
 
@@ -363,6 +375,7 @@ impl Stage {
             files: Mutex::new(files),
             known: Mutex::new(known),
             refuses_a_mark: Mutex::default(),
+            playback: Mutex::default(),
             written: Mutex::default(),
         });
         let extras = Arc::new(FakeExtras::default());

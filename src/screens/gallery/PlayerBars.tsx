@@ -66,6 +66,9 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     video_zoom: 0,
     video_rotate: 0,
     stats: null,
+    queue: [],
+    sleep: null,
+    ending: null,
   };
   const failed = (code: string, params?: Record<string, string>): PlayerSnapshot => ({
     ...playing,

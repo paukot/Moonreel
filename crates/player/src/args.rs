@@ -96,6 +96,7 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
             ("sid", Some(json!("auto"))),
             ("sub-visibility", Some(json!(media.subtitles_visible))),
             ("sub-scale", Some(json!(media.subtitle_scale))),
+            ("sub-delay", Some(json!(media.subtitle_delay))),
             ("volume", Some(json!(media.volume))),
             ("mute", Some(json!(media.muted))),
             ("speed", Some(json!(media.speed))),

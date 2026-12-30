@@ -77,6 +77,9 @@ PlayerCommand =
   | SkipSegment                               // to the end of the segment on offer
   | Next | Previous | Replay | PlayEpisode(EpisodeNumber)
   | CancelAutoNext | Stop
+  | QueueNext([QueueItem]) | QueueLast([QueueItem])     // see "The queue"
+  | QueuePlay(entry id) | QueueRemove(entry id) | QueueClear
+  | SetSleepTimer(Option<SleepTimer>)         // Episode | Minutes(1..=600)
   | AnswerWatched(bool)                       // launch only: was it watched?
   | AddSubtitleFile(path)                     // embedded and mpv
   // embedded only:
@@ -106,13 +109,16 @@ PlayerSnapshot {
   speed: f64
   subtitles_visible: bool
   start: StartAt              // what another play of this episode asks for to go on from here
-  next_offer: Option<NextOffer>       // { episode, seconds } while the countdown runs
+  next_offer: Option<NextOffer>       // { episode, seconds, queued } while the countdown runs
   asks_if_watched: bool               // launch only, after the player closed early
   segments: Vec<SkipSegment>          // { kind, start, end }, fitted to this file
   skip_offer: Option<SkipSegment>
   has_next: bool
   has_previous: bool
   range: Option<EpisodeRange>         // { first, last }
+  queue: Vec<QueueEntry>              // { id, item: { show, title, episode, mode, file_id } }
+  sleep: Option<SleepTimer>           // with the minutes left
+  ending: Option<Ending>              // Finished | Asleep: over, and nobody stopped it
   error: Option<CommandError>         // with a state other than Error: what no longer works
   // filled by embedded only:
   tracks: Vec<TrackInfo>              // { id, kind: video|audio|sub, title, lang, codec, selected }
@@ -229,9 +235,10 @@ A file that ends before its end, or that the player cannot load, ends the sessio
 `player.file_failed`. Nothing is tried again by itself.
 
 Inside one session, across its episodes, these stay: the back end, volume, mute, speed,
-subtitle visibility and size, and the range. When the session ends, the volume is written
-to `playback.volume` and, with `playback.remember_speed`, the speed to `playback.speed`,
-each only if it changed and the setting was not changed meanwhile.
+subtitle visibility and size, the range, the queue and the sleep timer. When the session ends, the
+volume is written to `playback.volume` and, with `playback.remember_speed`, the speed to
+`playback.speed`, each only if it changed and the setting was not changed meanwhile. A speed that is
+kept for a show ([below](#what-is-kept-for-a-show)) is not written there.
 
 Shows without an AniList ID play, and nothing more: no saved position, no watched mark,
 no history row, no skip times. If such a show gets its ID while it plays, the session
@@ -253,7 +260,7 @@ session itself sends still work.
 | Watched: by Next | Next is pressed past 50 % | Fixed |
 | Watched: by the end | Always at a real end, and when an outro that reaches the end is skipped | Fixed |
 | A real end | Not more than 5 % of the length, and at most 10 s, are missing. An unknown length is never a real end | Fixed |
-| Next episode | The next entry of the session's list, if `playback.auto_next` is on | `playback.auto_next` |
+| Next episode | The first of the queue; else the next entry of the session's list, if `playback.auto_next` is on | `playback.auto_next` |
 | Countdown | `playback.auto_next_seconds`: 10 by default, 0 to 30. With 0 the next episode starts at once | |
 | After the last episode with a file | The session ends | |
 
@@ -270,8 +277,12 @@ the connected trackers are sent the show ([08](08-metadata-and-trackers.md)). A 
 could not be stored is written again at every save.
 
 During the countdown the state is `Ended` and `next_offer` holds the episode and the
-seconds left. `Next` plays it now, `CancelAutoNext` ends the session. The next episode
-starts from the beginning.
+seconds left, and `queued` the entry where it comes from the queue. `Next` plays it now,
+`CancelAutoNext` ends the session. The next episode starts from the beginning; one from the queue
+starts as the resume setting says.
+
+A session that ends by itself says so in `ending`: `Finished` after a real end with nothing to
+follow, `Asleep` by the sleep timer. Stop, Cancel and an error leave it empty.
 
 ### Range play
 
@@ -280,6 +291,39 @@ is no range). After each, the next of the queue follows, whatever `playback.auto
 says, and after the last the session ends. Moving by hand to an episode of the range
 keeps it; moving outside drops it. A player that turns out to be launch only ends the
 range after its first episode, with the toast `player.range_ended`.
+
+### The queue
+
+What the user picked to come next, of any show. It belongs to the session and is not stored: it
+is there while something plays, goes over to a play that takes the place of the running one, and is
+empty after Stop or the end.
+
+- `QueueNext` puts episodes at its front, `QueueLast` at its end. It holds 100; what is over that
+  is left out, with the toast `player.queue_full`.
+- Its first entry comes before the show's own next episode, and also with `playback.auto_next` off.
+  `QueuePlay` starts an entry at once.
+- Episodes that are added during a range make the rest of the range part of the queue, and the
+  range ends.
+- A change during the countdown starts the countdown anew, with what is next now.
+- A shuffle is a queue too: the page draws the order and sends it.
+- A player that is only started never says that a file has ended, so the page offers no queue then.
+
+### The sleep timer
+
+`Episode` ends the session once this episode is over, whatever waits in the queue. `Minutes` ends it
+in the middle of one; the position is saved, as with Stop. The timer goes with the session, from one
+episode to the next.
+
+### What is kept for a show
+
+The audio track, the subtitle track or none, the subtitle delay and the speed, once the user changes
+them while the show plays (`show_playback_prefs`, [07](07-data-and-storage.md#schema)). The next file
+of the show starts with them, before the settings of the player.
+
+Tracks are kept by language and title, since their numbers differ from file to file. The track with
+both is taken; else one of that language; else one of that title; else the player's own choice
+stays. With external mpv only the delay and the speed are set. A show without an AniList ID keeps
+nothing. `player_forget_playback` forgets all of it.
 
 ## External mpv (`mpv`)
 
@@ -335,7 +379,7 @@ Before every `loadfile`, these properties are written, in this order:
 | `start` | The seconds, or `none` |
 | `resume-playback` | `false`: the position is Moonreel's |
 | `aid`, `sid` | `auto` |
-| `sub-visibility`, `sub-scale`, `volume`, `mute`, `speed`, `pause` | The session's values |
+| `sub-visibility`, `sub-scale`, `sub-delay`, `volume`, `mute`, `speed`, `pause` | The session's values |
 
 Then `force-window` is set to `immediate`, the keys below are bound, and the file is
 loaded: `loadfile <path> replace` with the one option `sub-auto=no`. A resume is the
@@ -559,6 +603,8 @@ an error clears it: the state becomes `Idle`.
 | `player_command(command)` | Queues a `PlayerCommand` for the session |
 | `player_state()` | The snapshot now. Null before the first session |
 | `player_list_backends()` | The back ends, as [above](#back-ends) |
+| `player_show_playback(anilist_id)` | [What is kept](#what-is-kept-for-a-show) for the show, or null |
+| `player_forget_playback(anilist_id)` | Forgets it, for the running session too |
 | `player_pick_subtitle()` | Opens a file dialog in the host and adds the chosen subtitle file to the playing video. `false` when the dialog was closed |
 
 | Event | Payload | When |

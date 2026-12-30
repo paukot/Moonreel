@@ -3,13 +3,13 @@
 // Left column: rounded 16:9 transparent video stage (synced to GtkGLArea via `set_video_rect`),
 // quick action strip (Auto Skip, Auto Next, Lights off, Prev/Next), and Show/Episode Info card.
 // Right column: rich Episodes card (frame thumbs, titles & synopses) + More like this & Related.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, FastForward, Info, Maximize, Minimize2, Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { commands } from '../../api/commands';
-import { bannerOf, coverOf, type PictureSource } from '../../api/images';
+import { coverOf, type PictureSource } from '../../api/images';
 import { isFullscreen, setFullscreen, toggleFullscreen } from '../../api/window';
 import { settingsQuery, useSettings } from '../../app/queries';
 import { Picture } from '../../components/Picture';
@@ -19,18 +19,21 @@ import { ContextMenu } from '../../components/ui/ContextMenu';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { cn } from '../../components/ui/cn';
-import { localShowFilesQuery } from '../../features/local/queries';
 import { sendPlayer } from '../../features/player/play';
 import { usePlayerStore } from '../../features/player/store';
 import { cardFacts } from '../../features/show/facts';
-import { catalogQuery, episodeMetadataQuery } from '../../features/show/show';
+import { wantedShow } from '../../features/show/show';
 import { PlayerContextMenu } from './PlayerContextMenu';
+import { PostPlay } from './PostPlay';
+import { QueuePanel } from './QueuePanel';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatsOverlay } from './StatsOverlay';
+import { UpNext } from './UpNext';
+import { useSeasons } from './useSeasons';
 import { useVideoStageRect } from './useVideoStageRect';
 import { useWatchShortcuts } from './useWatchShortcuts';
 import { WatchControls } from './WatchControls';
-import { WatchEpisodesSidebar, type WatchEpisodeEntry } from './WatchEpisodesSidebar';
+import { WatchEpisodesSidebar } from './WatchEpisodesSidebar';
 import { WatchQuickBar } from './WatchQuickBar';
 import { WatchRecommendations } from './WatchRecommendations';
 
@@ -103,20 +106,7 @@ export function WatchScreen() {
   const embedded = active && snapshot.backend === 'embedded';
   const anilistId = snapshot?.anilist_id ?? null;
 
-  const localFiles = useQuery({
-    ...localShowFilesQuery(anilistId ?? 0),
-    enabled: active && anilistId !== null,
-  });
-
-  const catalog = useQuery({
-    ...catalogQuery({ anilist: anilistId ?? 0 }),
-    enabled: active && anilistId !== null,
-  });
-
-  const episodeMeta = useQuery({
-    ...episodeMetadataQuery(anilistId ?? 0),
-    enabled: active && anilistId !== null,
-  });
+  const { catalog, own, episodes, seasons, season, chooseSeason, itemOf, playEpisode } = useSeasons(snapshot);
 
   const toggleSetting = useMutation({
     mutationFn: ({ key, value }: { key: 'playback.auto_skip_intro' | 'playback.auto_next'; value: boolean }) =>
@@ -126,45 +116,7 @@ export function WatchScreen() {
     },
   });
 
-  const watchedSet = useMemo(() => {
-    const set = new Set<string>();
-    for (const ep of catalog.data?.episodes ?? []) {
-      if (ep.watched) set.add(ep.episode);
-    }
-    return set;
-  }, [catalog.data?.episodes]);
-
-  const episodes = useMemo<WatchEpisodeEntry[]>(() => {
-    const kitsuMap = new Map((episodeMeta.data ?? []).map((m) => [m.episode, m]));
-    const anilistTitles = new Map((catalog.data?.info?.episode_titles ?? []).map((et) => [et.episode, et.title]));
-    const seen = new Set<string>();
-    const list: WatchEpisodeEntry[] = [];
-    for (const file of localFiles.data ?? []) {
-      if (file.kind === 'extra') continue;
-      const ep = file.episode ?? (file.kind === 'movie' ? '1' : null);
-      if (!ep || seen.has(ep)) continue;
-      seen.add(ep);
-      const meta = kitsuMap.get(ep);
-      list.push({
-        fileId: file.id,
-        episode: ep,
-        fileName: file.path.split(/[\\/]/).pop() ?? file.path,
-        title: meta?.title ?? anilistTitles.get(ep) ?? null,
-        synopsis: meta?.synopsis ?? null,
-        airdate: meta?.airdate ?? null,
-        resolution: file.resolution,
-        codec: file.video_codec,
-        audio: file.audio_tags,
-        watched: watchedSet.has(ep),
-      });
-    }
-    return reversed ? [...list].reverse() : list;
-  }, [catalog.data?.info?.episode_titles, episodeMeta.data, localFiles.data, reversed, watchedSet]);
-
-  const currentFile = useMemo(
-    () => episodes.find((e) => e.episode === snapshot?.episode) ?? null,
-    [episodes, snapshot?.episode],
-  );
+  const currentFile = useMemo(() => own.find((e) => e.episode === snapshot?.episode) ?? null, [own, snapshot?.episode]);
 
   // Sync fullWindow with OS/WM fullscreen changes (e.g. Hyprland Super+F or F11).
   useEffect(() => {
@@ -297,6 +249,8 @@ export function WatchScreen() {
     onOsd: showOsd,
   });
 
+  if (snapshot?.ending) return <PostPlay snapshot={snapshot} onBack={handleBack} />;
+
   if (!active) {
     return (
       <main className="flex h-dvh flex-col gap-6 bg-canvas p-6">
@@ -315,9 +269,8 @@ export function WatchScreen() {
   const paused = snapshot.paused || snapshot.state === 'paused';
   const showChrome = controlsVisible || paused || snapshot.state !== 'playing';
   const skipKey = snapshot.skip_offer ? SKIP_LABEL[snapshot.skip_offer.kind] : null;
-  const info = catalog.data?.info;
+  const info = catalog?.info;
   const poster = anilistId !== null ? safeImg(() => coverOf(anilistId)) : null;
-  const thumb = anilistId !== null ? safeImg(() => bannerOf(anilistId)) : null;
   const facts = info ? cardFacts(info).join(' · ') : '';
 
   const stageOverlay = (
@@ -447,20 +400,7 @@ export function WatchScreen() {
             </Button>
           </div>
         )}
-        {offer && (
-          <div
-            role="status"
-            className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3 text-text shadow-raised"
-          >
-            <span className="text-label">{t('bar.next_in', { episode: offer.episode, seconds: offer.seconds })}</span>
-            <Button variant="primary" onClick={() => void sendPlayer('next')}>
-              {t('bar.play_now')}
-            </Button>
-            <Button variant="ghost" onClick={() => void sendPlayer('cancel_auto_next')}>
-              {t('common:cancel')}
-            </Button>
-          </div>
-        )}
+        {offer && <UpNext offer={offer} show={wantedShow(anilistId, null)} episodes={own} />}
       </div>
 
       <WatchControls
@@ -498,7 +438,7 @@ export function WatchScreen() {
     : 'transition-opacity';
 
   return (
-    <div ref={scrollerRef} className="h-dvh overflow-y-auto bg-transparent select-none">
+    <div ref={scrollerRef} className="@container h-dvh overflow-y-auto bg-transparent select-none">
       <header
         ref={headerRef}
         className={cn('sticky top-0 z-10 flex items-center justify-between gap-4 bg-canvas px-5 py-3', dim)}
@@ -511,7 +451,7 @@ export function WatchScreen() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[2400px] flex-col gap-4 bg-transparent p-4 lg:flex-row lg:items-start 2xl:gap-6 2xl:p-6">
+      <main className="mx-auto flex w-full max-w-[2400px] flex-col gap-4 bg-transparent p-4 @md:flex-row @md:items-start @lg:gap-6 @lg:p-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <section className="overflow-hidden rounded-xl border border-border/70 bg-transparent">
             <div
@@ -546,7 +486,7 @@ export function WatchScreen() {
             className={cn('flex flex-wrap items-start gap-4 rounded-xl border border-border/70 bg-surface-2 p-4', dim)}
           >
             {poster && (
-              <span className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-3 2xl:h-30 2xl:w-20">
+              <span className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-3 @lg:h-30 @lg:w-20">
                 <Picture image={poster} width={{ base: 16, '2xl': 20 }} alt={snapshot.title} className="size-full" />
               </span>
             )}
@@ -577,11 +517,16 @@ export function WatchScreen() {
           </section>
         </div>
 
-        <aside className={cn('flex w-full shrink-0 flex-col gap-4 min-[2000px]:w-120 lg:w-96 2xl:w-108', dim)}>
+        <aside className={cn('flex w-full shrink-0 flex-col gap-4 @md:w-96 @lg:w-108 @xl:w-120', dim)}>
+          <QueuePanel queue={snapshot.queue} />
           <WatchEpisodesSidebar
             episodes={episodes}
-            currentEpisode={snapshot.episode}
-            fallbackThumb={thumb ?? poster}
+            seasons={seasons}
+            season={season}
+            onSeason={chooseSeason}
+            onPlay={playEpisode}
+            itemOf={itemOf}
+            currentEpisode={season === anilistId ? snapshot.episode : null}
             reversed={reversed}
             gridView={gridView}
             onToggleReversed={handleToggleReversed}

@@ -14,6 +14,7 @@
     "next": "Next episode",
     "stop": "Stop",
     "next_in": "Next: Episode {{episode}} in {{seconds}}",
+    "next_show_in": "Next: {{show}}, episode {{episode}} in {{seconds}}",
     "play_now": "Play now",
     "range": "Range {{from}}–{{to}}",
     "mark_watched": "Mark Episode {{episode}} as watched?",
@@ -29,7 +30,8 @@
     "no_subtitles": "No subtitles for this stream",
     "speed": "Speed",
     "times": "{{speed}}×",
-    "episodes": "Episodes"
+    "episodes": "Episodes",
+    "season": "Season"
   },
   "skip": {
     "intro": "Skip intro",
@@ -38,6 +40,35 @@
     "offered_intro": "The intro can be skipped.",
     "offered_outro": "The outro can be skipped.",
     "offered_recap": "The recap can be skipped."
+  },
+  "up_next": {
+    "label": "Up next",
+    "starts_in_one": "Starts in {{count}} second",
+    "starts_in_other": "Starts in {{count}} seconds"
+  },
+  "queue": {
+    "title": "Queue",
+    "clear": "Clear",
+    "remove": "Remove {{show}}, episode {{episode}}, from the queue",
+    "play_next": "Play next",
+    "add": "Add to queue",
+    "is_next": "{{show}}, episode {{episode}}, plays next.",
+    "is_added": "{{show}}, episode {{episode}}, is in the queue."
+  },
+  "sleep": {
+    "label": "Sleep timer",
+    "is_on": "Sleep timer: {{when}}",
+    "off": "Off",
+    "episode": "After this episode",
+    "minutes": "{{minutes}} min",
+    "left": "{{minutes}} min left"
+  },
+  "after": {
+    "watched": "You watched Episode {{episode}}.",
+    "asleep": "The sleep timer stopped Episode {{episode}}.",
+    "go_on": "Go on watching",
+    "next_season": "Next season",
+    "rate": "Rate it"
   },
   "marks": {
     "intro": "Intro from {{start}} to {{end}}.",
@@ -66,7 +97,7 @@
   "range_play": {
     "menu": "Play a range…",
     "switch": "Not available in {{player}}. Switch to {{other}}.",
-    "needs_mpv": "Range play needs mpv.",
+    "needs_mpv": "Needs mpv.",
     "title": "Play a range",
     "from": "First episode",
     "to": "Last episode",

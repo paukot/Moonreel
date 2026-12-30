@@ -152,6 +152,11 @@ export function localLibraryMock() {
         },
         info: metadataFixture.find((s) => s.anilist_id === 1) ?? null,
       },
+      ...localShowsFixture().map(({ card }) => ({
+        anilist_id: card.show.anilist_id,
+        availability: card.availability!,
+        info: metadataFixture.find((s) => s.anilist_id === card.show.anilist_id) ?? null,
+      })),
     ],
     local_shows: localShowsFixture,
     local_reveal_file: () => null,

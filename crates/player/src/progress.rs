@@ -10,7 +10,8 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::{Backend, Settings, SettingsStore};
 use moonreel_storage::{
-    Database, EpisodeProgress, HistoryEvent, LibraryRules, MediaFileKind, Position, StorageError,
+    Database, EpisodeProgress, HistoryEvent, LibraryRules, MediaFileKind, Position, ShowPlayback,
+    StorageError,
 };
 use serde_json::{Value, json};
 
@@ -93,6 +94,9 @@ pub trait SessionStore: Send + Sync {
     async fn end_sitting(&self, sitting: Sitting) -> bool;
     async fn remember_volume(&self, volume: u8);
     async fn remember_speed(&self, speed: f64);
+    /// How the user plays this show.
+    async fn show_playback(&self, id: AnilistId) -> ShowPlayback;
+    async fn keep_show_playback(&self, id: AnilistId, playback: &ShowPlayback);
 }
 
 /// The real one.
@@ -221,6 +225,16 @@ impl SessionStore for Progress {
 
     async fn remember_speed(&self, speed: f64) {
         self.set("playback.speed", json!(speed)).await;
+    }
+
+    async fn show_playback(&self, id: AnilistId) -> ShowPlayback {
+        let kept = stored(self.database.show_playback(id).await).flatten();
+        kept.unwrap_or_default()
+    }
+
+    async fn keep_show_playback(&self, id: AnilistId, playback: &ShowPlayback) {
+        let kept = self.database.put_show_playback(id, playback, unix_now());
+        stored(kept.await);
     }
 }
 

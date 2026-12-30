@@ -32,6 +32,13 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 - The Watchlist is now called My List. It has a table where one press marks the next episode, and Select
   moves or removes several shows at once.
 - The schedule shows a whole week, and the weeks before and after it.
+- A queue: Play next and Add to queue in the menu of a show or an episode, while something plays.
+  Shuffle plays all episodes of a show on your disk in random order.
+- A sleep timer in the player, for the end of the episode or after 15 to 90 minutes.
+- The player remembers the audio track, subtitles, subtitle delay and speed of each show. The menu
+  on the show's page can forget them.
+- When an episode ends, the built-in player shows a picture of the next one. After the last it offers the next
+  season, or three similar shows, and you can rate the show. The list next to the video can switch to other seasons.
 
 ### Improved
 

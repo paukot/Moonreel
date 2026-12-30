@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The other actions of a show page (docs/02, Show page).
-import { CircleHelp, Clapperboard, Copy, Ellipsis, ExternalLink, RefreshCw } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleHelp, Clapperboard, Copy, Ellipsis, Eraser, ExternalLink, RefreshCw } from 'lucide-react';
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { TrailerInfo } from '../../api/bindings/TrailerInfo';
+import { commands } from '../../api/commands';
+import { toIpcError } from '../../api/ipc';
+import { errorText } from '../../app/errorText';
 import { openPage } from '../../app/openPage';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
@@ -24,6 +29,31 @@ export function TrailerButton({ trailer }: { trailer: TrailerInfo | null | undef
     <Button icon={<Clapperboard />} onClick={() => openPage(site + encodeURIComponent(trailer.id))}>
       {t('trailer')}
     </Button>
+  );
+}
+
+/** Only where the show has tracks, a delay or a speed of its own. It asks as the menu opens. */
+function ForgetPlayback({ anilist }: { anilist: AnilistId }) {
+  const { t } = useTranslation('show');
+  const client = useQueryClient();
+  // They change while the show plays, and nothing tells of it.
+  const query = { queryKey: ['player_show_playback', anilist], queryFn: () => commands.player_show_playback(anilist) };
+  const own = useQuery({ ...query, staleTime: 0 }).data;
+  if (!own) return null;
+  const forget = async () => {
+    try {
+      await commands.player_forget_playback(anilist);
+      client.setQueryData(query.queryKey, null);
+      showToast({ level: 'success', message: t('playback_forgotten') });
+    } catch (error) {
+      const { title, body } = errorText(toIpcError(error));
+      showToast({ level: 'danger', title, message: body });
+    }
+  };
+  return (
+    <MenuItem icon={<Eraser />} onClick={() => void forget()}>
+      {t('forget_playback')}
+    </MenuItem>
   );
 }
 
@@ -71,6 +101,7 @@ export function ShowMenu({
       <MenuItem icon={<Copy />} onClick={() => void copy()}>
         {t('copy_title')}
       </MenuItem>
+      {anilist !== null && <ForgetPlayback anilist={anilist} />}
     </Menu>
   );
 }

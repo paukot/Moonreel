@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import type { QueueItem } from '../../api/bindings/QueueItem';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
@@ -26,7 +27,8 @@ import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import { useCatalogRefresh } from '../../features/catalog/useCatalogRefresh';
 import { showFilesQuery } from '../../features/local/queries';
-import { play, type How, type Intent } from '../../features/player/play';
+import { play, playInOrder, type How, type Intent } from '../../features/player/play';
+import { shuffled } from '../../features/player/queue';
 import { usePlayerStore } from '../../features/player/store';
 import { allEpisodes, filesByEpisode, wordsByEpisode } from '../../features/show/episodes';
 import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../features/show/facts';
@@ -144,6 +146,14 @@ function Show({ show }: { show: WantedShow }) {
     void play(client, { show, title, episode, mode, ...how, ...(file_id !== undefined && { file_id }) }, intent);
   };
 
+  const itemOf = (episode: EpisodeNumber): QueueItem => ({
+    show,
+    title,
+    episode,
+    mode,
+    file_id: found.get(episode)?.[0]?.id ?? null,
+  });
+
   const unaired = info?.status === 'NOT_YET_RELEASED' && onDisk.length === 0;
   const manage = (
     <EmptyState
@@ -213,6 +223,7 @@ function Show({ show }: { show: WantedShow }) {
                 ranges={!isLocal}
                 onPicture={onPicture}
                 onPlay={start}
+                onShuffle={() => void playInOrder(client, shuffled(onDisk).map(itemOf))}
               />
               <WatchlistButton
                 ref={watchlist}
@@ -275,6 +286,7 @@ function Show({ show }: { show: WantedShow }) {
             progress={known?.library?.progress}
             onPlay={start}
             onMark={actions.mark}
+            itemOf={itemOf}
           />
         }
       />

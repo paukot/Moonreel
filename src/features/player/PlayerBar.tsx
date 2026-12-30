@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The now-playing bar and the resume question, wired to the session.
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { useBackends, useSettings } from '../../app/queries';
@@ -12,22 +11,10 @@ import { showPath, wantedShow } from '../show/show';
 import { playerName } from './names';
 import { sendPlayer, start } from './play';
 import { usePlayerStore, type Wish } from './store';
+import { useSecondsLeft } from './useSecondsLeft';
 
 /** Errors after which another player may do better. */
 const OTHER_PLAYER = new Set(['player.no_backend', 'player.load_failed', 'player.stream_failed', 'player.file_failed']);
-
-/** Whole seconds left of an offer, counted down while there is one. */
-function useSecondsLeft(offer: { until: number; seconds: number } | null): number | undefined {
-  const [now, setNow] = useState(() => Date.now());
-  const until = offer?.until;
-  useEffect(() => {
-    if (until === undefined) return;
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [until]);
-  // Before the first tick the clock is older than the offer, which the full count bounds.
-  return offer ? Math.min(offer.seconds, Math.max(Math.ceil((offer.until - now) / 1000), 0)) : undefined;
-}
 
 export function PlayerBar() {
   const snapshot = usePlayerStore((state) => state.snapshot);
@@ -67,7 +54,9 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
   return (
     <NowPlayingBar
       snapshot={snapshot}
-      offer={offer && seconds !== undefined ? { episode: offer.episode, seconds } : undefined}
+      offer={
+        offer && seconds !== undefined ? { episode: offer.episode, show: offer.queued?.title, seconds } : undefined
+      }
       showPath={path}
       playerName={playerName(snapshot.backend, custom)}
       playWith={

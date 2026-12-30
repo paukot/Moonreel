@@ -67,6 +67,8 @@ const COMMANDS: &[&str] = &[
     "player_command",
     "player_list_backends",
     "player_pick_subtitle",
+    "player_show_playback",
+    "player_forget_playback",
     "player_play",
     "player_state",
     "progress_set",

@@ -550,6 +550,7 @@ async fn the_next_episode_starts_when_the_countdown_ends() {
     let offer = NextOffer {
         episode: episode("2.5"),
         seconds: 7,
+        queued: None,
     };
     assert!(
         stage
@@ -587,6 +588,7 @@ async fn the_snapshot_holds_the_countdown_while_it_runs() {
     let offer = NextOffer {
         episode: episode("2.5"),
         seconds: 4,
+        queued: None,
     };
     assert_eq!(stage.player.snapshot().unwrap().next_offer, Some(offer));
     stage.command(PlayerCommand::CancelAutoNext).await;

@@ -84,9 +84,9 @@ be made again, and surfaces that have a Retry button show it.
 | `player.file_failed` | | The file could not be played to its end. It may be damaged. | None. The position is saved |
 | `player.ipc_lost` | | Lost the connection to the player. Controls are unavailable for this episode. | None. mpv plays on without controls |
 
-When each arises is in [05](05-player.md#errors). Three more codes of the player are
-notices, never errors, and have their text in `notices.json`:
-`player.progress_not_saved`, `player.range_ended` and `player.screenshot_saved`.
+When each arises is in [05](05-player.md#errors). Four more codes of the player are
+notices, never errors, and have their text in `notices.json`: `player.progress_not_saved`,
+`player.range_ended`, `player.queue_full` and `player.screenshot_saved`.
 
 ### catalog
 

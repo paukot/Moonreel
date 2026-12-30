@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 16 migrations leave it: 21 tables. Columns that a later migration
+The schema as the 17 migrations leave it: 22 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only two foreign keys
 exist, both in the local library; no table refers to `shows`.
@@ -269,6 +269,16 @@ CREATE TABLE library_entries (
   updated_at   INTEGER NOT NULL                    -- last change made here; drives sync
 );
 CREATE INDEX library_entries_status ON library_entries(status);
+
+-- How the user plays a show (05, What is kept for a show). NULL: not chosen, so the settings decide.
+CREATE TABLE show_playback_prefs (
+  anilist_id     INTEGER PRIMARY KEY,
+  audio          TEXT,                             -- JSON: "off", or {"track": {lang, title}}
+  subtitles      TEXT,                             -- the same
+  subtitle_delay REAL,                             -- seconds
+  speed          REAL,
+  updated_at     INTEGER NOT NULL
+);
 
 -- Shows the user removed from Continue watching.
 CREATE TABLE continue_hidden (
@@ -529,6 +539,7 @@ Other columns without a use: `shows.kitsu_id` is neither read nor written;
   | `source_episodes` | The lists of the address that stays |
   | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
   | `continue_hidden` | The later time |
+  | `show_playback_prefs` | The row with the newest `updated_at` |
   | `local_groups`, `local_files` | The rows take the new ID |
   | `tracker_links`, `sync_conflicts` | The rows take the new ID |
 

@@ -232,7 +232,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 
 ### Commands
 
-75 commands. The names below are those of `src/api/commands.generated.ts`.
+77 commands. The names below are those of `src/api/commands.generated.ts`.
 
 | Area | Commands | What they are for |
 |---|---|---|
@@ -244,7 +244,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 | `library` | `library_list`, `library_set_entry`, `library_remove`, `library_set_statuses`, `library_remove_many`, `library_export`, `library_import` | My List, one show or several at a time, and its export and import |
 | `progress` | `progress_set` | Marking episodes watched or not |
 | `history` | `history_list`, `history_remove`, `history_clear`, `history_hide_continue`, `history_record_search`, `history_recent_searches`, `history_forget_search` | What was watched and when; recent searches |
-| `player` | `player_play`, `player_command`, `player_state`, `player_list_backends`, `player_pick_subtitle` | Playback ([05](05-player.md#commands-and-events)) |
+| `player` | `player_play`, `player_command`, `player_state`, `player_list_backends`, `player_pick_subtitle`, `player_show_playback`, `player_forget_playback` | Playback ([05](05-player.md#commands-and-events)) |
 | `trackers` | `trackers_status`, `trackers_begin_login`, `trackers_finish_login`, `trackers_disconnect`, `trackers_sync_now`, `trackers_conflicts_list`, `trackers_conflict_resolve` | Accounts and sync |
 | `updates` | `updates_check_app`, `updates_install_app`, `updates_restart_app`, `updates_cancel_app`, `updates_skip_app` | The app's own updates |
 
@@ -307,7 +307,7 @@ else, and an address with a query is refused.
   `moonreel-img:`, connections to `ipc:` only, inline styles allowed. No remote script,
   style, font, frame or request.
 - **Capabilities:** the window may listen to events, read and set full screen, and call
-  the 75 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
+  the 77 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
 - **HTTP allow-list:** `graphql.anilist.co`, `s4.anilist.co`, `api.aniskip.com`,
   `kitsu.app`, `myanimelist.net`, `api.myanimelist.net`, and for updates `github.com`,
   `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com` and

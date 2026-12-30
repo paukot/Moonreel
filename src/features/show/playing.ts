@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { NextEpisode } from '../../api/bindings/NextEpisode';
+import type { QueueItem } from '../../api/bindings/QueueItem';
 import type { ShowCard } from '../../api/bindings/ShowCard';
 import { useSettings } from '../../app/queries';
 import { play } from '../player/play';
@@ -21,24 +22,28 @@ export function useNextEpisode({ show, next }: Pick<ShowCard, 'show' | 'next'>) 
     return film ? t('play_nothing') : t('play_episode', { episode });
   }
 
+  const item: QueueItem | undefined =
+    next && next.file_id !== null
+      ? {
+          show: { anilist: show.anilist_id },
+          title,
+          episode: next.episode,
+          mode: next.mode ?? settings.data?.['playback.mode'] ?? 'sub',
+          file_id: next.file_id,
+        }
+      : undefined;
+
   return {
     title,
+    /** For the queue. Nothing where there is nothing to play. */
+    item,
     /** Nothing while no file of the next episode is on this computer. */
     play:
-      next && next.file_id !== null
+      next && item
         ? {
             label: label(next),
             onClick: () =>
-              void play(
-                client,
-                {
-                  show: { anilist: show.anilist_id },
-                  title,
-                  episode: next.episode,
-                  mode: next.mode ?? settings.data?.['playback.mode'] ?? 'sub',
-                },
-                'resume',
-              ),
+              void play(client, { show: item.show, title, episode: item.episode, mode: item.mode }, 'resume'),
           }
         : undefined,
   };

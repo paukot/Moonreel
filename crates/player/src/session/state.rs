@@ -7,6 +7,8 @@ use super::*;
 pub(super) struct Source {
     pub(super) file: LocalFile,
     pub(super) list: Vec<EpisodeNumber>,
+    /// How the show is played. None when the session knows already.
+    pub(super) playback: Option<ShowPlayback>,
 }
 
 pub(super) enum Phase {
@@ -20,8 +22,23 @@ pub(super) enum Phase {
     Asking(Instant),
 }
 
+/// What an episode is followed by.
+#[derive(Clone)]
+pub(super) enum Next {
+    /// Another one of the show that plays.
+    Episode(EpisodeNumber),
+    Queued(QueueEntry),
+}
+
+/// A sleep timer that runs.
+#[derive(Clone, Copy)]
+pub(super) enum Sleep {
+    Episode,
+    Until(Instant),
+}
+
 pub(super) struct Offer {
-    pub(super) next: EpisodeNumber,
+    pub(super) next: Next,
     pub(super) due: Instant,
 }
 
@@ -72,6 +89,13 @@ pub(super) struct Session {
     pub(super) range: Vec<EpisodeNumber>,
     /// The episodes known on disk for this show.
     pub(super) list: Option<Vec<EpisodeNumber>>,
+    /// What waits, in order. The IDs count up from `last_entry`.
+    pub(super) queue: Vec<QueueEntry>,
+    pub(super) last_entry: u32,
+    pub(super) sleep: Option<Sleep>,
+    pub(super) ending: Option<Ending>,
+    /// How the show is played. None until its first file is resolved.
+    pub(super) playback: Option<ShowPlayback>,
     pub(super) poster: Poster,
     pub(super) phase: Phase,
     pub(super) file: File,
@@ -107,6 +131,9 @@ pub(super) struct File {
     pub(super) save_at: Instant,
     pub(super) skips: Skips,
     pub(super) tracks: Vec<TrackInfo>,
+    /// The tracks chosen for the show that this file has not shown yet.
+    pub(super) wanted_audio: Option<TrackChoice>,
+    pub(super) wanted_subtitles: Option<TrackChoice>,
     pub(super) chapters: Vec<ChapterInfo>,
     pub(super) stats: Option<MediaStats>,
 }
@@ -214,6 +241,8 @@ impl File {
             save_at: now + SAVE_EVERY,
             skips: Skips::default(),
             tracks: Vec::new(),
+            wanted_audio: None,
+            wanted_subtitles: None,
             chapters: Vec::new(),
             stats: None,
         }
@@ -263,6 +292,11 @@ impl Session {
                 .filter(|queue| queue.contains(&request.episode))
                 .unwrap_or_default(),
             list: None,
+            queue: Vec::new(),
+            last_entry: 0,
+            sleep: None,
+            ending: None,
+            playback: None,
             poster: Poster::NotAsked,
             // Replaced at once by the first resolve.
             phase: Phase::Ended(None),
@@ -292,6 +326,80 @@ impl Session {
         which: for<'a> fn(&'a [EpisodeNumber], &EpisodeNumber) -> Option<&'a EpisodeNumber>,
     ) -> Option<EpisodeNumber> {
         which(self.list.as_deref()?, &self.file.episode).cloned()
+    }
+
+    /// What comes after the episode that plays, if anything does by itself.
+    pub(super) fn follower(&self, settings: &Settings) -> Option<Next> {
+        if let Some(entry) = self.queue.first() {
+            return Some(Next::Queued(entry.clone()));
+        }
+        let next = if self.range.is_empty() {
+            self.neighbour(rules::next).filter(|_| settings.auto_next)
+        } else {
+            rules::next(&self.range, &self.file.episode).cloned()
+        };
+        next.map(Next::Episode)
+    }
+
+    /// The rest of a range becomes the head of the queue: from here on there is one order.
+    pub(super) fn queue_the_range(&mut self) {
+        let range = std::mem::take(&mut self.range);
+        let rest = range
+            .iter()
+            .skip_while(|episode| **episode != self.file.episode)
+            .skip(1)
+            .map(|episode| QueueItem {
+                show: self.show,
+                title: self.title.clone(),
+                episode: episode.clone(),
+                mode: self.mode,
+                file_id: None,
+            })
+            .collect();
+        self.put_in_queue(0, rest);
+    }
+
+    /// Whether all of them had room.
+    pub(super) fn put_in_queue(&mut self, at: usize, items: Vec<QueueItem>) -> bool {
+        let wanted = items.len();
+        let room = MOST_QUEUED.saturating_sub(self.queue.len());
+        let mut last = self.last_entry;
+        let entries: Vec<_> = items
+            .into_iter()
+            .take(room)
+            .map(|item| {
+                last = last.wrapping_add(1);
+                QueueEntry { id: last, item }
+            })
+            .collect();
+        self.last_entry = last;
+        self.queue.splice(at..at, entries);
+        wanted <= room
+    }
+
+    /// The session is about the show of `item` from here on. Gives the speed the other one
+    /// began with and the one it was left at.
+    pub(super) fn turn_to(&mut self, item: QueueItem) -> Option<(f64, f64)> {
+        self.title = item.title;
+        self.mode = item.mode;
+        if self.show == item.show {
+            return None;
+        }
+        self.show = item.show;
+        self.anilist_id = item.show.anilist_id();
+        self.list = None;
+        self.poster = Poster::NotAsked;
+        // What was chosen for the show that is left is not chosen for this one.
+        self.playback = None;
+        Some((self.began_with.1, self.speed))
+    }
+
+    /// The show's own speed and subtitle delay, where the user has set them.
+    pub(super) fn play_as_kept(&mut self, playback: ShowPlayback, settings: &Settings) {
+        self.speed = playback.speed.unwrap_or(settings.speed);
+        self.began_with.1 = self.speed;
+        self.subtitle_delay = playback.subtitle_delay.unwrap_or_default();
+        self.playback = Some(playback);
     }
 
     pub(super) fn capabilities(&self) -> Capabilities {
@@ -332,15 +440,12 @@ impl Session {
             quality_fallback: false,
             quality_wanted: self.quality,
             start: file.start.unwrap_or(StartAt::Seconds(file.position)),
-            next_offer: offer.map(|offer| NextOffer {
-                episode: offer.next.clone(),
-                seconds: seconds_left(offer.due),
-            }),
+            next_offer: offer.map(|offer| next_offer(&offer.next, seconds_left(offer.due))),
             offer_due: offer.map(|offer| offer.due),
             asks_if_watched: matches!(self.phase, Phase::Asking(_)),
             segments: file.skips.fitting.clone(),
             skip_offer: file.skips.offer.filter(|_| self.is_playing()),
-            has_next: self.neighbour(rules::next).is_some(),
+            has_next: !self.queue.is_empty() || self.neighbour(rules::next).is_some(),
             has_previous: self.neighbour(rules::previous).is_some(),
             range: self
                 .range
@@ -350,6 +455,12 @@ impl Session {
                     first: first.clone(),
                     last: last.clone(),
                 }),
+            queue: self.queue.clone(),
+            sleep: self.sleep.map(|sleep| match sleep {
+                Sleep::Episode => SleepTimer::Episode,
+                Sleep::Until(due) => SleepTimer::Minutes(minutes_left(due)),
+            }),
+            ending: None,
             error: self.control_lost.then(|| PlayerError::IpcLost.into()),
             tracks: file.tracks.clone(),
             chapters: file.chapters.clone(),
@@ -394,8 +505,21 @@ impl Session {
             speed: self.speed,
             subtitles_visible: self.subtitles_visible,
             subtitle_scale: self.subtitle_scale,
+            subtitle_delay: self.subtitle_delay,
             ..media
         })
+    }
+}
+
+pub(super) fn next_offer(next: &Next, seconds: u8) -> NextOffer {
+    let (episode, queued) = match next {
+        Next::Episode(episode) => (episode.clone(), None),
+        Next::Queued(entry) => (entry.item.episode.clone(), Some(entry.item.clone())),
+    };
+    NextOffer {
+        episode,
+        seconds,
+        queued,
     }
 }
 
@@ -409,6 +533,7 @@ pub(super) enum Input {
     Poster(Option<PathBuf>),
     Event(PortEvent),
     SaveDue,
+    SleepDue,
     NextDue,
     Unanswered,
 }

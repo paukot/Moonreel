@@ -143,6 +143,8 @@ pub fn run() -> tauri::Result<()> {
             commands::player::player_command,
             commands::player::player_list_backends,
             commands::player::player_pick_subtitle,
+            commands::player::player_show_playback,
+            commands::player::player_forget_playback,
             commands::player::player_play,
             commands::player::player_state,
             commands::library::progress_set,

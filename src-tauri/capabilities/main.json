@@ -69,6 +69,8 @@
     "allow-player-command",
     "allow-player-list-backends",
     "allow-player-pick-subtitle",
+    "allow-player-show-playback",
+    "allow-player-forget-playback",
     "allow-player-play",
     "allow-player-state",
     "allow-progress-set",

@@ -33,6 +33,50 @@ pub struct PlaybackRequest {
     pub file_id: Option<i64>,
 }
 
+/// An episode that waits to be played in this session, of whatever show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueueItem {
+    pub show: WantedShow,
+    /// The show's title to display.
+    pub title: String,
+    pub episode: EpisodeNumber,
+    pub mode: Mode,
+    /// The exact `local_files.id`, as in [`PlaybackRequest`].
+    #[serde(default)]
+    pub file_id: Option<i64>,
+}
+
+/// A place in the queue. The same episode can wait twice, so each has a number of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct QueueEntry {
+    pub id: u32,
+    pub item: QueueItem,
+}
+
+/// When the session is to end by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum SleepTimer {
+    /// With the episode that plays.
+    Episode,
+    /// In so many minutes. Of a timer that runs: those that are left, rounded up.
+    Minutes(u16),
+}
+
+/// How a session that nobody stopped has ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum Ending {
+    /// The episode was played to its end, and nothing follows by itself.
+    Finished,
+    /// The time of the sleep timer ran out.
+    Asleep,
+}
+
 /// The range of episodes a session plays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
@@ -121,6 +165,16 @@ pub enum PlayerCommand {
     Replay,
     PlayEpisode(EpisodeNumber),
     CancelAutoNext,
+    /// These come next, before what waits already.
+    QueueNext(Vec<QueueItem>),
+    /// These come after everything that waits.
+    QueueLast(Vec<QueueItem>),
+    /// Plays the entry with this ID now.
+    QueuePlay(u32),
+    QueueRemove(u32),
+    QueueClear,
+    /// None turns it off.
+    SetSleepTimer(Option<SleepTimer>),
     Stop,
     /// The answer to whether the episode was watched, which a player that cannot be controlled
     /// leaves open.
@@ -238,6 +292,11 @@ pub struct PlayerSnapshot {
     pub has_next: bool,
     pub has_previous: bool,
     pub range: Option<EpisodeRange>,
+    /// What waits, the next one first.
+    pub queue: Vec<QueueEntry>,
+    pub sleep: Option<SleepTimer>,
+    /// Null while the session runs, and after one that was stopped or failed.
+    pub ending: Option<Ending>,
     /// Why the session ended. With another state than `Error`: what does not work any more.
     pub error: Option<CommandError>,
     /// Tracks reported by the embedded player (audio, subtitle, video).
@@ -306,6 +365,8 @@ pub enum Unavailable {
 pub struct NextOffer {
     pub episode: EpisodeNumber,
     pub seconds: u8,
+    /// The entry of the queue it comes from. Null for the next one of the same show.
+    pub queued: Option<QueueItem>,
 }
 
 /// What a session tells besides its snapshots.

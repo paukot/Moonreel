@@ -4,6 +4,10 @@
 
 use super::*;
 
+/// As the players name the kinds of tracks.
+const AUDIO: &str = "audio";
+const SUBTITLES: &str = "sub";
+
 pub(super) struct Stage {
     pub(super) parts: PlayerParts,
     pub(super) inbox: mpsc::UnboundedReceiver<Message>,
@@ -36,6 +40,9 @@ impl Stage {
                 Input::Message(Some(Message::Command(command))) => self.command(command).await,
                 Input::Message(Some(Message::Key(key))) => self.on_key(key).await,
                 Input::Message(Some(Message::MarksCleared(show))) => self.on_marks_cleared(show),
+                Input::Message(Some(Message::PlaybackForgotten(show))) => {
+                    self.on_playback_forgotten(show);
+                }
                 Input::Message(Some(Message::Moved {
                     from,
                     to,
@@ -63,6 +70,7 @@ impl Stage {
                 Input::SaveDue => {
                     self.save().await;
                 }
+                Input::SleepDue => self.fall_asleep().await,
                 Input::NextDue => self.play_offer().await,
                 Input::Unanswered => self.finish(None).await,
             }
@@ -82,6 +90,10 @@ impl Stage {
         };
         let saves = session.state() == PlayerState::Playing;
         let save_at = session.file.save_at;
+        let sleep_at = match session.sleep {
+            Some(Sleep::Until(due)) => Some(due),
+            Some(Sleep::Episode) | None => None,
+        };
         let Session {
             phase,
             events,
@@ -98,6 +110,9 @@ impl Stage {
             input = phase.step() => input,
             event = async { events.as_mut()?.recv().await }, if events.is_some() => {
                 Input::Event(event.unwrap_or(PortEvent::Closed))
+            }
+            () = async { sleep_until(sleep_at.unwrap_or(save_at)).await }, if sleep_at.is_some() => {
+                Input::SleepDue
             }
             () = sleep_until(save_at), if saves => Input::SaveDue,
             // Behind the player: what they bring can wait, and so it never holds up playing.
@@ -161,6 +176,11 @@ impl Stage {
     // Steps
 
     async fn play(&mut self, id: u64, request: PlaybackRequest) {
+        // What waits, and when to stop, was not about the episode that is left.
+        let kept = self.session.as_mut().map(|session| {
+            let queue = std::mem::take(&mut session.queue);
+            (queue, session.last_entry, session.sleep.take())
+        });
         self.finish(None).await;
         let settings = self.parts.store.settings();
         tracing::info!(session = id, "a playback session starts");
@@ -172,11 +192,24 @@ impl Stage {
             episode = %request.episode.0,
             "to play"
         );
-        self.session = Some(Session::new(id, request, &settings));
+        let mut session = Session::new(id, request, &settings);
+        if let Some(kept) = kept {
+            (session.queue, session.last_entry, session.sleep) = kept;
+        }
+        self.session = Some(session);
         self.resolve();
     }
 
     async fn on_moved(&mut self, from: WantedShow, to: AnilistId, title: Option<String>) {
+        if let Some(session) = &mut self.session {
+            let waiting = session.queue.iter_mut().map(|entry| &mut entry.item);
+            for item in waiting.filter(|item| item.show == from) {
+                item.show = WantedShow::Anilist(to);
+                if let Some(title) = &title {
+                    item.title.clone_from(title);
+                }
+            }
+        }
         if let Some(session) = &mut self.session
             && session.show == from
         {
@@ -202,6 +235,15 @@ impl Stage {
             // The next save stores it again, if the episode on screen still counts as watched.
             session.file.forgotten |= session.file.watched;
             session.file.watched_stored = false;
+        }
+    }
+
+    fn on_playback_forgotten(&mut self, show: AnilistId) {
+        if let Some(session) = &mut self.session
+            && session.anilist_id == Some(show)
+            && session.playback.is_some()
+        {
+            session.playback = Some(ShowPlayback::default());
         }
     }
 
@@ -283,6 +325,16 @@ impl Stage {
         let Some(session) = &mut self.session else {
             return;
         };
+        if let Some(playback) = source.playback {
+            session.play_as_kept(playback, &store.settings());
+        }
+        if let Some(playback) = &session.playback {
+            session.file.wanted_audio.clone_from(&playback.audio);
+            session
+                .file
+                .wanted_subtitles
+                .clone_from(&playback.subtitles);
+        }
         let file = &mut session.file;
         let is_first = file.start.is_some();
         match file.start.take() {
@@ -500,9 +552,19 @@ impl Stage {
             PortEvent::Buffering(buffering) => file.buffering = buffering,
             PortEvent::Volume(volume) => session.volume = volume,
             PortEvent::Muted(muted) => session.muted = muted,
-            PortEvent::Speed(speed) => session.speed = speed,
+            PortEvent::Speed(speed) => {
+                let changes = speed != session.speed;
+                session.speed = speed;
+                // Before a file plays, the player tells what it started with.
+                if is_playing && changes {
+                    self.keep(|playback| playback.speed = Some(speed)).await;
+                }
+            }
             PortEvent::SubtitlesVisible(visible) => session.subtitles_visible = visible,
-            PortEvent::TracksChanged(tracks) => file.tracks = tracks,
+            PortEvent::TracksChanged(tracks) => {
+                file.tracks = tracks;
+                self.choose_tracks().await;
+            }
             PortEvent::ChaptersChanged(chapters) => {
                 file.chapters = chapters;
                 self.follow_segments().await;
@@ -662,8 +724,76 @@ impl Stage {
             ran: Duration::ZERO,
             running_since: None,
         });
+        self.choose_tracks().await;
         self.follow_segments().await;
         self.publish();
+    }
+
+    /// The tracks that were chosen for the show, once the file that plays has them.
+    async fn choose_tracks(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let is_playing = session.is_playing();
+        let file = &mut session.file;
+        if !is_playing || file.tracks.is_empty() {
+            return;
+        }
+        let tracks = &file.tracks;
+        let find = |wanted: &mut Option<TrackChoice>, kind| {
+            let track = rules::chosen_track(wanted.as_ref()?, kind, tracks)?;
+            *wanted = None;
+            let is_on = |track: &&TrackInfo| track.kind == kind && track.selected;
+            let current = tracks.iter().find(is_on).map(|track| track.id);
+            (track != current).then_some(track)
+        };
+        let audio = find(&mut file.wanted_audio, AUDIO);
+        let subtitles = find(&mut file.wanted_subtitles, SUBTITLES);
+        if let Some(track) = audio {
+            self.ask_port(PortCommand::SetAudioTrack(track)).await;
+        }
+        if let Some(track) = subtitles {
+            self.ask_port(PortCommand::SetSubtitleTrack(track)).await;
+        }
+    }
+
+    /// Keeps a choice of the user for the other episodes of the show.
+    async fn keep(&mut self, choose: impl FnOnce(&mut ShowPlayback)) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let playback = session.playback.get_or_insert_default();
+        choose(playback);
+        // A show that AniList does not know is remembered for this session only.
+        if let Some(id) = session.anilist_id {
+            self.parts.store.keep_show_playback(id, playback).await;
+        }
+    }
+
+    async fn keep_track(&mut self, kind: &str, id: Option<i64>) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let file = &mut session.file;
+        let mut tracks = file.tracks.iter().filter(|track| track.kind == kind);
+        let choice = match id {
+            None => TrackChoice::Off,
+            Some(id) => match tracks.find(|track| track.id == id) {
+                Some(track) => TrackChoice::Track {
+                    lang: track.lang.clone(),
+                    title: track.title.clone(),
+                },
+                None => return,
+            },
+        };
+        if kind == AUDIO {
+            file.wanted_audio = None;
+            self.keep(|playback| playback.audio = Some(choice)).await;
+        } else {
+            file.wanted_subtitles = None;
+            self.keep(|playback| playback.subtitles = Some(choice))
+                .await;
+        }
     }
 
     async fn on_end_of_file(&mut self) {
@@ -679,6 +809,7 @@ impl Stage {
         self.end_sitting().await;
         if let Some(session) = &mut self.session {
             session.phase = Phase::Ended(None);
+            session.ending = Some(Ending::Finished);
         }
         self.publish();
         self.offer_next().await;
@@ -694,35 +825,28 @@ impl Stage {
 
     // What comes next
 
-    /// The episode is over: counts down to the next one, or ends the session. In a range the
-    /// next one is that of the range, also with auto-next off, and after its last nothing.
+    /// The episode is over: counts down to the next one, or ends the session. The queue comes
+    /// first, also with auto-next off. In a range the next one is that of the range, and after
+    /// its last nothing.
     async fn offer_next(&mut self) {
         let settings = self.parts.store.settings();
         let Some(session) = &mut self.session else {
             return;
         };
-        let next = if session.range.is_empty() {
-            session
-                .neighbour(rules::next)
-                .filter(|_| settings.auto_next)
-        } else {
-            rules::next(&session.range, &session.file.episode).cloned()
-        };
+        let stays_awake = !matches!(session.sleep, Some(Sleep::Episode));
+        let next = session.follower(&settings).filter(|_| stays_awake);
         let Some(next) = next else {
             return self.finish(None).await;
         };
         let seconds = settings.auto_next_seconds;
         if seconds == 0 {
-            return self.change_episode(next, StartAt::Beginning).await;
+            return self.follow_with(next).await;
         }
+        let offer = next_offer(&next, seconds);
         session.phase = Phase::Ended(Some(Offer {
-            next: next.clone(),
+            next,
             due: Instant::now() + Duration::from_secs(seconds.into()),
         }));
-        let offer = NextOffer {
-            episode: next,
-            seconds,
-        };
         self.ask_port(PortCommand::Countdown(Some(offer.clone())))
             .await;
         self.tell(PlayerEvent::NextOffer(offer));
@@ -734,22 +858,81 @@ impl Stage {
             && let Phase::Ended(Some(offer)) = &session.phase
         {
             let next = offer.next.clone();
-            self.change_episode(next, StartAt::Beginning).await;
+            self.follow_with(next).await;
+        }
+    }
+
+    /// Goes on by itself. An episode of the queue was picked by the user, and begins where it
+    /// was left like any other that was.
+    async fn follow_with(&mut self, next: Next) {
+        match next {
+            Next::Episode(episode) => self.change_episode(episode, StartAt::Beginning).await,
+            Next::Queued(entry) => self.play_queued(entry.id).await,
+        }
+    }
+
+    async fn play_queued(&mut self, id: u32) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let Some(at) = session.queue.iter().position(|entry| entry.id == id) else {
+            return;
+        };
+        let item = session.queue.remove(at).item;
+        let start = self.start_of_a_pick();
+        self.change(item.episode.clone(), Some(item), start).await;
+    }
+
+    /// The time of the sleep timer has run out.
+    async fn fall_asleep(&mut self) {
+        if let Some(session) = &mut self.session {
+            session.ending = Some(Ending::Asleep);
+        }
+        self.finish(None).await;
+    }
+
+    /// Changes the queue. A countdown that runs begins again, for what is next now.
+    async fn change_queue(&mut self, change: impl FnOnce(&mut Session) -> bool) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        session.queue_the_range();
+        let had_room = change(session);
+        let counts_down = matches!(session.phase, Phase::Ended(Some(_)));
+        if !had_room {
+            self.tell(PlayerEvent::Toast(Toast {
+                code: "player.queue_full".into(),
+                params: [("most".into(), ErrorParam::Number(MOST_QUEUED as f64))].into(),
+                level: ToastLevel::Warning,
+            }));
+        }
+        self.publish();
+        if counts_down {
+            self.offer_next().await;
         }
     }
 
     /// Goes on to an episode the user has picked. The page cannot be asked for a start here, and
     /// one from the beginning would overwrite the position that is kept.
     async fn go_to(&mut self, episode: EpisodeNumber) {
-        let start = match self.parts.store.settings().resume {
-            ResumePolicy::Never => StartAt::Beginning,
-            ResumePolicy::Ask | ResumePolicy::Always => StartAt::Resume,
-        };
+        let start = self.start_of_a_pick();
         self.change_episode(episode, start).await;
     }
 
-    /// Goes on to another episode in the same session.
+    fn start_of_a_pick(&self) -> StartAt {
+        match self.parts.store.settings().resume {
+            ResumePolicy::Never => StartAt::Beginning,
+            ResumePolicy::Ask | ResumePolicy::Always => StartAt::Resume,
+        }
+    }
+
+    /// Goes on to another episode of the show in the same session.
     async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt) {
+        self.change(episode, None, start).await;
+    }
+
+    /// Goes on to another episode in the same session, that of `queued` in its show.
+    async fn change(&mut self, episode: EpisodeNumber, queued: Option<QueueItem>, start: StartAt) {
         self.end_sitting().await;
         self.drop_offer().await;
         let Some(session) = &mut self.session else {
@@ -759,11 +942,20 @@ impl Stage {
         let counts_down = matches!(session.phase, Phase::Ended(Some(_)));
         let last = std::mem::replace(&mut session.phase, Phase::Ended(None));
         // Picked by hand outside of it, the range is over.
-        if !session.range.contains(&episode) {
+        if queued.is_some() || !session.range.contains(&episode) {
             session.range.clear();
         }
-        session.file = File::new(episode, start, None);
+        session.ending = None;
+        let file_id = queued.as_ref().and_then(|item| item.file_id);
+        let left = match queued {
+            Some(item) => session.turn_to(item),
+            None => None,
+        };
+        session.file = File::new(episode, start, file_id);
         session.events_are_old = true;
+        if let Some((began, speed)) = left {
+            self.remember_speed(began, speed).await;
+        }
         if counts_down {
             self.ask_port(PortCommand::Countdown(None)).await;
         }
@@ -808,7 +1000,52 @@ impl Stage {
         }
         let file = &session.file;
         let to_port = match command {
-            PlayerCommand::Stop => return self.finish(None).await,
+            PlayerCommand::Stop => {
+                session.ending = None;
+                return self.finish(None).await;
+            }
+            PlayerCommand::QueueNext(items) => {
+                return self
+                    .change_queue(|session| session.put_in_queue(0, items))
+                    .await;
+            }
+            PlayerCommand::QueueLast(items) => {
+                return self
+                    .change_queue(|session| session.put_in_queue(session.queue.len(), items))
+                    .await;
+            }
+            PlayerCommand::QueuePlay(id) => return self.play_queued(id).await,
+            PlayerCommand::QueueRemove(id) => {
+                return self
+                    .change_queue(|session| {
+                        session.queue.retain(|entry| entry.id != id);
+                        true
+                    })
+                    .await;
+            }
+            PlayerCommand::QueueClear => {
+                return self
+                    .change_queue(|session| {
+                        session.queue.clear();
+                        true
+                    })
+                    .await;
+            }
+            PlayerCommand::SetSleepTimer(timer) => {
+                session.sleep = timer.map(|timer| match timer {
+                    SleepTimer::Episode => Sleep::Episode,
+                    SleepTimer::Minutes(minutes) => {
+                        let minutes = minutes.clamp(1, LONGEST_SLEEP_TIMER);
+                        Sleep::Until(Instant::now() + Duration::from_secs(u64::from(minutes) * 60))
+                    }
+                });
+                self.publish();
+                // With the episode that has just ended.
+                if is_offering && timer == Some(SleepTimer::Episode) {
+                    self.offer_next().await;
+                }
+                return;
+            }
             PlayerCommand::CancelAutoNext => {
                 if matches!(session.phase, Phase::Ended(_)) {
                     self.finish(None).await;
@@ -817,13 +1054,19 @@ impl Stage {
             }
             PlayerCommand::Next if is_offering => return self.play_offer().await,
             PlayerCommand::Next => {
-                if let Some(next) = session.neighbour(rules::next) {
+                let queued = session.queue.first().map(|entry| entry.id);
+                let next = session.neighbour(rules::next);
+                if queued.is_some() || next.is_some() {
                     // Also while its stream is replaced.
                     let was_seen = file.sitting.is_some();
                     if was_seen && rules::next_means_watched(file.position, file.duration) {
                         self.mark_watched().await;
                     }
-                    self.go_to(next).await;
+                    if let Some(id) = queued {
+                        self.play_queued(id).await;
+                    } else if let Some(next) = next {
+                        self.go_to(next).await;
+                    }
                 }
                 return;
             }
@@ -871,6 +1114,8 @@ impl Stage {
             PlayerCommand::SetSubtitlesVisible(visible) => PortCommand::SubtitlesVisible(visible),
             PlayerCommand::SetSubtitleDelay(delay) => {
                 session.subtitle_delay = delay;
+                self.keep(|playback| playback.subtitle_delay = Some(delay))
+                    .await;
                 PortCommand::SubtitleDelay(delay)
             }
             PlayerCommand::SetSubtitleScale(scale) => {
@@ -885,8 +1130,14 @@ impl Stage {
             }
             PlayerCommand::SetMiniPlayer(mini) => PortCommand::SetMiniPlayer(mini),
             PlayerCommand::SetVideoRect(rect) => PortCommand::SetVideoRect(rect),
-            PlayerCommand::SetAudioTrack(id) => PortCommand::SetAudioTrack(id),
-            PlayerCommand::SetSubtitleTrack(id) => PortCommand::SetSubtitleTrack(id),
+            PlayerCommand::SetAudioTrack(id) => {
+                self.keep_track(AUDIO, id).await;
+                PortCommand::SetAudioTrack(id)
+            }
+            PlayerCommand::SetSubtitleTrack(id) => {
+                self.keep_track(SUBTITLES, id).await;
+                PortCommand::SetSubtitleTrack(id)
+            }
             PlayerCommand::FrameStep if is_playing => PortCommand::FrameStep,
             PlayerCommand::FrameBackStep if is_playing => PortCommand::FrameBackStep,
             PlayerCommand::FrameStep | PlayerCommand::FrameBackStep => return,
@@ -1163,6 +1414,7 @@ impl Stage {
         let Some(session) = self.session.take() else {
             return;
         };
+        let failed = error.is_some();
         let snapshot = PlayerSnapshot {
             state: match error {
                 Some(_) => PlayerState::Error,
@@ -1173,6 +1425,9 @@ impl Stage {
             next_offer: None,
             offer_due: None,
             asks_if_watched: false,
+            queue: Vec::new(),
+            sleep: None,
+            ending: session.ending.filter(|_| !failed),
             ..session.snapshot()
         };
 
@@ -1208,12 +1463,7 @@ impl Stage {
         if settings.volume == began_volume && volume != began_volume.min(LOUDEST) {
             store.remember_volume(volume).await;
         }
-        if settings.remember_speed
-            && settings.speed == began_speed
-            && speed != in_range(began_speed)
-        {
-            store.remember_speed(speed).await;
-        }
+        self.remember_speed(began_speed, speed).await;
 
         let code = snapshot.error.as_ref().map(|error| error.code.as_str());
         tracing::info!(
@@ -1222,6 +1472,15 @@ impl Stage {
             "the playback session is over"
         );
         self.set_snapshot(Some(snapshot));
+    }
+
+    /// For the shows that have no speed of their own, where the settings want that.
+    async fn remember_speed(&self, began: f64, speed: f64) {
+        let store = &self.parts.store;
+        let settings = store.settings();
+        if settings.remember_speed && settings.speed == began && speed != in_range(began) {
+            store.remember_speed(speed).await;
+        }
     }
 
     /// The error of the last session has been read.
@@ -1248,7 +1507,13 @@ fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, Comm
     let (show, mode) = (session.show, session.mode);
     let episode = session.file.episode.clone();
     let file_id = session.file.file_id;
+    let knows_playback = session.playback.is_some();
     work(async move {
+        let playback = match show.anilist_id() {
+            _ if knows_playback => None,
+            Some(id) => Some(store.show_playback(id).await),
+            None => Some(ShowPlayback::default()),
+        };
         if let Some(fid) = file_id {
             let Some(file) = store.local_file_by_id(fid).await? else {
                 return Err(PlayerError::FileMissing.into());
@@ -1257,7 +1522,11 @@ fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, Comm
                 Some(id) => store.known_episodes(id, &episode, mode).await,
                 None => Vec::new(),
             };
-            return Ok(Source { file, list });
+            return Ok(Source {
+                file,
+                list,
+                playback,
+            });
         }
         let Some(id) = show.anilist_id() else {
             return Err(PlayerError::FileMissing.into());
@@ -1266,7 +1535,11 @@ fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, Comm
             return Err(PlayerError::FileMissing.into());
         };
         let list = store.known_episodes(id, &episode, mode).await;
-        Ok(Source { file, list })
+        Ok(Source {
+            file,
+            list,
+            playback,
+        })
     })
 }
 
@@ -1335,6 +1608,14 @@ async fn start_first(
         }
     }
     Err(error)
+}
+
+/// Whole minutes until a sleep timer ends, rounded up.
+pub(super) fn minutes_left(due: Instant) -> u16 {
+    let left = due.saturating_duration_since(Instant::now()).as_secs_f64();
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let minutes = (left / 60.0).ceil() as u16;
+    minutes
 }
 
 /// Whole seconds until a countdown ends, rounded up.

@@ -16,6 +16,9 @@
     "watched": "Watched"
   },
   "from_beginning": "Play from the beginning",
+  "shuffle": "Shuffle",
+  "forget_playback": "Forget tracks and speed",
+  "playback_forgotten": "The tracks, subtitle delay and speed of this show are forgotten.",
   "play_menu": "More ways to play",
   "more": "More",
   "more_info": "More info",

@@ -30,6 +30,7 @@ import {
 } from '../../components/ui/Menu';
 import { sendPlayer } from '../../features/player/play';
 import { clockTime } from '../../features/time';
+import { SleepMenu } from './SleepMenu';
 import { WatchTimeline } from './WatchTimeline';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
@@ -204,6 +205,7 @@ export function WatchControls({
                 </MenuItem>
               ))}
             </Menu>
+            <SleepMenu sleep={snapshot.sleep} />
             {snapshot.capabilities.mini_player && (
               <IconButton
                 variant="on-video"

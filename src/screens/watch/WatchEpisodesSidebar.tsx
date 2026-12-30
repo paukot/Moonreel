@@ -2,14 +2,19 @@
 // Rich Episodes card for WatchScreen with per-episode frame thumbnails, titles, and synopses.
 // Virtualized in list view so 1,000+ episode series stay responsive.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowUpDown, Check, LayoutGrid, List } from 'lucide-react';
-import { memo, useRef, useState } from 'react';
+import { ArrowUpDown, Check, LayoutGrid, List, Play } from 'lucide-react';
+import { memo, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { frameOf, type PictureSource } from '../../api/images';
-import { Picture } from '../../components/Picture';
+import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { QueueItem } from '../../api/bindings/QueueItem';
 import { cn } from '../../components/ui/cn';
+import { ContextMenu } from '../../components/ui/ContextMenu';
 import { IconButton } from '../../components/ui/IconButton';
-import { sendPlayer } from '../../features/player/play';
+import { MenuItem } from '../../components/ui/Menu';
+import { Select, type SelectOption } from '../../components/ui/Select';
+import { EpisodeFrame } from '../../features/player/EpisodeFrame';
+import { QueueItems } from '../../features/player/QueueItems';
+import { wantedShow } from '../../features/show/show';
 
 export interface WatchEpisodeEntry {
   fileId: number;
@@ -24,48 +29,38 @@ export interface WatchEpisodeEntry {
   watched: boolean;
 }
 
-function safeThumb(fileId: number): PictureSource | null {
-  try {
-    return frameOf(fileId);
-  } catch {
-    return null;
-  }
-}
-
-function EpisodeThumb({ fileId, fallback }: { fileId: number; fallback: PictureSource | null }) {
-  const [failed, setFailed] = useState(false);
-  const image = failed ? fallback : (safeThumb(fileId) ?? fallback);
-  if (!image) return null;
-  return (
-    <Picture
-      image={image}
-      width={{ base: 28, '2xl': 36, wide: 42 }}
-      lazy
-      onFail={() => setFailed(true)}
-      className="size-full"
-    />
-  );
+interface ListProps {
+  episodes: readonly WatchEpisodeEntry[];
+  /** Nothing while another season is looked at than the one that plays. */
+  currentEpisode: string | null;
+  season: AnilistId | null;
+  onPlay: (episode: WatchEpisodeEntry) => void;
+  /** The episode as the queue takes it. */
+  itemOf: (episode: WatchEpisodeEntry) => QueueItem | undefined;
 }
 
 export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
-  episodes,
-  currentEpisode,
-  fallbackThumb,
+  seasons,
+  onSeason,
   reversed,
   gridView,
   onToggleReversed,
   onToggleGridView,
-}: {
-  episodes: readonly WatchEpisodeEntry[];
-  currentEpisode: string;
-  fallbackThumb: PictureSource | null;
+  ...list
+}: ListProps & {
+  /** To choose from. Nothing where there is no other. */
+  seasons: readonly SelectOption<number>[];
+  onSeason: (season: AnilistId) => void;
   reversed: boolean;
   gridView: boolean;
   onToggleReversed: () => void;
   onToggleGridView: () => void;
 }) {
   const { t } = useTranslation('player');
-  if (episodes.length === 0) return null;
+  const label = useId();
+  const { season, currentEpisode, onPlay } = list;
+  const episodes = reversed ? [...list.episodes].reverse() : list.episodes;
+  if (episodes.length === 0 && seasons.length === 0) return null;
 
   return (
     <section
@@ -91,9 +86,17 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
           />
         </div>
       </div>
+      {season !== null && seasons.length > 0 && (
+        <div className="border-b border-border/60 px-4 py-3">
+          <span id={label} className="sr-only">
+            {t('more.season')}
+          </span>
+          <Select aria-labelledby={label} value={season} options={seasons} onChange={onSeason} />
+        </div>
+      )}
 
       {gridView ? (
-        <ul className="grid max-h-[520px] grid-cols-5 gap-1.5 overflow-y-auto p-3 min-[2000px]:max-h-[940px] 2xl:max-h-[740px]">
+        <ul className="grid max-h-[520px] grid-cols-5 gap-1.5 overflow-y-auto p-3 @lg:max-h-[740px] @xl:max-h-[940px]">
           {episodes.map((ep) => {
             const current = ep.episode === currentEpisode;
             return (
@@ -101,7 +104,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
                 <button
                   type="button"
                   aria-current={current ? 'true' : undefined}
-                  onClick={() => void sendPlayer({ play_episode: ep.episode })}
+                  onClick={() => onPlay(ep)}
                   className={cn(
                     'flex h-10 w-full items-center justify-center rounded-lg text-label tabular-nums transition-colors',
                     current
@@ -118,7 +121,8 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
           })}
         </ul>
       ) : (
-        <EpisodeListView episodes={episodes} currentEpisode={currentEpisode} fallbackThumb={fallbackThumb} />
+        // Another season is another list, which starts at its top.
+        <EpisodeListView key={season} {...list} episodes={episodes} />
       )}
     </section>
   );
@@ -129,25 +133,32 @@ const VIRTUALIZE_THRESHOLD = 40;
 function EpisodeListItem({
   ep,
   current,
-  fallbackThumb,
-}: {
+  season,
+  onPlay,
+  itemOf,
+}: Omit<ListProps, 'episodes' | 'currentEpisode'> & {
   ep: WatchEpisodeEntry;
   current: boolean;
-  fallbackThumb: PictureSource | null;
 }) {
   const { t } = useTranslation('player');
-  return (
+  const item = itemOf(ep);
+  const row = (
     <button
       type="button"
       aria-current={current ? 'true' : undefined}
-      onClick={() => void sendPlayer({ play_episode: ep.episode })}
+      onClick={() => onPlay(ep)}
       className={cn(
         'flex w-full items-start gap-3 rounded-xl p-2 text-start transition-colors',
         current ? 'bg-accent-subtle ring-1 ring-accent' : 'bg-surface-1/60 hover:bg-surface-3',
       )}
     >
-      <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3 min-[2000px]:h-24 min-[2000px]:w-42 2xl:h-20 2xl:w-36">
-        <EpisodeThumb fileId={ep.fileId} fallback={fallbackThumb} />
+      <div className="relative shrink-0">
+        <EpisodeFrame
+          fileId={ep.fileId}
+          show={wantedShow(season, null)}
+          width={{ base: 28, '2xl': 36, wide: 42 }}
+          className="w-28 rounded-lg @lg:w-36 @xl:w-42"
+        />
         <span className="rounded absolute start-1.5 bottom-1.5 bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-text tabular-nums">
           {t('overlay.ep_badge', { episode: ep.episode })}
         </span>
@@ -171,42 +182,40 @@ function EpisodeListItem({
       </div>
     </button>
   );
+  if (!item) return row;
+  return (
+    <ContextMenu
+      menu={
+        <>
+          <MenuItem icon={<Play />} onClick={() => onPlay(ep)}>
+            {t('bar.play')}
+          </MenuItem>
+          <QueueItems item={item} />
+        </>
+      }
+    >
+      {row}
+    </ContextMenu>
+  );
 }
 
-function EpisodeListView({
-  episodes,
-  currentEpisode,
-  fallbackThumb,
-}: {
-  episodes: readonly WatchEpisodeEntry[];
-  currentEpisode: string;
-  fallbackThumb: PictureSource | null;
-}) {
+function EpisodeListView(props: ListProps) {
+  const { episodes, currentEpisode, ...rest } = props;
   if (episodes.length <= VIRTUALIZE_THRESHOLD) {
     return (
-      <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5 min-[2000px]:max-h-[960px] 2xl:max-h-[760px]">
+      <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5 @lg:max-h-[760px] @xl:max-h-[960px]">
         {episodes.map((ep) => (
           <li key={ep.episode}>
-            <EpisodeListItem ep={ep} current={ep.episode === currentEpisode} fallbackThumb={fallbackThumb} />
+            <EpisodeListItem {...rest} ep={ep} current={ep.episode === currentEpisode} />
           </li>
         ))}
       </ul>
     );
   }
-  return (
-    <VirtualizedEpisodeListView episodes={episodes} currentEpisode={currentEpisode} fallbackThumb={fallbackThumb} />
-  );
+  return <VirtualizedEpisodeListView {...props} />;
 }
 
-function VirtualizedEpisodeListView({
-  episodes,
-  currentEpisode,
-  fallbackThumb,
-}: {
-  episodes: readonly WatchEpisodeEntry[];
-  currentEpisode: string;
-  fallbackThumb: PictureSource | null;
-}) {
+function VirtualizedEpisodeListView({ episodes, currentEpisode, ...rest }: ListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // oxlint-disable-next-line react/incompatible-library
@@ -221,7 +230,7 @@ function VirtualizedEpisodeListView({
   const rows = virtualizer.getVirtualItems();
 
   return (
-    <div ref={scrollRef} className="max-h-[540px] overflow-y-auto p-2.5 min-[2000px]:max-h-[960px] 2xl:max-h-[760px]">
+    <div ref={scrollRef} className="max-h-[540px] overflow-y-auto p-2.5 @lg:max-h-[760px] @xl:max-h-[960px]">
       <ul className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {rows.map((vRow) => {
           const ep = episodes[vRow.index]!;
@@ -233,7 +242,7 @@ function VirtualizedEpisodeListView({
               className="absolute inset-x-0 top-0 pb-2"
               style={{ transform: `translateY(${vRow.start}px)` }}
             >
-              <EpisodeListItem ep={ep} current={ep.episode === currentEpisode} fallbackThumb={fallbackThumb} />
+              <EpisodeListItem {...rest} ep={ep} current={ep.episode === currentEpisode} />
             </li>
           );
         })}

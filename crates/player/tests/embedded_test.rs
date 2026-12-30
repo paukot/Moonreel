@@ -120,6 +120,7 @@ async fn load_initializes_real_libmpv_without_error() {
         paused: true,
         subtitles_visible: true,
         subtitle_scale: 1.0,
+        subtitle_delay: 0.0,
     };
 
     let result = port.load(media).await;

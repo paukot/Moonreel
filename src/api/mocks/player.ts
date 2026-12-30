@@ -8,6 +8,8 @@ import type { EpisodeNumber } from '../bindings/EpisodeNumber';
 import type { PlaybackRequest } from '../bindings/PlaybackRequest';
 import type { PlayerCommand } from '../bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../bindings/PlayerSnapshot';
+import type { QueueItem } from '../bindings/QueueItem';
+import type { ShowPlayback } from '../bindings/ShowPlayback';
 import type { EventPayloads } from '../events';
 import { catalogFixture, episodesFixture } from './catalog';
 
@@ -96,6 +98,9 @@ export const playingFixture: PlayerSnapshot = {
   video_zoom: 0,
   video_rotate: 0,
   stats: null,
+  queue: [],
+  sleep: null,
+  ending: null,
 };
 
 const DURATION = 90;
@@ -152,7 +157,8 @@ export function playerMock(scene: PlayerScene = {}) {
   let sessions = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The episodes of the range that is being played. Empty without one. */
-  let queue: EpisodeNumber[] = [];
+  let range: EpisodeNumber[] = [];
+  let entries = 0;
 
   const change = (patch: Partial<PlayerSnapshot>) => {
     if (!session) return;
@@ -170,14 +176,22 @@ export function playerMock(scene: PlayerScene = {}) {
     // Once the mocks are set up again, their own player answers and this one falls silent.
     timer = setTimeout(() => hostNow() === host && then(), ms);
   };
-  const stop = () => {
+  const stop = (ending: PlayerSnapshot['ending'] = null) => {
     clearTimeout(timer);
-    change({ state: 'idle', capabilities: NOTHING, next_offer: null, asks_if_watched: false });
+    change({
+      state: 'idle',
+      capabilities: NOTHING,
+      next_offer: null,
+      asks_if_watched: false,
+      queue: [],
+      sleep: null,
+      ending,
+    });
   };
 
   /** The one after this: the next of the range, where one is being played. */
   const following = (episode: EpisodeNumber) =>
-    queue.length > 0 ? queue[queue.indexOf(episode) + 1] : neighbour(episode, 1);
+    range.length > 0 ? range[range.indexOf(episode) + 1] : neighbour(episode, 1);
 
   const run = () =>
     after(1000, () => {
@@ -191,11 +205,30 @@ export function playerMock(scene: PlayerScene = {}) {
   const end = () => {
     if (!session) return;
     if (session.anilist_id !== null) tell('moonreel://library/changed', { anilist_id: session.anilist_id });
-    const next = following(session.episode);
-    if (next === undefined) return stop();
-    change({ state: 'ended', next_offer: { episode: next, seconds: COUNTDOWN } });
-    tell('moonreel://player/next-offer', { episode: next, seconds: COUNTDOWN });
-    after(COUNTDOWN * 1000, () => open(next, 0));
+    if (session.sleep === 'episode') return stop('asleep');
+    const queued = session.queue[0];
+    const next = queued?.item.episode ?? following(session.episode);
+    if (next === undefined) return stop('finished');
+    const offer = { episode: next, seconds: COUNTDOWN, queued: queued?.item ?? null };
+    change({ state: 'ended', next_offer: offer });
+    tell('moonreel://player/next-offer', offer);
+    after(COUNTDOWN * 1000, () => (queued ? openQueued(queued.id) : open(next, 0)));
+  };
+  const openQueued = (id: number) => {
+    const at = session?.queue.findIndex((one) => one.id === id) ?? -1;
+    if (!session || at < 0) return;
+    const { show, title, episode } = session.queue[at]!.item;
+    change({
+      queue: session.queue.slice(at + 1),
+      anilist_id: 'anilist' in show ? show.anilist : null,
+      title,
+    });
+    open(episode, 0);
+  };
+  const enqueue = (items: readonly QueueItem[], first: boolean) => {
+    if (!session) return;
+    const added = items.map((item) => ({ id: ++entries, item }));
+    change({ queue: first ? [...added, ...session.queue] : [...session.queue, ...added] });
   };
 
   const open = (episode: EpisodeNumber, position: number) => {
@@ -237,8 +270,8 @@ export function playerMock(scene: PlayerScene = {}) {
   };
   /** Plays an episode that the user chose. As in the host, one outside the range ends it. */
   const choose = (episode: EpisodeNumber) => {
-    if (!queue.includes(episode)) {
-      queue = [];
+    if (!range.includes(episode)) {
+      range = [];
       change({ range: null });
     }
     open(episode, 0);
@@ -269,7 +302,7 @@ export function playerMock(scene: PlayerScene = {}) {
         if (session.state !== 'playing') return stop();
         change({ state: 'ended', asks_if_watched: true });
         // No answer means no.
-        after(ASKS_FOR, stop);
+        after(ASKS_FOR, () => stop());
       }
       return;
     }
@@ -278,7 +311,11 @@ export function playerMock(scene: PlayerScene = {}) {
         pause: () => pause(true),
         resume: () => pause(false),
         toggle_pause: () => pause(!session?.paused),
-        next: () => openNeighbour(1),
+        next: () => {
+          const queued = session?.queue[0];
+          if (queued) openQueued(queued.id);
+          else openNeighbour(1);
+        },
         previous: () => openNeighbour(-1),
         replay: () => seek(0),
         skip_segment: () => {
@@ -290,12 +327,15 @@ export function playerMock(scene: PlayerScene = {}) {
         cancel_auto_next: () => {
           if (session?.state === 'ended') stop();
         },
+        queue_clear: () => {
+          change({ queue: [] });
+        },
         frame_step: () => pause(true),
         frame_back_step: () => pause(true),
         ab_loop: () => undefined,
         screenshot: () => undefined,
         refresh_stats: () => undefined,
-        stop,
+        stop: () => stop(),
       } satisfies Record<Extract<PlayerCommand, string>, () => void>;
       plain[wanted]();
     } else if ('seek_to' in wanted) seek(wanted.seek_to);
@@ -306,6 +346,11 @@ export function playerMock(scene: PlayerScene = {}) {
     else if ('set_subtitles_visible' in wanted) change({ subtitles_visible: wanted.set_subtitles_visible });
     else if ('set_quality' in wanted) change({ quality_wanted: wanted.set_quality });
     else if ('play_episode' in wanted) choose(wanted.play_episode);
+    else if ('queue_next' in wanted) enqueue(wanted.queue_next, true);
+    else if ('queue_last' in wanted) enqueue(wanted.queue_last, false);
+    else if ('queue_play' in wanted) openQueued(wanted.queue_play);
+    else if ('queue_remove' in wanted) change({ queue: session.queue.filter((one) => one.id !== wanted.queue_remove) });
+    else if ('set_sleep_timer' in wanted) change({ sleep: wanted.set_sleep_timer });
   };
 
   return {
@@ -314,7 +359,9 @@ export function playerMock(scene: PlayerScene = {}) {
     player_play: ({ request }: Record<string, unknown>) => {
       const { show, title, episode, mode, quality, start, backend, queue: wanted_queue } = request as PlaybackRequest;
       sessions += 1;
-      queue = wanted_queue ?? [];
+      range = wanted_queue ?? [];
+      // What waits and the timer outlive the episode that another play takes the place of.
+      const before = session && session.state !== 'idle' && session.state !== 'error' ? session : undefined;
       session = {
         session_id: sessions,
         backend: backend ?? 'mpv',
@@ -345,7 +392,7 @@ export function playerMock(scene: PlayerScene = {}) {
         has_next: false,
         has_previous: false,
         asks_if_watched: false,
-        range: queue.length > 0 ? { first: queue[0]!, last: queue.at(-1)! } : null,
+        range: range.length > 0 ? { first: range[0]!, last: range.at(-1)! } : null,
         error: null,
         tracks: [],
         chapters: [],
@@ -359,6 +406,9 @@ export function playerMock(scene: PlayerScene = {}) {
         video_zoom: 0,
         video_rotate: 0,
         stats: null,
+        queue: before?.queue ?? [],
+        sleep: before?.sleep ?? null,
+        ending: null,
       };
       const saved = catalogFixture(show).episodes.find((row) => row.episode === episode)?.resume_at;
       const wanted = typeof start === 'object' ? start.seconds : start === 'resume' ? (saved ?? 0) : 0;
@@ -370,5 +420,7 @@ export function playerMock(scene: PlayerScene = {}) {
       return null;
     },
     player_pick_subtitle: () => false,
+    player_show_playback: (): ShowPlayback | null => null,
+    player_forget_playback: () => null,
   };
 }

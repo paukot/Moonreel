@@ -6,7 +6,10 @@
 use std::time::Duration;
 
 use moonreel_common::ids::EpisodeNumber;
+use moonreel_storage::TrackChoice;
 use moonreel_storage::settings::Backend;
+
+use crate::types::TrackInfo;
 
 /// Up to here an episode was only looked into.
 const WORTH_RESUMING: f64 = 30.0;
@@ -74,6 +77,24 @@ pub fn previous<'a>(
 
 fn place(list: &[EpisodeNumber], episode: &EpisodeNumber) -> Option<usize> {
     list.iter().position(|one| one == episode)
+}
+
+/// The track that a choice made in another file of the show means in this one: the same language
+/// and title, else the same language, else the same title. Outer None is "it is not here", and
+/// inner None is "none at all".
+pub fn chosen_track(choice: &TrackChoice, kind: &str, tracks: &[TrackInfo]) -> Option<Option<i64>> {
+    let TrackChoice::Track { lang, title } = choice else {
+        return Some(None);
+    };
+    let of_kind = || tracks.iter().filter(|track| track.kind == kind);
+    let same_lang = |track: &&TrackInfo| lang.is_some() && track.lang == *lang;
+    let same_title = |track: &&TrackInfo| title.is_some() && track.title == *title;
+    of_kind()
+        .filter(same_lang)
+        .find(|track| track.title == *title)
+        .or_else(|| of_kind().find(same_lang))
+        .or_else(|| of_kind().find(same_title))
+        .map(|track| Some(track.id))
 }
 
 /// The back ends to try, in this order. `wanted` is the one of the request or the setting.

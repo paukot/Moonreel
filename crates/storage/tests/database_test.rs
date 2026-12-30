@@ -64,6 +64,7 @@ async fn a_new_database_has_every_table() {
             "notified_episodes",
             "recent_searches",
             "settings",
+            "show_playback_prefs",
             "shows",
             "skip_times",
             "source_episodes",

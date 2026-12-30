@@ -52,7 +52,8 @@ async fn everything_moves_to_an_id_that_has_nothing() {
          INSERT INTO source_episodes VALUES (1, 'p', 'any', '[\"1\"]', 9);
          INSERT INTO library_entries (anilist_id, status, progress, notes, created_at, updated_at)
            VALUES (1, 'watching', 1, 'mine', 50, 60);
-         INSERT INTO continue_hidden VALUES (1, 70);",
+         INSERT INTO continue_hidden VALUES (1, 70);
+         INSERT INTO show_playback_prefs VALUES (1, NULL, '\"off\"', 0.5, 1.25, 70);",
     )
     .await;
 
@@ -77,6 +78,10 @@ async fn everything_moves_to_an_id_that_has_nothing() {
         ),
         (
             "SELECT count(*) || '' FROM continue_hidden WHERE anilist_id = 2",
+            "1",
+        ),
+        (
+            "SELECT count(*) || '' FROM show_playback_prefs WHERE anilist_id = 2 AND speed = 1.25",
             "1",
         ),
     ] {

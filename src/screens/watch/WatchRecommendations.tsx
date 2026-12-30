@@ -27,7 +27,7 @@ function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: s
   return (
     <span
       aria-hidden="true"
-      className="block h-16 w-11 shrink-0 overflow-hidden rounded-md bg-surface-3 2xl:h-20 2xl:w-14"
+      className="block h-16 w-11 shrink-0 overflow-hidden rounded-md bg-surface-3 @lg:h-20 @lg:w-14"
       style={color ? { backgroundColor: color } : undefined}
     >
       {image && (

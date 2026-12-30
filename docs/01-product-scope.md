@@ -138,10 +138,10 @@ the older row goes and its number stays unused.
 | F-PLAY-9 | built | Play a range of local episodes back to back |
 | F-PLAY-10 | built | `libmpv` player in the window, with a theatre page and a mini player |
 | F-PLAY-11 | built | In the window only: audio and subtitle tracks, chapters, frame steps, loops, aspect, zoom and rotation, screenshots, media data |
-| F-PLAY-12 | planned | "Up next" with a frame of the next episode, and at the end of a show the next season or something like it |
-| F-PLAY-13 | planned | A queue for the session, and shuffle for a show |
-| F-PLAY-14 | planned | A sleep timer: after this episode, or after some minutes |
-| F-PLAY-15 | planned | Audio track, subtitle track, subtitle delay and speed remembered for each show |
+| F-PLAY-12 | built | "Up next" with a frame of the next episode, and at the end of a show the next season or something like it |
+| F-PLAY-13 | built | A queue for the session, and shuffle for a show |
+| F-PLAY-14 | built | A sleep timer: after this episode, or after some minutes |
+| F-PLAY-15 | built | Audio track, subtitle track, subtitle delay and speed remembered for each show |
 
 ### List, history and statistics
 

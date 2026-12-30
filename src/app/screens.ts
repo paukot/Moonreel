@@ -76,7 +76,12 @@ export const FULL_SCREENS: readonly Screen[] = [
     words: ['settings', 'setup'],
     load: async () => (await import('../screens/setup/SetupScreen')).SetupScreen,
   },
-  { path: '/watch', words: [], load: async () => (await import('../screens/watch/WatchScreen')).WatchScreen },
+  {
+    path: '/watch',
+    // For "Rate it".
+    words: ['library'],
+    load: async () => (await import('../screens/watch/WatchScreen')).WatchScreen,
+  },
 ];
 
 export const SCREENS = [...SHELL_SCREENS, ...FULL_SCREENS];

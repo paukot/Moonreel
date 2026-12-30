@@ -840,6 +840,7 @@ has it in this form yet.
 | Top bar item | page, menu | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. The [bar](#parts-of-a-page) goes by the layout class: at `xs` one "Menu" with all pages, at `sm` icons and the label of the current page, from `md` all labels. An item without its label has it as a tooltip. Where a language needs more room than there is, the button of the search narrows first, then labels are cut and have a tooltip. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
+| Up next card | next of the show, from the queue | counting | On the video, above the controls: `surface-2`, level 3 elevation, a 16:9 frame, the seconds as text, the gold Play now, Cancel. A screen reader is told once, not every second |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |
 | On-screen keyboard key | letter, wide, action | rest, focus, pressed | 48 px square minimum |
 | Empty state | | | The mark, one sentence, one action |
