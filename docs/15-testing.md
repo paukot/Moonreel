@@ -31,7 +31,7 @@ This document says what exists. Where a kind of test is missing, it says so, und
 | Rust unit and integration tests | `cargo nextest` | Yes |
 | Frontend unit and component tests, and the tests of the scripts | Vitest, Testing Library, axe | Yes |
 | Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run spdx:check`, `npm run i18n:check`, DESIGN.md lint, `npm run design:check` and `design:contrast`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check`, `npm run size:check` on a build ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
-| End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | Yes, though [no runner has tried it](#the-flows) |
+| End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | [Yes](#the-flows) |
 | Manual release checklist | People | Per release |
 
 ## Library
@@ -209,7 +209,7 @@ hand, or brings its tests with it.
 | Kitsu | None | The client, its two requests and its cache |
 | The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates, but for what [the flows](#the-flows) use of them; the video surface |
 | Spatial navigation | The rules, on made-up layouts; the gamepad hook | Layouts measured on the real screens |
-| End-to-end | [Seven flows](#the-flows) in the window of the app: the setup, Home, Browse, a show, both ways to play in mpv, both trackers, the keyboard | A gamepad, a second window size, VLC and Syncplay, the offline states; a runner of CI |
+| End-to-end | [Seven flows](#the-flows) in the window of the app: the setup, Home, Browse, a show, both ways to play in mpv, both trackers, the keyboard | A gamepad, a second window size, VLC and Syncplay, the offline states |
 
 ## End-to-end
 
@@ -268,7 +268,7 @@ ends by checking that no file in those folders was touched. `scripts/e2e-service
 and MyAnimeList, with lists that a flow can read and change. `sync` takes a minute, since it
 keeps the pace that the app keeps with AniList.
 
-CI runs all seven on every push. That has not been tried on a runner yet
+CI runs all seven on every push. The runner has no graphics card and no sound device
 ([S23](appendix-b-open-spikes.md#s23-end-to-end-driver)).
 
 What the driver gives a flow: a window system, a session

@@ -96,6 +96,8 @@ step with your list in full.
 
 ### Fixed
 
+- The built-in player waits until it can show a picture before it starts a file. The first play could fail,
+  or have sound without a picture, above all on a slow computer.
 - The built-in player notices the end of an episode, so the next one is offered and started.
 - A change made in the same second as a sync is sent to your trackers. It could be lost.
 - The report for a problem, the player and Wrong show no longer speak of streams, sources and downloads,

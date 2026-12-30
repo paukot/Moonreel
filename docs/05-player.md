@@ -459,6 +459,10 @@ host rebuilds the window's widgets once, when the window is made
   web view lies over it.
 - libmpv's render context is bound to the GL area's context when the area is realized,
   and dropped, with that context current, when it is unrealized or the app exits.
+- A file is loaded only once the host has said that the render context is there. libmpv
+  opens its video output while it loads: without the context 0.42 plays on without a
+  picture, and 0.37 (Ubuntu 24.04) fails. A surface that fails, or says nothing for 5 s,
+  counts as a back end that did not start, so the next one is tried.
 - libmpv says when a frame is ready; the host then queues one redraw of the GL area on
   GTK's main thread. A second notice before that redraw adds nothing.
 - OpenGL functions are looked up through EGL or GLX, by the display in use, and then in

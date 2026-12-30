@@ -13,18 +13,22 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use libmpv2::events::{Event, PropertyData};
 use libmpv2::render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType};
 use libmpv2::{Format, Mpv, mpv_end_file_reason};
 use moonreel_storage::settings::{Backend, HardwareDecoding};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use crate::types::{
     BackendInfo, Capabilities, ChapterInfo, MediaStats, TrackInfo, Unavailable, VideoRect,
 };
+
+/// How long the host may take to connect the video surface before another player is tried.
+const SURFACE_CONNECTS: Duration = Duration::from_secs(5);
 
 /// Function signature for resolving OpenGL / EGL / GLES symbols by name.
 pub type GlProcLookup = fn(&str) -> *mut c_void;
@@ -58,6 +62,9 @@ impl Default for EmbeddedSettings {
 /// Host-implemented video surface that displays frames rendered by libmpv.
 pub trait VideoSurface: Send + Sync {
     /// Attaches a `libmpv` render binder to the native OpenGL surface.
+    ///
+    /// This may finish after the call has returned. The host says how it went with
+    /// [`RenderBinder::report`], and no file is loaded before that.
     fn attach(&self, binder: RenderBinder) -> Result<(), String>;
     /// Shows or hides the video surface and switches the WebView transparency accordingly.
     fn set_visible(&self, visible: bool);
@@ -93,9 +100,16 @@ impl VideoSurface for NoopSurface {
 /// [`EmbeddedRenderer`] once the GL context is current.
 pub struct RenderBinder {
     mpv: Arc<Mpv>,
+    connected: watch::Sender<Option<Result<(), String>>>,
 }
 
 impl RenderBinder {
+    /// Says whether libmpv can draw on the surface. A binder that is dropped without a word
+    /// counts as one that failed.
+    pub fn report(&self, result: Result<(), String>) {
+        self.connected.send_replace(Some(result));
+    }
+
     /// Creates an OpenGL [`EmbeddedRenderer`] bound to the current GL context.
     ///
     /// Must be called on the thread where the OpenGL context is current (e.g. `GtkGLArea::realize`).
@@ -173,6 +187,7 @@ pub fn probe_libmpv() -> Result<String, String> {
 
 struct Running {
     mpv: Arc<Mpv>,
+    surface: watch::Receiver<Option<Result<(), String>>>,
     sender: Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>>,
     pending_subtitles: Arc<Mutex<Vec<(String, &'static str)>>>,
     stop_events: Arc<AtomicBool>,
@@ -271,7 +286,11 @@ impl EmbeddedMpv {
             .map_err(|err| PortError(format!("libmpv initialization failed: {err}")))?,
         );
 
-        let binder = RenderBinder { mpv: mpv.clone() };
+        let (connected, surface) = watch::channel(None);
+        let binder = RenderBinder {
+            mpv: mpv.clone(),
+            connected,
+        };
         if let Err(err) = self.surface.attach(binder) {
             return Err(PortError(format!("video surface attach failed: {err}")));
         }
@@ -336,12 +355,33 @@ impl EmbeddedMpv {
 
         *guard = Some(Running {
             mpv,
+            surface,
             sender,
             pending_subtitles,
             stop_events,
             event_thread: Some(event_thread),
         });
         Ok(())
+    }
+
+    /// Waits until libmpv can draw. A file that is loaded earlier plays without a picture, or, with
+    /// libmpv 0.37, not at all.
+    async fn surface_connected(&self) -> Result<(), PortError> {
+        let mut surface = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .map(|running| running.surface.clone())
+            .ok_or_else(|| PortError("embedded player not running".to_string()))?;
+        let answer = tokio::time::timeout(SURFACE_CONNECTS, surface.wait_for(Option::is_some))
+            .await
+            .map_err(|_| PortError("the video surface did not connect in time".to_string()))?
+            .map_err(|_| PortError("the video surface was given up".to_string()))?;
+        match answer.as_ref() {
+            Some(Err(err)) => Err(PortError(format!("video surface failed: {err}"))),
+            _ => Ok(()),
+        }
     }
 
     fn take_running(&self) -> Option<Running> {
@@ -649,10 +689,14 @@ impl PlayerPort for EmbeddedMpv {
     }
 
     async fn load(&self, media: Media) -> Result<PortEvents, PortError> {
-        // Show the native OpenGL surface before loading so GtkGLArea realizes and binds
-        // libmpv's RenderContext before the first video frame is decoded.
+        // The GtkGLArea is realized when it is shown, which libmpv's RenderContext needs.
         self.surface.set_visible(true);
         self.ensure_started()?;
+        if let Err(err) = self.surface_connected().await {
+            // The next try starts afresh, and another player does not play behind a hole in the page.
+            self.quit().await;
+            return Err(err);
+        }
         let (tx, rx) = mpsc::unbounded_channel();
         {
             let guard = self

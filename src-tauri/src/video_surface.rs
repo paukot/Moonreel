@@ -185,9 +185,14 @@ fn with_mounted<F: FnOnce(&Rc<Mounted>)>(f: F) {
 }
 
 fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
+    // Realizing the area and attaching both come here, and libmpv allows one render context.
+    if mounted.renderer.borrow().is_some() {
+        return;
+    }
     mounted.gl_area.make_current();
     if let Some(err) = mounted.gl_area.error() {
         tracing::warn!(%err, "GtkGLArea has an OpenGL context error; skipping libmpv bind");
+        binder.report(Err(err.to_string()));
         return;
     }
     match binder.bind_opengl(lookup_gl_proc) {
@@ -211,9 +216,11 @@ fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
             mounted.gl_area.queue_render();
             mounted.overlay.queue_draw();
             tracing::info!("attached libmpv OpenGL render context to GtkGLArea");
+            binder.report(Ok(()));
         }
         Err(err) => {
             tracing::error!(%err, "failed to bind libmpv OpenGL render context");
+            binder.report(Err(err));
         }
     }
 }
@@ -364,15 +371,15 @@ impl GtkVideoSurface {
 
 impl VideoSurface for GtkVideoSurface {
     fn attach(&self, binder: RenderBinder) -> Result<(), String> {
+        if !self.installed.load(Ordering::Acquire) {
+            return Err("the window has no video surface".to_string());
+        }
         {
             let mut guard = self
                 .pending_binder
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             *guard = Some(Arc::new(binder));
-        }
-        if !self.installed.load(Ordering::Acquire) {
-            return Ok(());
         }
         let pending = self.pending_binder.clone();
         glib::idle_add_once(move || {

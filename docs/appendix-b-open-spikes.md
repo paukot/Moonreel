@@ -387,7 +387,7 @@ Drive the built app on a Linux CI runner with a virtual display; run one flow te
 **If it is flaky:** end-to-end flows become scripted manual checks
 ([15](15-testing.md#end-to-end)).
 
-### Result: 2026-12-27, passes on a desktop; no CI runner tried
+### Result: 2026-12-27, passes on a desktop; on a CI runner since 2026-12-30
 
 `tauri-driver` is not needed: `WebKitWebDriver`, the program behind it, drives the app directly, with
 `fetch` as the client. The window system is KWin without a screen, in a network namespace of the
@@ -397,14 +397,16 @@ flow's own ([15](15-testing.md#the-flows)). WebKitGTK 2.54.6, KWin 6.8.4, Node 2
 - All six flows eight times, four side by side: 48 of 48 in 79 s.
 - All six flows five times, eight side by side, to press on the waits: 30 of 30 in 32 s.
 
-Not tried: a CI runner. The job `e2e` has not run: its packages, KWin on a runner without a graphics
-card and the setting that allows user namespaces on Ubuntu 24.04 are unproven there.
-
 **Since then (2026-12-30): seven new flows.** Those above were written for the app as it was and
 are gone. The new ones ([15](15-testing.md#the-flows)) ran five times each, five side by side:
 34 of 35. The one that failed was a request on a connection that the mock closed at that
 moment, since Node closes an idle one after 5 s. The mock now leaves them open, and `sync`, the
-flow with the pauses, then passed 12 times of 12. CI is set to run them, and has not yet.
+flow with the pauses, then passed 12 times of 12.
+
+**The first run on a CI runner (2026-12-30).** Ubuntu 24.04, KWin 5.27, libmpv 0.37, OpenGL by
+llvmpipe: the packages, KWin without a graphics card and the user namespaces work, and six of the
+seven flows passed. `in-window` failed and had found a fault of the app: the file was loaded before
+libmpv could draw ([05](05-player.md#the-video-surface)).
 
 **A start in about fifteen was never answered (2026-12-30).** wry 0.58 allows a driver when it
 makes the web context, and connects to `automation-started` last, when the web view is made.
