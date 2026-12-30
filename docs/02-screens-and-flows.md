@@ -527,8 +527,9 @@ With the mini player open it stands at the foot of the window instead.
 episode", the time, the chapter. Right: "Mute", "Volume", "Audio track" (with more than
 one), "Subtitle track" (with "Show subtitles" and "Load external subtitle…",
 `player_pick_subtitle`), the speed (0.75× to 2×), "Sleep timer", "Mini player", "Fullscreen". They stay
-while the video is paused and hide, with the cursor, 3 s after the last pointer move or
-key while it plays.
+while the video is paused. While it plays they hide, with the cursor, 200 ms after the last move
+of the pointer and 1.5 s after a key, but not while the pointer rests on them, a slider is
+dragged or one of their menus is open.
 
 **Timeline.** The played part, the skip segments as bands, chapter marks. A pointer over
 it shows the time, the chapter and the segment's name. Dragging seeks as it goes.

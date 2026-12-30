@@ -348,3 +348,48 @@ it('says why a switch, the choice of subtitles or a button of the controller did
   await pressPad('a');
   await screen.findAllByText('Something went wrong inside Moonreel.');
 });
+
+it('gives the playing video the screen soon after the pointer rests, and later after a key', async () => {
+  installMocks({
+    player_state: () => ({ ...embeddedSnapshot, state: 'playing', paused: false }),
+    player_command: () => null,
+  });
+  openApp('/watch');
+  const bar = (await screen.findByRole('button', { name: 'Pause' })).closest('footer');
+  const stage = screen.getByTestId('video-stage-surface');
+  const hidden = () => bar?.classList.contains('invisible');
+  const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  vi.useFakeTimers();
+
+  fireEvent.mouseMove(stage);
+  pass(199);
+  expect(hidden()).toBe(false);
+  pass(1);
+  expect(hidden()).toBe(true);
+
+  // What a volume step did has to be readable, also with a hand on the mouse.
+  fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+  fireEvent.mouseMove(stage);
+  pass(1499);
+  expect(hidden()).toBe(false);
+  pass(1);
+  expect(hidden()).toBe(true);
+});
+
+it('keeps the controls over a playing video while one of their menus is open', async () => {
+  installMocks({ player_state: () => ({ ...embeddedSnapshot, state: 'playing', paused: false }) });
+  openApp('/watch');
+  const opener = await screen.findByRole('button', { name: 'Sleep timer' });
+  const hidden = () => opener.closest('footer')?.classList.contains('invisible');
+  vi.useFakeTimers();
+
+  fireEvent.mouseMove(screen.getByTestId('video-stage-surface'));
+  fireEvent.click(opener);
+  act(() => void vi.advanceTimersByTime(1000));
+  expect(opener.getAttribute('aria-expanded')).toBe('true');
+  expect(hidden()).toBe(false);
+
+  fireEvent.click(opener);
+  act(() => void vi.advanceTimersByTime(1000));
+  expect(hidden()).toBe(true);
+});

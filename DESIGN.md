@@ -807,7 +807,7 @@ Everything is a square or a rectangle with slightly rounded corners. Nothing is 
   leaving the card ends it.
 - With reduced motion: no slides, scales, shaking, beats, shimmer or bump, and the sign of a scan stands still; fades of at most 100 ms. A
   drawer and a preview then appear in their place and their full size.
-- Player controls fade in 120 ms and out in 260 ms.
+- Player controls fade in and out in `duration-fast`: they lie over the picture.
 - A blocked navigation move (no element in that direction) gives a 4 px "bump" in that
   direction and back.
 

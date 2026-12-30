@@ -35,6 +35,7 @@ import { QueuePanel } from './QueuePanel';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatsOverlay } from './StatsOverlay';
 import { UpNext } from './UpNext';
+import { useControlsShown } from './useControlsShown';
 import { useFullWindow } from './useFullWindow';
 import { useSeasons } from './useSeasons';
 import { useVideoStageRect } from './useVideoStageRect';
@@ -44,7 +45,6 @@ import { WatchEpisodesSidebar } from './WatchEpisodesSidebar';
 import { WatchQuickBar } from './WatchQuickBar';
 import { WatchRecommendations } from './WatchRecommendations';
 
-const HIDE_AFTER_MS = 3000;
 const STATS_POLL_MS = 2000;
 
 const SKIP_LABEL = {
@@ -77,7 +77,6 @@ export function WatchScreen() {
   const snapshot = usePlayerStore((state) => state.snapshot);
   const offer = usePlayerStore((state) => state.offer);
 
-  const [controlsVisible, setControlsVisible] = useState(true);
   const { fullWindow, toggle: handleToggleFullscreen, leave: handleExitFullscreen } = useFullWindow();
   const clicks = useStageClicks(handleToggleFullscreen);
   const [lightsOff, setLightsOff] = useState(false);
@@ -87,11 +86,11 @@ export function WatchScreen() {
   const [reversed, setReversed] = useState(false);
   const [gridView, setGridView] = useState(false);
 
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const osdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const controls = useControlsShown(stageRef, snapshot?.state === 'playing' && !snapshot.paused);
 
   useEffect(
     () => () => {
@@ -167,30 +166,6 @@ export function WatchScreen() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [embedded, pauseOnMinimise]);
 
-  const revealControls = useCallback(() => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    setControlsVisible(true);
-    if (snapshot?.state === 'playing') {
-      hideTimer.current = setTimeout(() => setControlsVisible(false), HIDE_AFTER_MS);
-    }
-  }, [snapshot?.state]);
-
-  const [prevPlayState, setPrevPlayState] = useState(snapshot?.state);
-  if (prevPlayState !== snapshot?.state) {
-    setPrevPlayState(snapshot?.state);
-    if (snapshot?.state === 'playing') {
-      setControlsVisible(true);
-    }
-  }
-
-  useEffect(() => {
-    if (snapshot?.state !== 'playing') return;
-    hideTimer.current = setTimeout(() => setControlsVisible(false), HIDE_AFTER_MS);
-    return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-    };
-  }, [snapshot?.state]);
-
   const handleBack = useCallback(() => void navigate(-1), [navigate]);
   const handleToggleStats = useCallback(() => setShowStats((s) => !s), []);
   const handleToggleShortcuts = useCallback(() => setShowShortcuts((s) => !s), []);
@@ -207,7 +182,7 @@ export function WatchScreen() {
     fullWindow,
     seekSmall,
     seekLarge,
-    revealControls,
+    revealControls: controls.byKey,
     onToggleFullscreen: handleToggleFullscreen,
     onExitFullscreen: handleExitFullscreen,
     onBack: handleBack,
@@ -250,7 +225,7 @@ export function WatchScreen() {
   }
 
   const paused = snapshot.paused || snapshot.state === 'paused';
-  const showChrome = controlsVisible || browsed || paused || snapshot.state !== 'playing';
+  const showChrome = controls.shown || browsed;
   const skipKey = snapshot.skip_offer ? SKIP_LABEL[snapshot.skip_offer.kind] : null;
   const info = catalog?.info;
   const poster = anilistId !== null ? safeImg(() => coverOf(anilistId)) : null;
@@ -294,7 +269,7 @@ export function WatchScreen() {
           onClick={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
-            revealControls();
+            controls.byPointer();
             clicks.onClick(e);
           }}
         >
@@ -344,7 +319,8 @@ export function WatchScreen() {
       )}
       {fullWindow && (
         <header
-          className={`flex items-center justify-between gap-4 bg-linear-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-opacity duration-(--duration-base) ${
+          data-player-bar=""
+          className={`flex items-center justify-between gap-4 bg-linear-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-[opacity,visibility] duration-(--duration-fast) ${
             showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
           }`}
         >
@@ -398,8 +374,8 @@ export function WatchScreen() {
       <>
         <main
           ref={stageRef}
-          onMouseMove={revealControls}
-          onClick={revealControls}
+          onMouseMove={controls.byPointer}
+          onClick={controls.byPointer}
           className={cn(
             'relative flex h-dvh flex-col justify-between select-none',
             embedded ? 'bg-transparent' : 'bg-video',
@@ -438,8 +414,8 @@ export function WatchScreen() {
           <section className="overflow-hidden rounded-md bg-transparent light:border light:border-border">
             <div
               ref={stageRef}
-              onMouseMove={revealControls}
-              onClick={revealControls}
+              onMouseMove={controls.byPointer}
+              onClick={controls.byPointer}
               className={cn(
                 'relative isolate flex aspect-video w-full flex-col justify-between overflow-hidden',
                 embedded ? 'bg-transparent' : 'bg-video',
