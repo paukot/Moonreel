@@ -147,14 +147,14 @@ the older row goes and its number stays unused.
 
 | ID | State | Feature |
 | --- | --- | --- |
-| F-LIB-1 | built | Local watchlist with statuses: Watching, Planning, Completed, Paused, Dropped |
+| F-LIB-1 | built | Local watchlist with statuses: Watching, Planning, Completed, Rewatching, Paused, Dropped |
 | F-LIB-2 | built | Score (0–10 in half steps), start and finish dates, rewatches, private notes |
 | F-LIB-3 | built | History: what was watched on each day, clearable |
 | F-LIB-4 | built | Export and import of Moonreel's library and progress as JSON |
 | F-LIB-5 | built | A desktop notification when an episode airs or new files appear, off by default |
-| F-LIB-6 | planned | Rewatching as a sixth status, begun with "Watch again?" and counted at the end |
-| F-LIB-7 | planned | One list editor for everything an entry holds, opened from cards, the show page and the list |
-| F-LIB-8 | planned | Collections of the user's own, as tabs of the list and as rows on Home |
+| F-LIB-6 | built | Rewatching as a sixth status, begun with "Watch again?" and counted at the end |
+| F-LIB-7 | built | One list editor for everything an entry holds, opened from cards, the show page and the list |
+| F-LIB-8 | built | Collections of the user's own, as tabs of the list and as rows on Home |
 | F-LIB-9 | built | The list as a compact table with a +1 button, and changes to several shows at once |
 | F-LIB-10 | built | History with a frame for each episode, and resume or replay from there |
 | F-LIB-11 | built | Statistics from the local history: time, episodes, days, genres, formats, studios, years and scores |
@@ -171,8 +171,8 @@ settings.
 | F-TRK-2 | built | A sync that loses nothing on either side: no rewatch count, score or progress is overwritten, MyAnimeList's list is read before it is written, and a show that was removed stays removed |
 | F-TRK-3 | built | Sync that is prompt and seen: a change goes out within seconds, waits while offline, keeps to the limits of the service, and says what waits or failed |
 | F-TRK-4 | built | Sign-in with one click and the browser, an own client ID still possible, and a summary before the first sync |
-| F-TRK-5 | planned | The full entry on both sides: dates, rewatches, private flag, priority, tags and custom lists, and notes if turned on |
-| F-TRK-6 | planned | Scores in the format of the account: 100 points, 10 with a decimal, 10, stars or faces |
+| F-TRK-5 | built | The full entry on both sides: dates, rewatches, private flag, priority, tags and custom lists, and notes if turned on |
+| F-TRK-6 | built | Scores in the format of the account: 100 points, 10 with a decimal, 10, stars or faces |
 | F-TRK-7 | planned | A profile page with the avatar, and AniList's statistics beside the local ones |
 | F-TRK-8 | planned | Favourites: shows, characters, staff and studios |
 | F-TRK-9 | planned | "Recommended for you", and a vote on recommendations |

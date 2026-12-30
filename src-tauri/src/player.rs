@@ -141,7 +141,10 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
             let _ = match event {
                 PlayerEvent::NextOffer(offer) => second.emit(NEXT_OFFER_EVENT, offer),
                 PlayerEvent::SkipOffer(segment) => second.emit(SKIP_OFFER_EVENT, segment),
-                PlayerEvent::LibraryChanged(anilist_id) => {
+                PlayerEvent::LibraryChanged {
+                    anilist_id,
+                    finished,
+                } => {
                     let push_app = second.clone();
                     tauri::async_runtime::spawn(async move {
                         let state = push_app.state::<crate::state::AppState>();
@@ -151,6 +154,7 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
                     });
                     let changed = LibraryChanged {
                         anilist_id: Some(anilist_id),
+                        finished,
                     };
                     second.emit(LIBRARY_CHANGED_EVENT, changed)
                 }

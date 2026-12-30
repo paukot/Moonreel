@@ -376,7 +376,11 @@ pub enum PlayerEvent {
     /// Playback has entered a segment that can be skipped.
     SkipOffer(SkipSegment),
     /// Stored progress has changed. Not raised for the position saved every few seconds.
-    LibraryChanged(AnilistId),
+    LibraryChanged {
+        anilist_id: AnilistId,
+        /// The show came to its end.
+        finished: bool,
+    },
     Toast(Toast),
 }
 

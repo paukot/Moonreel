@@ -407,7 +407,7 @@ issue.
 **Catalogue, list and trackers**
 
 - [ ] Home, Browse, the search and a show page with and without a connection
-- [ ] My List: statuses, several shows at once, score, history, the scopes of clearing the history
+- [ ] My List: statuses, the list editor, collections, several shows at once, score, history, the scopes of clearing the history
 - [ ] Export, wipe, import restores
 - [ ] Connect each tracker on a test account, with a client ID of one's own, once through the
       browser and once by pasting; the comparison before the first sync is right; a

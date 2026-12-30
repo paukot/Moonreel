@@ -29,6 +29,7 @@ const AT_ONCE = 2;
 
 /** The rows of what is on this computer, for which AniList is not asked. */
 const OWN: readonly RowId[] = ['continue', 'up_next', 'new_on_disk', 'ready_to_start', 'rewatch'];
+const isOwn = (id: RowId) => OWN.includes(id) || id.startsWith('collection:');
 
 export function HomeScreen() {
   const { t } = useTranslation(['home', 'local']);
@@ -52,7 +53,7 @@ export function HomeScreen() {
     })
     .filter(({ shows }) => shows === undefined || shows.length > 0);
   const waiting = rows.find(({ shows }) => !shows);
-  const firstOfAniList = rows.find(({ id }) => !OWN.includes(id));
+  const firstOfAniList = rows.find(({ id }) => !isOwn(id));
 
   const availability = useQuery(localAvailabilityQuery);
   const bare = availability.data?.length === 0 && continuing?.length === 0;

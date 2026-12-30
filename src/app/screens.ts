@@ -19,15 +19,15 @@ const showScreen = async () => (await import('../screens/show/ShowScreen')).Show
 
 /** Those with the bar of the app around them. */
 export const SHELL_SCREENS: readonly Screen[] = [
-  { path: '/', words: ['home', 'library'], load: async () => HomeScreen },
+  { path: '/', words: ['home'], load: async () => HomeScreen },
   {
     path: '/library',
-    words: ['home', 'library'],
+    words: ['home'],
     load: async () => (await import('../screens/library/LocalLibraryScreen')).LocalLibraryScreen,
   },
   {
     path: '/browse',
-    words: ['browse', 'home', 'library'],
+    words: ['browse', 'home'],
     load: async () => (await import('../screens/browse/BrowseScreen')).BrowseScreen,
   },
   {
@@ -35,21 +35,21 @@ export const SHELL_SCREENS: readonly Screen[] = [
     words: ['schedule'],
     load: async () => (await import('../screens/schedule/ScheduleScreen')).ScheduleScreen,
   },
-  { path: '/show/:anilistId', words: ['library'], load: showScreen },
-  { path: '/show/local/:localId', words: ['library'], load: showScreen },
+  { path: '/show/:anilistId', words: [], load: showScreen },
+  { path: '/show/local/:localId', words: [], load: showScreen },
   {
     path: '/studio/:id',
-    words: ['people', 'home', 'library'],
+    words: ['people', 'home'],
     load: async () => (await import('../screens/people/StudioScreen')).StudioScreen,
   },
   {
     path: '/staff/:id',
-    words: ['people', 'home', 'library'],
+    words: ['people', 'home'],
     load: async () => (await import('../screens/people/StaffScreen')).StaffScreen,
   },
   {
     path: '/character/:id',
-    words: ['people', 'home', 'library'],
+    words: ['people', 'home'],
     load: async () => (await import('../screens/people/CharacterScreen')).CharacterScreen,
   },
   {
@@ -69,7 +69,7 @@ export const SHELL_SCREENS: readonly Screen[] = [
   },
   {
     path: '/settings/:page?',
-    words: ['settings', 'setup', 'history', 'home'],
+    words: ['settings', 'setup', 'history', 'home', 'library'],
     load: async () => (await import('../screens/settings/SettingsScreen')).SettingsScreen,
   },
 ];
@@ -83,8 +83,7 @@ export const FULL_SCREENS: readonly Screen[] = [
   },
   {
     path: '/watch',
-    // For "Rate it".
-    words: ['library'],
+    words: [],
     load: async () => (await import('../screens/watch/WatchScreen')).WatchScreen,
   },
 ];

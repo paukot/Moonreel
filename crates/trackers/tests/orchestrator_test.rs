@@ -145,27 +145,33 @@ async fn t1_a_lookup_that_fails_leaves_the_entries_alone() {
 async fn t2_a_push_keeps_the_rewatches_and_the_rewatching_of_the_tracker() {
     let (_folder, db) = database(&[ANILIST]).await;
     let mut entry = remote(ANILIST, 5, LibraryStatus::Watching, 3, None);
-    entry.rewatches = Some(2);
-    entry.rewatching = true;
+    entry.details.rewatches = Some(2);
     keep(&db, 5, LibraryStatus::Watching, 4, 200).await;
+    // As a sync left it that did not know of rewatching.
     link(&db, ANILIST, 5, &entry, 100).await;
+    let mut before = link_of(&db, ANILIST, 5).await.unwrap();
+    before.remote_details = None;
+    db.tracker_link_upsert(&before).await.unwrap();
+    entry.status = LibraryStatus::Rewatching;
     let client = FakeTracker::new(ANILIST, vec![entry]);
 
     let report = sync_all(&db, &client, true).await;
 
-    assert_eq!(report.pushed, 1);
+    assert_eq!(report.merged, 1);
     let (_, patch) = &client.upserts()[0];
     assert_eq!(patch.progress, 4);
-    assert_eq!(patch.rewatches, Change::Keep);
-    assert!(patch.rewatching);
+    assert_eq!(patch.details.rewatches, None);
+    assert_eq!(patch.status, LibraryStatus::Rewatching);
+    let here = db.library_entry(AnilistId(5)).await.unwrap().unwrap();
+    assert_eq!((here.status, here.rewatches), (patch.status, 2));
 }
 
 #[tokio::test]
-async fn t2_a_higher_count_of_rewatches_goes_either_way_and_never_down() {
+async fn t2_a_higher_count_of_rewatches_goes_either_way() {
     let (_folder, db) = database(&[ANILIST]).await;
     // Rewatched three times here and once there, and further on here.
     let mut lower = remote(ANILIST, 5, LibraryStatus::Watching, 3, None);
-    lower.rewatches = Some(1);
+    lower.details.rewatches = Some(1);
     keep(&db, 5, LibraryStatus::Watching, 4, 200).await;
     let more = LibraryPatch {
         rewatches: Some(3),
@@ -175,14 +181,14 @@ async fn t2_a_higher_count_of_rewatches_goes_either_way_and_never_down() {
     link(&db, ANILIST, 5, &lower, 100).await;
     // Rewatched four times there and never here, and only there.
     let mut higher = remote(ANILIST, 6, LibraryStatus::Completed, 12, None);
-    higher.rewatches = Some(4);
+    higher.details.rewatches = Some(4);
     let client = FakeTracker::new(ANILIST, vec![lower, higher]);
 
     sync_all(&db, &client, true).await;
 
     let upserts = client.upserts();
     assert_eq!(upserts.len(), 1);
-    assert_eq!(upserts[0].1.rewatches, Change::Set(3));
+    assert_eq!(upserts[0].1.details.rewatches, Some(3));
     let pulled = db.library_entry(AnilistId(6)).await.unwrap().unwrap();
     assert_eq!(pulled.rewatches, 4);
 }
@@ -205,7 +211,7 @@ async fn t2_a_count_myanimelist_did_not_tell_is_left_alone() {
 
     let (media_id, patch) = &client.upserts()[0];
     assert_eq!(media_id, "110");
-    assert_eq!(patch.rewatches, Change::Keep);
+    assert_eq!(patch.details.rewatches, None);
 }
 
 #[tokio::test]
@@ -370,7 +376,7 @@ async fn t4_adding_the_show_again_ends_the_removal() {
     keep(&db, 7, LibraryStatus::Watching, 5, 300).await;
     let report = sync_all(&db, &client, true).await;
 
-    assert_eq!(report.merged, 1);
+    assert_eq!(report.pushed, 1);
     assert_eq!(client.upserts()[0].1.progress, 5);
     assert!(!link_of(&db, ANILIST, 7).await.unwrap().local_removed);
 }

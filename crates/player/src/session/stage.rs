@@ -139,8 +139,12 @@ impl Stage {
         session.told_at = Instant::now();
         let snapshot = Some(session.snapshot());
         let library_changed = std::mem::take(&mut session.library_changed);
-        if let Some(id) = session.anilist_id.filter(|_| library_changed) {
-            self.tell(PlayerEvent::LibraryChanged(id));
+        let finished = std::mem::take(&mut session.show_finished);
+        if let Some(anilist_id) = session.anilist_id.filter(|_| library_changed) {
+            self.tell(PlayerEvent::LibraryChanged {
+                anilist_id,
+                finished,
+            });
         }
         self.set_snapshot(snapshot);
     }
@@ -1373,7 +1377,9 @@ impl Stage {
             .mark_watched(id, &file.episode, session.mode, file.forgotten)
             .await;
         file.watched_stored = marked.is_some();
-        session.library_changed |= marked == Some(true);
+        let marked = marked.unwrap_or_default();
+        session.library_changed |= marked.changed;
+        session.show_finished |= marked.finished;
     }
 
     /// Saves the position and writes the sitting into the history.

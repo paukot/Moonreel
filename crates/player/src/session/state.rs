@@ -101,6 +101,8 @@ pub(super) struct Session {
     pub(super) file: File,
     /// Stored progress has changed since the page was last told.
     pub(super) library_changed: bool,
+    /// The show came to its end since then.
+    pub(super) show_finished: bool,
     pub(super) told_at: Instant,
 }
 
@@ -302,6 +304,7 @@ impl Session {
             phase: Phase::Ended(None),
             file: File::new(request.episode, request.start, request.file_id),
             library_changed: false,
+            show_finished: false,
             told_at: Instant::now(),
         }
     }

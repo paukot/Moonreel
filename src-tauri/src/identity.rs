@@ -95,6 +95,7 @@ pub fn forward_events(app: &AppHandle, mut changes: Changes) {
             let Change::Library(anilist_id) = change;
             let changed = LibraryChanged {
                 anilist_id: Some(anilist_id),
+                finished: false,
             };
             let _ = app.emit(LIBRARY_CHANGED_EVENT, changed);
         }

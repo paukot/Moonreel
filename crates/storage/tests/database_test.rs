@@ -53,6 +53,8 @@ async fn a_new_database_has_every_table() {
         tables,
         [
             "catalog_answers",
+            "collection_entries",
+            "collections",
             "continue_hidden",
             "episode_metadata",
             "history_events",

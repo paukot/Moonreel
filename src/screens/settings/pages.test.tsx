@@ -108,13 +108,13 @@ it('moves a row of Home with its buttons, and the focus goes along', async () =>
   ]);
   // At the end the button that was pressed can do no more.
   await waitFor(() => expect(document.activeElement).toBe(button('Move This season down')));
-  expect(screen.getByText('This season is now row 1 of 13')).toBeTruthy();
+  expect(screen.getByText('This season is now row 1 of 14')).toBeTruthy();
 
   await user.click(screen.getByRole('switch', { name: 'This season' }));
   await waitFor(() => expect(written).toHaveLength(2));
   expect(last()[0]).toEqual({ row: 'season', shown: true });
   // The whole list, so that what comes with an update later stands after it.
-  expect(written[1]![1]).toHaveLength(13);
+  expect(written[1]![1]).toHaveLength(14);
 });
 
 it('follows the system while the theme is its own', async () => {

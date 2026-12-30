@@ -6,8 +6,8 @@
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::{
-    HistoryCursor, LibraryCounts, LibraryEntry, LibraryStatus, LocalMakeup, Notice, StatsRange,
-    WatchStats,
+    HistoryCursor, LibraryCounts, LibraryEntry, LibraryRows, LibraryStatus, LocalMakeup, Notice,
+    StatsRange, WatchStats,
 };
 use serde::Serialize;
 use ts_rs::TS;
@@ -29,6 +29,13 @@ pub struct LibraryState {
     pub finished_on: Option<String>,
     pub rewatches: u32,
     pub notes: Option<String>,
+    pub private: bool,
+    pub hidden_from_status_lists: bool,
+    /// 0 to 2.
+    pub priority: u32,
+    pub tags: Vec<String>,
+    /// The names of the collections the show is in.
+    pub collections: Vec<String>,
 }
 
 impl From<LibraryEntry> for LibraryState {
@@ -41,6 +48,11 @@ impl From<LibraryEntry> for LibraryState {
             finished_on: entry.finished_on,
             rewatches: entry.rewatches,
             notes: entry.notes,
+            private: entry.private,
+            hidden_from_status_lists: entry.hidden_from_status_lists,
+            priority: entry.priority,
+            tags: entry.tags,
+            collections: entry.collections,
         }
     }
 }
@@ -141,7 +153,16 @@ pub struct StatsOverview {
 
 impl Catalog {
     pub async fn library(&self, status: LibraryStatus) -> Result<LibraryList, CatalogError> {
-        let rows = self.database.library_list(status).await?;
+        self.listed(self.database.library_list(status).await?).await
+    }
+
+    /// The shows of one collection, and the size of every list.
+    pub async fn collection(&self, name: &str) -> Result<LibraryList, CatalogError> {
+        self.listed(self.database.collection_list(name).await?)
+            .await
+    }
+
+    async fn listed(&self, rows: LibraryRows) -> Result<LibraryList, CatalogError> {
         let ids: Vec<AnilistId> = rows.entries.iter().map(|row| row.anilist_id).collect();
         let up = self.database.up_next(&ids, unix_now()).await?;
         let going_on: Vec<AnilistId> = ids

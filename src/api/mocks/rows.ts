@@ -280,7 +280,11 @@ export const characterFixture = (id: number): CharacterPage => ({
 });
 
 export const rowsMock = () => ({
-  catalog_taste: (): CatalogTaste => ({ because: [homeShowFixture(1)], genres: ['Drama', 'Mystery', 'Fantasy'] }),
+  catalog_taste: (): CatalogTaste => ({
+    because: [homeShowFixture(1)],
+    genres: ['Drama', 'Mystery', 'Fantasy'],
+    collections: ['Rainy days'],
+  }),
   catalog_schedule: ({ from, to }: Record<string, unknown>) => scheduleFixture(Number(from), Number(to)),
   catalog_filters: () => filtersFixture,
   catalog_discover: ({ filter }: Record<string, unknown>) => discoverFixture(filter as DiscoverQuery),

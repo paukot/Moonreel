@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { ConflictChoice } from '../bindings/ConflictChoice';
+import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
 import type { SyncConflictRow } from '../bindings/SyncConflictRow';
@@ -19,6 +20,8 @@ export const trackersCommands = {
   trackers_finish_login: (tracker: TrackerKind, pasted: string) =>
     invoke<TrackerAccount>('trackers_finish_login', { tracker, pasted }),
   trackers_compare: (tracker: TrackerKind) => invoke<ListComparison>('trackers_compare', { tracker }),
+  /** The shows of the lists that have no entry on this tracker. */
+  trackers_missing: (tracker: TrackerKind) => invoke<HomeShow[]>('trackers_missing', { tracker }),
   trackers_disconnect: (tracker: TrackerKind) => invoke<null>('trackers_disconnect', { tracker }),
   trackers_sync_now: (tracker: TrackerKind) => invoke<SyncReport>('trackers_sync_now', { tracker }),
   trackers_retry: (tracker: TrackerKind) => invoke<null>('trackers_retry', { tracker }),

@@ -26,6 +26,7 @@ export const LIST_STATUSES = {
   watching: 'common:list_status.watching',
   planning: 'common:list_status.planning',
   completed: 'common:list_status.completed',
+  rewatching: 'common:list_status.rewatching',
   paused: 'common:list_status.paused',
   dropped: 'common:list_status.dropped',
 } as const satisfies Record<LibraryStatus, string>;

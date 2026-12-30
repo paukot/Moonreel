@@ -391,11 +391,9 @@
     },
     "conflicts_title": "Sync conflicts",
     "conflict_show": "AniList #{{id}} ({{service}})",
-    "conflict_local_summary": "Local: {{status}} · Ep {{progress}} · Score {{score}}",
-    "conflict_remote_summary": "Remote: {{status}} · Ep {{progress}} · Score {{score}}",
-    "conflict_remote_deleted": "Remote: removed from tracker",
+    "conflict_remote_deleted": "Not on {{service}} any more",
     "keep_local": "Keep mine",
-    "keep_remote": "Keep remote",
+    "keep_remote": "Keep {{service}}’s",
     "preferences": {
       "title": "Sync preferences",
       "push_on_watch": {
@@ -411,7 +409,38 @@
         "help": "How often Moonreel checks connected trackers for remote updates.",
         "minutes_one": "{{count, number}} minute",
         "minutes_other": "{{count, number}} minutes"
+      },
+      "sync_notes": {
+        "label": "Sync notes",
+        "help": "Sends the notes you write about a show to your trackers, and takes theirs. Off, they stay on this computer."
+      },
+      "primary": {
+        "label": "Scores as on",
+        "help": "Which account decides how scores are written."
       }
+    },
+    "conflict": {
+      "field": "Field",
+      "mine": "Moonreel",
+      "none": "None",
+      "yes": "Yes",
+      "no": "No",
+      "status": "Status",
+      "progress": "Episodes watched",
+      "score": "Score",
+      "started_on": "Started",
+      "finished_on": "Finished",
+      "rewatches": "Times rewatched",
+      "notes": "Notes",
+      "private": "Private",
+      "hidden_from_status_lists": "Hidden from status lists",
+      "priority": "Priority",
+      "tags": "Tags",
+      "collections": "Collections"
+    },
+    "missing": {
+      "title": "Not on {{service}}",
+      "note": "These shows are on your lists here and have no entry on {{service}}: it does not know them, or they were not sent yet."
     }
   },
   "privacy": {

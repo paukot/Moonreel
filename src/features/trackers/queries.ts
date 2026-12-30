@@ -27,6 +27,16 @@ export const trackerConflictsQuery = queryOptions({
   staleTime: UNTIL_TOLD,
 });
 
+/** What every key about the shows without an entry on a tracker begins with. */
+export const MISSING = [...TRACKERS, 'missing'] as const;
+
+export const trackerMissingQuery = (tracker: TrackerKind) =>
+  queryOptions({
+    queryKey: [...MISSING, tracker],
+    queryFn: () => commands.trackers_missing(tracker),
+    staleTime: UNTIL_TOLD,
+  });
+
 /** How a user can sign in to each tracker. */
 export const trackerClientsQuery = queryOptions({
   queryKey: ['trackers_clients'],

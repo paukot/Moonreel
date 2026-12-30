@@ -7,10 +7,22 @@ import type { LibraryStatus } from "./LibraryStatus";
  */
 export type LibraryPatch = { status?: LibraryStatus, 
 /**
+ * The episodes up to here become watched, and those after it not.
+ */
+progress?: number, 
+/**
  * 0 to 100.
  */
 score?: number | null, 
 /**
  * ISO date.
  */
-started_on?: string | null, finished_on?: string | null, rewatches?: number, notes?: string | null, };
+started_on?: string | null, finished_on?: string | null, rewatches?: number, notes?: string | null, private?: boolean, hidden_from_status_lists?: boolean, 
+/**
+ * 0 to 2.
+ */
+priority?: number, tags?: Array<string>, 
+/**
+ * The names of all collections the show is to be in. One that is missing is made.
+ */
+collections?: Array<string>, };

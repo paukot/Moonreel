@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A show on a list, as a card or as a row, and its menu (docs/02, My List).
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Ellipsis, Info, Play, Star, Trash2 } from 'lucide-react';
+import { Check, Ellipsis, Info, Pencil, Play, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
@@ -16,6 +16,7 @@ import { ListRow } from '../../components/ui/ListRow';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import type { Named } from '../../features/library/arrange';
+import { useScale, useScoreText } from '../../features/library/score';
 import { play } from '../../features/player/play';
 import { FORMATS, LIST_STATUSES, titleLang } from '../../features/show/facts';
 import { showPath } from '../../features/show/show';
@@ -23,7 +24,7 @@ import { useShowActions } from '../../features/show/useShowActions';
 
 export interface EntryProps {
   item: Named;
-  onScore: () => void;
+  onEdit: () => void;
   onRemove: () => void;
 }
 
@@ -38,7 +39,7 @@ function usePlayNext({ item }: Pick<EntryProps, 'item'>) {
 }
 
 /** Mounted while the menu is open. */
-export function EntryMenu({ item, onScore, onRemove }: EntryProps) {
+export function EntryMenu({ item, onEdit, onRemove }: EntryProps) {
   const { t } = useTranslation(['library', 'show', 'common']);
   const navigate = useNavigate();
   const show = { anilist: item.show.anilist_id };
@@ -55,8 +56,8 @@ export function EntryMenu({ item, onScore, onRemove }: EntryProps) {
       <MenuItem icon={<Info />} onClick={() => void navigate(showPath(show))}>
         {t('menu.open')}
       </MenuItem>
-      <MenuItem icon={<Star />} onClick={onScore}>
-        {t('menu.score')}
+      <MenuItem icon={<Pencil />} onClick={onEdit}>
+        {t('show:watchlist.edit')}
       </MenuItem>
       <MenuItem icon={<Trash2 />} onClick={onRemove}>
         {t('show:watchlist.remove')}
@@ -130,16 +131,19 @@ function Cell({ value, read, more }: { value: string | undefined; read: string; 
   );
 }
 
-const pointsOf = (score: number | null, language: string) =>
-  score === null ? undefined : new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(score / 10);
+/** The score as the account writes it, for a cell and to be read. */
+function useScore({ entry: { score } }: Named) {
+  const text = useScoreText(useScale());
+  return score === null ? undefined : text(score);
+}
 
 export function EntryRow(props: EntryProps) {
   const { item } = props;
   const { t, i18n } = useTranslation('library');
   const navigate = useNavigate();
   const { count: progress, news } = useProgress(item);
-  const { score, started_on, finished_on } = item.entry;
-  const points = pointsOf(score, i18n.language);
+  const { started_on, finished_on } = item.entry;
+  const score = useScore(item);
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
   const date = (day: string | null) => (day === null ? undefined : dates.format(new Date(`${day}T00:00:00Z`)));
 
@@ -157,7 +161,7 @@ export function EntryRow(props: EntryProps) {
         <span lang={titleLang(item.title)} className="truncate">
           {item.title}
         </span>
-        <Cell value={points} read={t('cell.score', { value: points })} />
+        <Cell value={score?.short} read={t('cell.score', { value: score?.full })} />
         <Cell value={progress} read={t('cell.progress', { value: progress })} more={news} />
         <Cell value={date(started_on)} read={t('cell.started', { value: date(started_on) })} />
         <Cell value={date(finished_on)} read={t('cell.finished', { value: date(finished_on) })} />
@@ -184,12 +188,12 @@ function Thumb({ item: { show } }: Pick<EntryProps, 'item'>) {
 /** A row of the table, with a button that counts one more episode. */
 export function TableRow(props: EntryProps) {
   const { item } = props;
-  const { t, i18n } = useTranslation(['library', 'show']);
+  const { t } = useTranslation(['library', 'show']);
   const navigate = useNavigate();
   const { count: progress, news } = useProgress(item);
   const show = { anilist: item.show.anilist_id };
   const actions = useShowActions(show);
-  const points = pointsOf(item.entry.score, i18n.language);
+  const score = useScore(item);
   const { format: word = null, episodes_total: total = null } = item.show.info ?? {};
   const name = FORMATS[word as keyof typeof FORMATS];
   const format = name && t(name);
@@ -221,7 +225,7 @@ export function TableRow(props: EntryProps) {
         <span lang={titleLang(item.title)} className="truncate">
           {item.title}
         </span>
-        <Cell value={points} read={t('cell.score', { value: points })} />
+        <Cell value={score?.short} read={t('cell.score', { value: score?.full })} />
         <Cell value={progress} read={t('cell.progress', { value: progress })} more={news} />
         <Cell value={format} read={t('cell.format', { value: format })} />
       </span>

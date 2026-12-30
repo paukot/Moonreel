@@ -10,8 +10,8 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::{Backend, Settings, SettingsStore};
 use moonreel_storage::{
-    Database, EpisodeProgress, HistoryEvent, LibraryRules, MediaFileKind, Position, ShowPlayback,
-    StorageError,
+    Database, EpisodeProgress, HistoryEvent, LibraryRules, Marked, MediaFileKind, Position,
+    ShowPlayback, StorageError,
 };
 use serde_json::{Value, json};
 
@@ -80,8 +80,7 @@ pub trait SessionStore: Send + Sync {
         episode: &EpisodeNumber,
         position: Position,
     ) -> bool;
-    /// Marks the episode and brings the watchlist in step. False when neither changed, None when
-    /// it could not be stored. A mark that the user has had forgotten since it was first made is
+    /// Marks the episode and brings the watchlist in step. None when it could not be stored. A mark that the user has had forgotten since it was first made is
     /// written again, but does not put the show on the watchlist: what was removed stays removed.
     async fn mark_watched(
         &self,
@@ -89,7 +88,7 @@ pub trait SessionStore: Send + Sync {
         episode: &EpisodeNumber,
         mode: Mode,
         forgotten: bool,
-    ) -> Option<bool>;
+    ) -> Option<Marked>;
     /// Whether it was stored.
     async fn end_sitting(&self, sitting: Sitting) -> bool;
     async fn remember_volume(&self, volume: u8);
@@ -195,7 +194,7 @@ impl SessionStore for Progress {
         episode: &EpisodeNumber,
         mode: Mode,
         forgotten: bool,
-    ) -> Option<bool> {
+    ) -> Option<Marked> {
         let mut rules = LibraryRules::from(&*self.settings.current());
         rules.auto_add &= !forgotten;
         let marked = self

@@ -138,9 +138,10 @@ first: it is meant for rows that are not in view yet.
 
 | Name | Shows | From | Out of date after |
 |---|---|---|---|
-| `continue` | Continue watching | This computer | Never: worked out each time, like the four below |
+| `continue` | Continue watching | This computer | Never: worked out each time, like the five below |
 | `up_next` | On the Watching list, not in `continue`, with the next episode on disk | This computer | |
 | `new_on_disk` | With the file that was added last first, 20 | This computer | |
+| `collection:<name>` | That collection of the user's, the one added last first | This computer | |
 | `ready_to_start` | Planned, nothing watched, and on disk | This computer | |
 | `rewatch` | Completed and not watched for 90 days, the best scored first, 20 | This computer | |
 | `trending`, `top10` | `sort: TRENDING_DESC`, 20; the first ten of these | AniList | 1 h |
@@ -156,7 +157,8 @@ first: it is meant for rows that are not in view yet.
   episode to go on with, and the airing the card is about.
 - `airing_today` and `franchise_next` ask nothing while the lists they are about are empty.
 - `catalog_taste` says which shows `because:` can be of (the two an episode was watched of
-  last) and which genres `genre:` can be of (the three watched most).
+  last), which genres `genre:` can be of (the three watched most), and which collections have a
+  show.
 
 ### Filters
 
@@ -356,8 +358,9 @@ GET /v2/skip-times/{malId}/{episodeNumber}
 ## Trackers
 
 Two trackers are built: AniList and MyAnimeList. Each mirrors the watchlist of
-[07](07-data-and-storage.md#what-was-watched-and-the-lists): status, progress, score and
-the rewatch count. What is missing is listed under [Not built yet](#not-built-yet).
+[07](07-data-and-storage.md#what-was-watched-and-the-lists) with every field an entry has there
+([What a sync compares](#what-a-sync-compares)). What is missing is listed under
+[Not built yet](#not-built-yet).
 
 ### The interface
 
@@ -369,23 +372,31 @@ pub trait Tracker: Send + Sync {
     fn begin_login(&self, client: Client<'_>, loopback: Option<&str>) -> LoginStart;
     async fn finish_login(&self, credential: &str, login: &LoginDetails)
         -> Result<TrackerAccount, TrackerError>;
-    async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError>;
+    async fn fetch_list(&self, account: &TrackerAccount) -> Result<RemoteList, TrackerError>;
     async fn fetch_changes(&self, account: &TrackerAccount, since: i64)
-        -> Result<Vec<RemoteEntry>, TrackerError>;   // changed at `since` or later
+        -> Result<RemoteList, TrackerError>;            // changed at `since` or later
     async fn fetch_entry(&self, account: &TrackerAccount, media_id: &str)
         -> Result<Option<RemoteEntry>, TrackerError>;
     async fn upsert(&self, account: &TrackerAccount, media_id: &str, patch: &EntryPatch)
         -> Result<RemoteEntry, TrackerError>;
     async fn delete(&self, account: &TrackerAccount, media_id: &str, entry_id: Option<&str>)
         -> Result<(), TrackerError>;
+    async fn add_custom_lists(&self, account: &TrackerAccount, names: &[String])
+        -> Result<Vec<String>, TrackerError>;        // the names of all there are then
+    async fn delete_custom_list(&self, account: &TrackerAccount, name: &str)
+        -> Result<(), TrackerError>;
+}
+
+pub struct RemoteList {
+    pub entries: Vec<RemoteEntry>,
+    pub options: Option<ListOptions>,                // the score format and the custom lists
 }
 
 pub struct RemoteEntry {
     pub media_id: String, pub entry_id: Option<String>,
     pub anilist_id: Option<AnilistId>, pub mal_id: Option<MalId>,
     pub status: LibraryStatus, pub progress: u32, pub score: Option<u8>,   // score on Moonreel's 0-100 scale
-    pub started_on: Option<String>, pub finished_on: Option<String>,       // always None
-    pub rewatches: Option<u32>, pub rewatching: bool,   // None: the service did not say
+    pub details: EntryDetails,                       // None in a field: the service did not say
     pub updated_at: Option<i64>,
 }
 
@@ -394,25 +405,33 @@ pub enum Change<T> { Keep, Set(T) }
 pub struct EntryPatch {
     pub status: LibraryStatus, pub progress: u32,
     pub score: Change<Option<u8>>,                   // Set(None) takes the score away
-    pub started_on: Option<String>, pub finished_on: Option<String>,       // always None
-    pub rewatches: Change<u32>,
-    pub rewatching: bool,                            // the entry is rewatched there, and stays so
+    pub details: EntryDetails,                       // None in a field: left out of the request
+}
+
+/// Dates and notes: an empty text is none.
+pub struct EntryDetails {
+    pub started_on: Option<String>, pub finished_on: Option<String>, pub rewatches: Option<u32>,
+    pub notes: Option<String>, pub private: Option<bool>,
+    pub hidden_from_status_lists: Option<bool>, pub priority: Option<u32>,
+    pub tags: Option<Vec<String>>, pub collections: Option<Vec<String>>,
+    pub advanced_scores: Option<BTreeMap<String, f64>>,                    // only read
 }
 ```
 
-A field of a patch that is `Keep` is left out of the request, and the service keeps what
+A field of a patch that is `Keep` or None is left out of the request, and the service keeps what
 it has. No client fills such a field with a zero or an empty value. `upsert` answers with
 the entry as the service holds it afterwards, not with what was sent; where
 MyAnimeList's answer cannot be read, the entry is taken to be what was sent.
 
 | Command | Arguments | Gives |
 |---|---|---|
-| `trackers_status` | | The accounts: `tracker`, `username`, `user_id`, `client_id`, `status`, `last_synced_at`, `signed_in_until`, `created_at` |
+| `trackers_status` | | The accounts: `tracker`, `username`, `user_id`, `client_id`, `status`, `last_synced_at`, `signed_in_until`, `created_at`, `score_format` |
 | `trackers_queue` | | For each account: `tracker`, `running`, the `error` that ended the last sync, how many shows are `waiting`, and the `failed` ones, each with its `show`, `error` and `retry_at` |
 | `trackers_clients` | | For each tracker: whether a client is `built_in`, and the `redirects` to register for one of the user's own |
 | `trackers_begin_login` | `tracker` | `{tracker, authorize_url, paste_url}`. `paste_url` ends at a page that shows the token, and is null where there is none |
 | `trackers_finish_login` | `tracker`, `pasted` | The account. `pasted` is a token, a code or the whole address the browser ended at |
 | `trackers_compare` | `tracker` | What a first sync would find: `{only_here, only_there, equal, different, unmatched}`. It changes nothing |
+| `trackers_missing` | `tracker` | The shows of the lists that have no entry on this tracker: it does not know them, or they were not sent yet |
 | `trackers_disconnect` | `tracker` | Nothing |
 | `trackers_sync_now` | `tracker` | `{tracker, pulled, pushed, merged, conflicts, unmatched}` |
 | `trackers_retry` | `tracker` | Nothing. The shows that failed are tried again at once |
@@ -435,16 +454,15 @@ it to `connected` when it succeeds.
 
 | Moonreel | AniList | MyAnimeList |
 |---|---|---|
-| `watching` | `CURRENT`; `REPEATING` while the entry is rewatched there | `watching` |
+| `watching` | `CURRENT` | `watching` |
+| `rewatching` | `REPEATING` | `watching` with `is_rewatching` |
 | `planning` | `PLANNING` | `plan_to_watch` |
 | `completed` | `COMPLETED` | `completed` |
 | `paused` | `PAUSED` | `on_hold` |
 | `dropped` | `DROPPED` | `dropped` |
 
-A status Moonreel does not know is read as `planning`. Moonreel has no state for
-rewatching: whether an entry is being rewatched is read from the service before a write
-and sent back unchanged, so a push neither starts nor ends a rewatch. Only AniList's
-status word carries it; MyAnimeList's `is_rewatching` is read and never sent.
+A status Moonreel does not know is read as `planning`. Any status with `is_rewatching` is read as
+`rewatching`, since MyAnimeList also sets it beside `completed`.
 
 Moonreel stores a score from 0 to 100, or none.
 
@@ -452,16 +470,24 @@ Moonreel stores a score from 0 to 100, or none.
 |---|---|---|
 | Written as | `scoreRaw`, the value; none as 0 | `score` from 0 to 10, the value divided by ten and rounded half up; none as 0 |
 | Read as | `score(format: POINT_100)`; 0 is none | The value times ten; 0 is none |
+| Written in the app as | The format of the account: out of 100, out of 10 with a decimal, out of 10, one to five stars, or three faces | Out of 10 |
 | Two scores are the same when | They are equal | They are equal as MyAnimeList would store them |
+
+Scores are shown and set in the format of the connected account, of `trackers.primary` where there
+are two, and in half points out of 10 without one. A star is 10, 30, 50, 70 or 90 and a face 35, 60
+or 85; another value is shown as the nearest. **These values are from memory** of how AniList
+stores them.
 
 ### Service details
 
 #### AniList
 
 - `POST https://graphql.anilist.co` with `Authorization: Bearer <token>`.
-- Who: `Viewer { id name }`.
+- Who: `Viewer { id name mediaListOptions { scoreFormat animeList { customLists } } }`. The options
+  are asked for with every list too.
 - List: `MediaListCollection(userId:, type: ANIME) { lists { entries { id mediaId status
-  progress score(format: POINT_100) repeat updatedAt media { idMal } } } }`, in one
+  progress score(format: POINT_100) repeat startedAt completedAt notes private
+  hiddenFromStatusLists priority customLists advancedScores updatedAt media { idMal } } } }`, in one
   request. An entry on several custom lists is read once per list; the last one read
   stays.
 - Changes: `Page(perPage: 50) { mediaList(userId:, type: ANIME, sort: UPDATED_TIME_DESC) }`
@@ -469,8 +495,12 @@ Moonreel stores a score from 0 to 100, or none.
   AniList has no filter by time.
 - One entry: `MediaList(userId:, mediaId:, type: ANIME)` with the same fields. "Not
   found" is no entry.
-- Write: `SaveMediaListEntry(mediaId:, status:, progress:, scoreRaw:, repeat:)`. Status
-  and progress are always sent, score and rewatch count only when they are to change.
+- Write: `SaveMediaListEntry(mediaId:, status:, progress:, scoreRaw:, repeat:, startedAt:,
+  completedAt:, notes:, private:, hiddenFromStatusLists:, priority:, customLists:)`. Status and
+  progress are always sent, the rest only when it is to change. A date without a year is null in
+  all its parts.
+- Custom lists: `UpdateUser(animeListOptions: { customLists: })`, which replaces all names, and
+  `DeleteCustomList(customList:, type: ANIME)`.
 - Delete: `DeleteMediaListEntry(id:)`, which needs the entry's own ID.
 - The media ID is the AniList ID. The token lasts a year and has no refresh: a 401 ends the
   sign-in. When it ends is read from the token itself (a JWT, `exp`) and kept in
@@ -483,12 +513,16 @@ Moonreel stores a score from 0 to 100, or none.
 - Who: `GET /users/@me`.
 - List: `GET /users/@me/animelist?fields=list_status&limit=1000&nsfw=true`, following
   `paging.next` for at most 50 pages. Read: `node.id` and, of `list_status`, `status`,
-  `score`, `num_episodes_watched`, `is_rewatching`, `updated_at`.
+  `score`, `num_episodes_watched`, `is_rewatching`, `updated_at`, and what has to be asked for by
+  name: `start_date`, `finish_date`, `num_times_rewatched`, `priority`, `tags`, `comments`.
 - Changes: the same with `limit=100&sort=list_updated_at`, which gives the newest first,
   until an entry is older than the last one known.
 - One entry: `GET /anime/<id>?fields=my_list_status`. A 404 is no entry.
-- Write: `PUT /anime/<id>/my_list_status` as a form. `status` and `num_watched_episodes`
-  are always sent, `score` and `num_times_rewatched` only when they are to change.
+- Write: `PUT /anime/<id>/my_list_status` as a form. `status`, `is_rewatching`
+  and `num_watched_episodes` are always sent; `score`, `num_times_rewatched`, `comments`,
+  `priority`, `tags` (with commas), `start_date` and `finish_date` only when they are to change.
+  MyAnimeList's reference does not name the two dates as fields of a write. If they are ignored,
+  its answer lacks them and the dates here stay.
 - Delete: `DELETE /anime/<id>/my_list_status`. A 404 counts as done.
 - The media ID is the MyAnimeList ID, which AniList gives as `idMal`. A show without one
   is passed over without a word when it would be pushed.
@@ -611,8 +645,7 @@ Trackers and as a small mark on the button of the accounts in the top bar.
 step, and the entry's `updated_at` here at that moment. From it:
 
 - the entry here **changed** when its `updated_at` is later than the link's;
-- the remote entry **changed** when its status or progress differs from the link's, or,
-  with `trackers.sync_scores` on, its score. The rewatch count is in neither test.
+- a field of the remote entry **changed** when it differs from what the link says.
 
 | Here | On the tracker | Link | Decision |
 |---|---|---|---|
@@ -622,40 +655,52 @@ step, and the entry's `updated_at` here at that moment. From it:
 | None | Entry | None, or one not marked | Pull |
 | Entry | None | Yes, not marked | Conflict `remote_deleted` |
 | Entry | Entry | None, or one marked as removed here | Merge, else conflict `diverged` |
-| Entry | Entry | Yes, neither changed | Nothing |
-| Entry | Entry | Yes, only here changed | Push |
-| Entry | Entry | Yes, only the tracker changed | Pull |
-| Entry | Entry | Yes, both changed | Merge, else conflict `diverged` |
+| Entry | Entry | Yes, not marked | Compared field by field, below. The answer is nothing, a push, a pull or a merge, else conflict `diverged` |
 
-**Merge.** The two sides can be merged when no choice has to be made for the user:
+#### What a sync compares
 
-- progress is the higher;
-- status is that of the side with the higher progress. Equal progress with two statuses
-  is a conflict;
-- score, with `trackers.sync_scores` on, is that of the one side that has one. Two that
-  are the same are fine; two that differ are a conflict. With the setting off the score
-  here stays and is not sent.
+Each field follows the side that changed it: changed only there, the value comes here; changed only
+here, it goes there. A field the tracker has no place for stays here and is no difference.
+
+| Field | AniList | MyAnimeList | Both changed it, or it was never compared |
+|---|---|---|---|
+| Status and progress, as one | `status`, `progress` | `status`, `is_rewatching`, `num_watched_episodes` | The side with the higher progress. Equal progress with two statuses is a conflict |
+| Score, with `trackers.sync_scores` on | `scoreRaw` | `score` | That of the one side that has one. Two that differ are a conflict |
+| Started, finished | `startedAt`, `completedAt` | `start_date`, `finish_date` | The first time the earlier day, later a conflict. A date known only in part is left alone |
+| Rewatches | `repeat` | `num_times_rewatched` | The higher |
+| Notes, with `trackers.sync_notes` on | `notes` | `comments` | The text that holds the other, else a conflict |
+| Private, hidden from status lists | `private`, `hiddenFromStatusLists` | | Set, where either side has it |
+| Priority, 0 to 2 | `priority`, of which more than 2 is read as 2 | `priority` | The higher |
+| Tags | | `tags` | Those of both, without what one side took away |
+| Collections | `customLists` | | The same |
+
+With a setting off, the value here stays and is not sent. Notes are off by default, since they may
+be private.
+
+#### Custom lists
+
+AniList's custom lists are the collections of My List. One that was made there appears here with
+the next pull, and one that was deleted there goes here too. A collection made here is made there
+once a show in it is sent. Deleting one that is also there deletes it there first; without a
+connection nothing is deleted. After a disconnect all collections stay and belong to this computer
+alone. MyAnimeList has none.
 
 | Decision | On the tracker | Here |
 |---|---|---|
-| Push | The entry is written with the status and progress from here; the score only with `trackers.sync_scores` on | Nothing |
-| Pull | Nothing | Episodes 1 to the remote progress are marked watched, without sittings, so the rules of [07](07-data-and-storage.md#rules-the-schema-cannot-express) run. A progress here that is higher is lowered to the remote one. Then the status is the remote one, and the score with `trackers.sync_scores` on |
+| Push | The entry is written with the status and progress from here, and the other fields that differ | Nothing |
+| Pull | Nothing | Episodes 1 to the remote progress are marked watched, without sittings, so the rules of [07](07-data-and-storage.md#rules-the-schema-cannot-express) run. A progress here that is higher is lowered to the remote one. Then the other fields that changed there are taken over |
 | Merge | The merged entry is written, unless the tracker has it already | The answer is applied as a pull |
 | Conflict | Nothing | Nothing. A row in `sync_conflicts` holds both sides |
 
 - **A progress that fell on the tracker falls here too**, when nothing changed here: the
   watched marks of the episodes above it go. Where each episode was left stays, and so does
   the history. A show that is on no list here keeps its marks.
-- **The rewatch count only rises.** A push sends the count from here only when it is
-  higher than the one the tracker told; a pull raises the count here when the remote one
-  is higher. A count the tracker did not tell is left alone, which is so for every entry
-  of a MyAnimeList list.
 - A show that fails is put with [what waits](#what-waits) and the sync goes on. A 401, a
   third refusal with a 429, trouble with the database or the keychain, and three shows that
   fail in a row end it. Everything before that is kept.
 - After a push, pull or merge the link is written anew.
 
-**Conflicts** are listed on Settings → Trackers with both sides and two buttons. A
+**Conflicts** are listed on Settings → Trackers with the fields that differ, both sides and two buttons. A
 conflict blocks nothing: the show is judged again at every sync that sees it, and its row
 written anew. One whose two sides agree by then is gone. A new one is told by
 `moonreel://trackers/conflict` and stands behind the bell
@@ -664,8 +709,8 @@ written anew. One whose two sides agree by then is gone. A new one is told by
 | Choice | What happens |
 |---|---|
 | "Keep mine" (`local`) | The entry from here is written to the tracker. A show the tracker does not have is `tracker.not_on_service` |
-| "Keep remote" (`remote`), the entry is still there | It is applied as a pull |
-| "Keep remote", the entry is gone from the tracker | The show is removed from the watchlist here; what was watched stays. On other trackers it is marked as removed here |
+| "Keep AniList's" or "Keep MyAnimeList's" (`remote`), the entry is still there | It is applied as a pull |
+| The same, the entry is gone from the tracker | The show is removed from the watchlist here; what was watched stays. On other trackers it is marked as removed here |
 
 #### What waits
 
@@ -712,7 +757,7 @@ after the same wait.
   ([What waits](#what-waits)). The link goes with it. A show that is back on a list by then is
   brought in step instead.
 
-The page always sends `also_on_trackers: false`: it offers no such choice yet.
+The page asks for it with a checkbox that begins empty.
 
 ### Tracker errors
 
@@ -739,19 +784,15 @@ should be taken from an older text as a fact.
 | Missing | Today |
 |---|---|
 | Registered clients | The code is there, the IDs are empty ([Client identifiers](#client-identifiers)). Every user enters an ID of their own |
-| Start and finish dates, notes, custom lists, favourites, the private flag, tags, priority | Not read and not written |
-| MyAnimeList's rewatch count on a pull; starting and ending a rewatch | The list does not ask for `num_times_rewatched`; `is_rewatching` is never sent |
+| Favourites, and what else an account holds beside its list | Not read and not written |
 
 Also missing:
 
 - **Kitsu as a tracker.** There is no Kitsu sign-in and no Kitsu list.
-- **A list of shows a tracker does not have.** A show without a MyAnimeList ID is passed
-  over silently.
 - **The tracker's name in an error.** The texts of the `tracker.*` codes name
   `{tracker}`, and no code sends it.
 - **A notice that tokens are kept in a file** where there is no keychain
   ([07](07-data-and-storage.md#secrets)).
-- **The choice "also remove from trackers"** when a show is removed.
 
 ## Terms Moonreel must respect
 

@@ -4,7 +4,11 @@ import type { CatalogTaste } from '../../api/bindings/CatalogTaste';
 import { homeShowFixture } from '../../api/mocks/catalog';
 import { arranged, groups } from './arrange';
 
-const taste: CatalogTaste = { because: [homeShowFixture(1), homeShowFixture(2)], genres: ['Drama'] };
+const taste: CatalogTaste = {
+  because: [homeShowFixture(1), homeShowFixture(2)],
+  genres: ['Drama'],
+  collections: ['Rainy days'],
+};
 const names = (places: ReturnType<typeof arranged>) => places.map(({ row }) => row);
 
 it('keeps the order and the choices of the user, and has a row they do not know after them', () => {
@@ -36,6 +40,7 @@ it('asks first for what the page begins with, whatever the order', () => {
       'popular',
       'upcoming',
       'rewatch',
+      'collection:Rainy days',
     ],
   });
   // The billboard needs the two, also where the page does not have them as rows.

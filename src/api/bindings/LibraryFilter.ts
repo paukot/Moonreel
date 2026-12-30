@@ -4,4 +4,4 @@ import type { LibraryStatus } from "./LibraryStatus";
 /**
  * Which list `library_list` reads.
  */
-export type LibraryFilter = { status: LibraryStatus, };
+export type LibraryFilter = { "status": LibraryStatus } | { "collection": string };

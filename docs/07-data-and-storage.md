@@ -115,10 +115,10 @@ data".
 
 ## Schema
 
-The schema as the 20 migrations leave it: 24 tables. Columns that a later migration
+The schema as the 21 migrations leave it: 26 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
-truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only two foreign keys
-exist, both in the local library; no table refers to `shows`.
+truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only three foreign keys
+exist, two in the local library and one of the collections; no table refers to `shows`.
 
 Migration 14 dropped five tables of version 0.1: `engine_packs`, `engine_manifest`,
 `engine_health`, `downloads` and `download_files`. It touches no file on disk.
@@ -259,16 +259,36 @@ CREATE INDEX history_events_time ON history_events(started_at DESC);
 -- The watchlist.
 CREATE TABLE library_entries (
   anilist_id   INTEGER PRIMARY KEY,
-  status       TEXT    NOT NULL,                   -- watching | planning | completed | paused | dropped
+  status       TEXT    NOT NULL,                   -- watching | planning | completed | rewatching | paused | dropped
   progress     INTEGER NOT NULL DEFAULT 0,         -- count of episodes watched, as trackers define it
   score        INTEGER,                            -- 0-100, NULL = unscored
   started_on   TEXT, finished_on TEXT,             -- YYYY-MM-DD
   rewatches    INTEGER NOT NULL DEFAULT 0,
   notes        TEXT,
   created_at   INTEGER NOT NULL,
-  updated_at   INTEGER NOT NULL                    -- last change made here; drives sync
+  updated_at   INTEGER NOT NULL,                   -- last change made here; drives sync
+  private      INTEGER NOT NULL DEFAULT 0,         -- only the user sees it on AniList
+  hidden_from_status_lists INTEGER NOT NULL DEFAULT 0, -- on AniList it shows only in custom lists
+  priority     INTEGER NOT NULL DEFAULT 0,         -- 0-2
+  tags         TEXT    NOT NULL DEFAULT '[]'       -- JSON: names, sorted
 );
 CREATE INDEX library_entries_status ON library_entries(status);
+
+-- The user's own lists. AniList calls them custom lists.
+CREATE TABLE collections (
+  id           INTEGER PRIMARY KEY,
+  name         TEXT    NOT NULL UNIQUE,
+  on_anilist   INTEGER NOT NULL DEFAULT 0,         -- 1: the connected account has a list of this name
+  created_at   INTEGER NOT NULL
+);
+
+-- Only shows that are on a list.
+CREATE TABLE collection_entries (
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  anilist_id    INTEGER NOT NULL,
+  PRIMARY KEY (collection_id, anilist_id)
+) WITHOUT ROWID;
+CREATE INDEX collection_entries_show ON collection_entries(anilist_id);
 
 -- How the user plays a show (05, What is kept for a show). NULL: not chosen, so the settings decide.
 CREATE TABLE show_playback_prefs (
@@ -388,7 +408,8 @@ CREATE TABLE tracker_accounts (
   created_at      INTEGER NOT NULL,
   pulled_through  INTEGER,                         -- the newest change read, in the tracker's own time
   full_pull_at    INTEGER,                         -- when the whole list was read last
-  signed_in_until INTEGER                          -- when the sign-in ends for good, where the service says so
+  signed_in_until INTEGER,                         -- when the sign-in ends for good, where the service says so
+  score_format    TEXT                             -- hundred | ten_decimal | ten | stars | faces, NULL = not asked yet
 );
 
 -- What a tracker held when the show was last brought in step with it.
@@ -402,6 +423,7 @@ CREATE TABLE tracker_links (
   remote_score             INTEGER,
   synced_local_updated_at  INTEGER NOT NULL,       -- library_entries.updated_at at that moment
   local_removed            INTEGER NOT NULL DEFAULT 0, -- removed here: a pull does not bring it back
+  remote_details           TEXT,                   -- JSON: the other fields the tracker held then
   PRIMARY KEY (tracker, anilist_id)
 );
 
@@ -514,11 +536,17 @@ Other columns without a use: `shows.kitsu_id` is neither read nor written;
   start date gets today's; progress rises to `episodes_total` for a `FINISHED` show →
   `completed` with `finished_on = today` (only if `library.auto_complete` is on, and only
   by a whole-numbered episode that was not marked before: playing an old one again does
-  not finish a show today). `dropped` is never changed automatically. A finished show that
+  not finish a show today). A `rewatching` show becomes `completed` the same way with one more
+  rewatch, and keeps its dates. `dropped` is never changed automatically. A finished show that
   the user put back to `watching` stays there, because its progress no longer rises.
   "Today" is the user's local date. The mark and the entry are written in one transaction.
 - **An edit by the user** creates an entry only when it names a status. A score is at most
   100 and a day must be in the calendar. Blank notes are stored as none.
+  A `progress` that is set marks the episodes up to it and takes the marks after it. A show put on
+  `rewatching` from another list begins at 0 and loses its marks and positions; the history stays.
+- **Collections** hold only shows that are on a list: a show that leaves the lists leaves them too,
+  and deleting a collection leaves its shows on theirs. One that is a custom list on the connected
+  AniList account goes with it, on either side ([08](08-metadata-and-trackers.md#custom-lists)).
 - **`library_entries.updated_at`** moves only when something of the entry really changes,
   since it is what sync compares.
 - **Continue watching** (Home) is derived, not stored. A show is a candidate when a
@@ -564,7 +592,8 @@ Other columns without a use: `shows.kitsu_id` is neither read nor written;
   | `history_events` | Every row |
   | `source_refs` | Per provider, the address with `manual = 1`, else the newest |
   | `source_episodes` | The lists of the address that stays |
-  | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
+  | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; the tags and collections of both; private where either is; the higher priority; anything else from the newest that has it. Counts as a local change |
+  | `collection_entries` | The rows go with those of `library_entries` |
   | `continue_hidden` | The later time |
   | `show_playback_prefs` | The row with the newest `updated_at` |
   | `local_groups`, `local_files` | The rows take the new ID |
@@ -692,12 +721,14 @@ never replaces a good one. The dialog proposes `moonreel-library-<date>.json`.
 ```json
 {
   "format": "moonreel-library",
-  "version": 1,
+  "version": 2,
   "exported_at": "2026-12-25T18:00:00Z",
   "entries":  [ { "anilist_id": 154587, "mal_id": 52991, "title": "Sousou no Frieren",
                   "status": "watching", "progress": 12, "score": 85,
                   "started_on": "2026-10-03", "finished_on": null, "rewatches": 0,
-                  "notes": null, "added_at": 1759500000, "updated_at": 1766600000 } ],
+                  "notes": null, "private": false,
+                  "hidden_from_status_lists": false, "priority": 0, "tags": [],
+                  "collections": ["Rainy days"], "added_at": 1759500000, "updated_at": 1766600000 } ],
   "shows":    [ { "anilist_id": 21, "mal_id": 21, "title": "One Piece" } ],
   "progress": [ { "anilist_id": 154587, "episode": "13", "position_s": 734.2,
                   "duration_s": 1420.0, "watched": false, "watched_at": null, "mode": "sub",
@@ -705,11 +736,14 @@ never replaces a good one. The dialog proposes `moonreel-library-<date>.json`.
   "history":  [ { "anilist_id": 154587, "episode": "12", "started_at": 1766600000,
                   "ended_at": 1766601400, "seconds_watched": 1390, "backend": "mpv",
                   "was_local": false, "mode": "sub" } ],
-  "hidden":   [ { "anilist_id": 21, "hidden_at": 1766690000 } ]
+  "hidden":   [ { "anilist_id": 21, "hidden_at": 1766690000 } ],
+  "collections": [ "Rainy days" ]
 }
 ```
 
-`shows` names the shows that have rows but are on no list, and `hidden` lists the shows
+Version 2 came with rewatching, the private flag, the hidden flag, the priority, tags and
+collections; a file of version 1 is still read. `collections` names all of them, also the empty
+ones. `shows` names the shows that have rows but are on no list, and `hidden` lists the shows
 removed from Continue watching. Not part of the export: settings, tokens, tracker
 accounts with their links and conflicts, the library folders and their files, recent
 searches and every cache. A list that is left out is empty, and so is a field that may be
@@ -727,6 +761,8 @@ not this format, is over 64 MiB, or holds a value that is not possible:
 | Score | 100 |
 | Rewatches | 1 000 000 |
 | Notes | 1 MiB |
+| Priority | 2 |
+| Name of a tag or a collection | 1 KiB |
 | Title | 4 KiB |
 | Episode number | Not empty, 64 bytes, no control character |
 | Seconds | 0 to 10 000 000 |
@@ -743,6 +779,9 @@ The import only adds. Importing the same file twice changes nothing the second t
 | Score, finishing day | The one here; the file's where there is none |
 | Starting day, day added | The earlier. An older day added alone does not move `updated_at` |
 | Notes | Both, as separate paragraphs, unless one already holds the other |
+| Tags, collections | Those of both |
+| Private, priority | Set where either has it; the higher |
+| Hidden from the status lists | The one here |
 | Position, length, version of an episode | Those of the row changed last; a tie keeps the ones here. A length or version that is missing is filled |
 | Watched mark | Never taken back; the earlier time of watching |
 | History | A sitting with the same show, episode and start is here already and stays. A player the file does not name, or one that is not known, is stored as `unknown` |

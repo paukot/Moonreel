@@ -33,11 +33,12 @@ const REWATCH_AFTER: i64 = 90 * 24 * 3600;
 const LAST_WATCHED: u32 = 2;
 const LIKED_GENRES: u32 = 3;
 
-/// The name of a row, on the page `trending`, `because:1535` or `genre:Drama`.
+/// The name of a row, on the page `trending`, `because:1535`, `genre:Drama` or
+/// `collection:Rainy days`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, TS)]
 #[ts(export)]
 #[ts(
-    type = "\"continue\" | \"up_next\" | \"new_on_disk\" | \"ready_to_start\" | \"rewatch\" | \"trending\" | \"top10\" | \"season\" | \"popular\" | \"upcoming\" | \"airing_today\" | \"franchise_next\" | `because:${number}` | `genre:${string}`"
+    type = "\"continue\" | \"up_next\" | \"new_on_disk\" | \"ready_to_start\" | \"rewatch\" | \"trending\" | \"top10\" | \"season\" | \"popular\" | \"upcoming\" | \"airing_today\" | \"franchise_next\" | `because:${number}` | `genre:${string}` | `collection:${string}`"
 )]
 pub enum RowId {
     /// Shows in the middle of being watched.
@@ -64,6 +65,8 @@ pub enum RowId {
     /// What is recommended beside a show, of what is on no list but Planning.
     Because(AnilistId),
     Genre(String),
+    /// One of the user's own lists.
+    Collection(String),
 }
 
 impl fmt::Display for RowId {
@@ -83,6 +86,7 @@ impl fmt::Display for RowId {
             Self::FranchiseNext => "franchise_next",
             Self::Because(id) => return write!(f, "because:{}", id.0),
             Self::Genre(genre) => return write!(f, "genre:{genre}"),
+            Self::Collection(name) => return write!(f, "collection:{name}"),
         })
     }
 }
@@ -123,6 +127,7 @@ impl TryFrom<String> for RowId {
         let of = match name.split_once(':') {
             Some(("because", id)) => id.parse().ok().map(|id| Self::Because(AnilistId(id))),
             Some(("genre", genre)) if !genre.is_empty() => Some(Self::Genre(genre.into())),
+            Some(("collection", name)) if !name.is_empty() => Some(Self::Collection(name.into())),
             _ => None,
         };
         of.ok_or_else(|| format!("there is no row {name}"))
@@ -140,7 +145,7 @@ pub struct CatalogRow {
     pub stale: bool,
 }
 
-/// What the rows about the user's taste can be of.
+/// What the rows can be of that are not the same for everyone.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct CatalogTaste {
@@ -148,6 +153,8 @@ pub struct CatalogTaste {
     pub because: Vec<HomeShow>,
     /// The genres watched most.
     pub genres: Vec<String>,
+    /// The user's own lists that have a show in them, by name.
+    pub collections: Vec<String>,
 }
 
 /// Winter is January to March, spring April to June, summer July to September, fall October
@@ -285,6 +292,14 @@ impl Catalog {
         Ok(CatalogTaste {
             because: self.home_shows(&shows).await?,
             genres: self.database.watched_genres(LIKED_GENRES).await?,
+            collections: self
+                .database
+                .collections()
+                .await?
+                .into_iter()
+                .filter(|one| one.shows > 0)
+                .map(|one| one.name)
+                .collect(),
         })
     }
 
@@ -315,6 +330,10 @@ impl Catalog {
                 let before = unix_now() - REWATCH_AFTER;
                 let count = u32::try_from(LOCAL_COUNT).unwrap_or(u32::MAX);
                 Standing::local(self.database.shows_to_rewatch(before, count).await?)
+            }
+            RowId::Collection(name) => {
+                let listed = self.database.collection_list(name).await?;
+                Standing::local(listed.entries.iter().map(|one| one.anilist_id).collect())
             }
             _ => {
                 let Some(query) = self.list_of(id).await? else {
@@ -347,7 +366,8 @@ impl Catalog {
 
     async fn next_on_disk(&self) -> Result<Vec<AnilistId>, CatalogError> {
         let continued = self.continued().await?;
-        let mut shows = self.database.shows_on(&[LibraryStatus::Watching]).await?;
+        let lists = [LibraryStatus::Watching, LibraryStatus::Rewatching];
+        let mut shows = self.database.shows_on(&lists).await?;
         shows.retain(|id| continued.iter().all(|show| show.anilist_id != *id));
         let on_disk = self.database.episodes_on_disk(&shows).await?;
         let next = self.database.up_next(&shows, unix_now()).await?;
@@ -396,7 +416,8 @@ impl Catalog {
             | RowId::UpNext
             | RowId::NewOnDisk
             | RowId::ReadyToStart
-            | RowId::Rewatch => return Ok(None),
+            | RowId::Rewatch
+            | RowId::Collection(_) => return Ok(None),
         }))
     }
 

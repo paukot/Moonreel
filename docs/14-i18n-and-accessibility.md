@@ -277,7 +277,7 @@ is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 | `Ctrl+K`, or `/` outside a text field | Open the search |
 | `Up`, `Down` in the search | The result before or after, and back into the field |
 | `Ctrl+1` … `Ctrl+6` | Home, My Library, Browse, Schedule, My List, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
-| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list on My List |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list or collection on My List |
 | `Ctrl+,` | Settings |
 | `Alt+Left`, `Alt+Right`, the mouse's back and forward buttons | History back, forward. The keys not while a text field has focus: there, Alt and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
 | `Left`, `Right`, `Home`, `End` on a card of a row | The card before or after it, the first, the last |

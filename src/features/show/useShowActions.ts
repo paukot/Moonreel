@@ -7,6 +7,7 @@ import type { CommandError } from '../../api/bindings/CommandError';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LibraryPatch } from '../../api/bindings/LibraryPatch';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
+import type { RemoveOptions } from '../../api/bindings/RemoveOptions';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
@@ -50,8 +51,7 @@ export function useShowActions(show: WantedShow) {
     /** For a dialog, which has a better place than a toast to say why not. */
     change: (patch: LibraryPatch) => attempt((id) => commands.library_set_entry(id, patch)),
     setStatus: (status: LibraryStatus) => void keep((id) => commands.library_set_entry(id, { status })),
-    remove: (forgetProgress: boolean) =>
-      void keep((id) => commands.library_remove(id, { forget_progress: forgetProgress, also_on_trackers: false })),
+    remove: (options: RemoveOptions) => void keep((id) => commands.library_remove(id, options)),
     mark: (episodes: EpisodeNumber[], watched: boolean) =>
       void keep((id) => {
         // What the user takes the mark from is not offered back.

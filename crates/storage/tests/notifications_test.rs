@@ -187,6 +187,7 @@ async fn a_sign_in_that_runs_out_is_told_of_two_weeks_before() {
         last_synced_at: Some(5),
         created_at: 1,
         signed_in_until: Some(365 * DAY),
+        score_format: None,
     };
     database.tracker_account_upsert(&account).await.unwrap();
 

@@ -2,7 +2,7 @@
 // The secondary menu of a card on Home (docs/02, Home). It is mounted while the menu is open,
 // so the list a show is on is read only then.
 import { useQuery } from '@tanstack/react-query';
-import { Check, EyeOff, Info, PanelTop, Play } from 'lucide-react';
+import { Check, EyeOff, Info, PanelTop, Pencil, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
@@ -14,6 +14,7 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { showToast } from '../../components/ui/toasts';
+import { editEntry } from '../library/listStore';
 import { QueueItems } from '../player/QueueItems';
 import { LIST_STATUSES } from '../show/facts';
 import { catalogQuery, showPath } from '../show/show';
@@ -77,6 +78,9 @@ export function CardMenu({
           {t('menu.remove')}
         </MenuItem>
       )}
+      <MenuItem icon={<Pencil />} onClick={() => editEntry(show)}>
+        {t('show:watchlist.edit')}
+      </MenuItem>
       <MenuGroup label={t('menu.watchlist')}>
         <MenuRadioGroup value={status ?? null} onValueChange={(next) => actions.setStatus(next as LibraryStatus)}>
           {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((one) => (

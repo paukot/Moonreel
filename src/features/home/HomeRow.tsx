@@ -22,6 +22,7 @@ import { ahead, minutesLeft, useListFacts } from './facts';
 import { keyOfCard, ShowMenu, ShowPreview, usePoster } from './showCards';
 
 const GENRE = 'genre:';
+const COLLECTION = 'collection:';
 
 /** Where a row leads: the whole of the same list, for one that a screen shows whole. */
 function wholeList(row: HomeRowName, id: RowId, shows: readonly ShowCard[] = []): To | undefined {
@@ -143,9 +144,11 @@ export function HomeRow({
   const watched = taste?.because.find((show) => id === `because:${show.anilist_id}`);
   const title = id.startsWith(GENRE)
     ? genreName(id.slice(GENRE.length))
-    : watched
-      ? t('rows.because', { title: naming(watched.info, watched.title) })
-      : t(ROW_NAMES[row]);
+    : id.startsWith(COLLECTION)
+      ? id.slice(COLLECTION.length)
+      : watched
+        ? t('rows.because', { title: naming(watched.info, watched.title) })
+        : t(ROW_NAMES[row]);
 
   return (
     <div

@@ -15,6 +15,7 @@ import { useHeldError } from '../../components/useHeldError';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
 import { localShowFilesQuery } from '../local/queries';
+import { editEntry } from '../library/listStore';
 import { play } from '../player/play';
 import { genreName, pageFacts, titleLang } from './facts';
 import { nextUp } from './nextUp';
@@ -112,6 +113,7 @@ export function ShowQuickView({ card, open, onClose }: { card: ShowCard; open: b
           entry={catalog.data ? catalog.data.library : card.status && { status: card.status }}
           onStatus={actions.setStatus}
           onRemove={actions.remove}
+          onEdit={() => editEntry(card.show.anilist_id)}
         />
       }
       episodes={

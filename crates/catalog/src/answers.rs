@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
-use moonreel_storage::ShowData;
+use moonreel_storage::{LibraryStatus, ShowData};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -18,7 +18,7 @@ use crate::anilist::{
     AnilistClient, CharacterInfo, DiscoverQuery, Filters, ListedShow, Priority, ShowSet, StaffInfo,
     StudioInfo, VoicedCharacter, WorksSort,
 };
-use crate::cards::{ALL_LISTS, CardOf, ShowCard};
+use crate::cards::{CardOf, ShowCard};
 use crate::results::or_default;
 use crate::shows::older_than;
 use crate::{Catalog, CatalogError};
@@ -178,7 +178,7 @@ impl Catalog {
             false => None,
         };
         let in_list = match filter.in_list {
-            Some(_) => self.database.shows_on(&ALL_LISTS).await?,
+            Some(_) => self.database.shows_on(&LibraryStatus::ALL).await?,
             None => Vec::new(),
         };
         let mut only = match (on_disk, filter.in_list) {

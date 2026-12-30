@@ -19,7 +19,9 @@ use moonreel_player::{
     StartAt, Unavailable, backend_name,
 };
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
-use moonreel_storage::{EpisodeProgress, Position, SegmentKind, ShowPlayback, StoredSegment};
+use moonreel_storage::{
+    EpisodeProgress, Marked, Position, SegmentKind, ShowPlayback, StoredSegment,
+};
 use tokio::sync::{mpsc, watch};
 
 pub const SHOW: AnilistId = AnilistId(7);
@@ -215,13 +217,16 @@ impl SessionStore for FakeStore {
         episode: &EpisodeNumber,
         _: Mode,
         forgotten: bool,
-    ) -> Option<bool> {
+    ) -> Option<Marked> {
         if std::mem::take(&mut *self.refuses_a_mark.lock().unwrap()) {
             return None;
         }
         let again = if forgotten { " again" } else { "" };
         self.write(format!("{} ep {} watched{again}", id.0, episode.0));
-        Some(true)
+        Some(Marked {
+            changed: true,
+            finished: false,
+        })
     }
 
     async fn end_sitting(&self, sitting: Sitting) -> bool {
@@ -450,7 +455,15 @@ impl Stage {
     /// How often the page was told that the library changed, since the last call.
     pub fn library_changes(&mut self) -> usize {
         let told = self.told();
-        let is_change = |event: &&PlayerEvent| **event == PlayerEvent::LibraryChanged(SHOW);
+        let is_change = |event: &&PlayerEvent| {
+            matches!(
+                event,
+                PlayerEvent::LibraryChanged {
+                    anilist_id: SHOW,
+                    ..
+                }
+            )
+        };
         told.iter().filter(is_change).count()
     }
 

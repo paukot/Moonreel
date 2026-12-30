@@ -165,6 +165,7 @@ there is no wide picture, the poster stands beside the words.
 | "Popular" | Posters | `/browse?sort=popularity` |
 | "Coming next season" | Posters with when they start | `/browse?year=…&season=…` |
 | "Watch again" | Posters | |
+| Each collection of the user's, by its name | Posters | |
 
 - What each row holds is in [08](08-metadata-and-trackers.md#rows). A row is absent while it has
   nothing. Settings → General, "Home rows" hides rows and puts them in order (`home.rows`).
@@ -358,13 +359,12 @@ On a folder without a match "Match to AniList" is the gold button before it, and
 ["Wrong show?"](#wrong-show). It cannot play a range.
 
 **List button.** "Add to My List", or the status. Its menu: "Watching",
-"Planning", "Completed", "Paused", "Dropped" (`library_set_entry`), "Score and dates…"
-and "Remove from My List".
+"Planning", "Completed", "Rewatching", "Paused", "Dropped" (`library_set_entry`), "Edit list
+entry…", which opens the [list editor](#list-editor), and "Remove from My List".
 
-- "Score and dates": a score in half points up to 10 or "No score", "Started",
-  "Finished", "Times rewatched", "Notes" ("Kept only on this computer.").
 - "Remove from My List?" has the checkbox "Also forget watched episodes and resume
-  positions" (`library_remove`).
+  positions", and with an account connected "Also remove it from AniList" (or MyAnimeList, or
+  both). Both begin empty (`library_remove`).
 
 **"Trailer"** opens the trailer in the browser. It is there when AniList names one on YouTube or
 Dailymotion.
@@ -504,7 +504,7 @@ what is left ([05](05-player.md#the-sleep-timer)).
 **After the last episode.** When a session ends that nobody stopped, the page says so and offers one
 thing to play: the next episode, where it did not start by itself; else the next season, if it is on
 disk; after the sleep timer the episode it stopped, from there. With none of them, three shows that
-AniList's users recommend, those on disk first. "Rate it" opens "Score and dates…" for a show on My
+AniList's users recommend, those on disk first. "Rate it" opens the [list editor](#list-editor) for a show on My
 List, and "Show page" leads there.
 
 **Under the stage** (not in fullscreen): the toggles "Auto Skip"
@@ -587,18 +587,27 @@ own command (which cannot be told where to start).
 nothing. "Continue" buttons, History and My List resume without asking; "Play from
 the beginning" never asks.
 
+"Watch again?" comes before all of this when the show is completed, whatever began the play.
+"Watch again" puts it on Rewatching, which begins at the first episode, and plays; "Just this
+episode" only plays, and is not asked again of that show until the app is closed. Reading a
+folder in order does not ask.
+
 ## My List
 
 `/watchlist`. The shows on the user's lists (`library_list`).
 
-- Tabs with counts: "Watching", "Planning", "Completed", "Paused", "Dropped".
+- Tabs with counts: "Watching", "Planning", "Completed", "Rewatching", "Paused", "Dropped", then
+  each collection by its name. "New collection" makes an empty one (`library_add_collection`).
+  On the tab of one stands "Delete collection", which asks first and leaves the shows on their
+  lists (`library_delete_collection`).
+- Scores are written the way of the account ([08](08-metadata-and-trackers.md#status-and-score-mapping)).
 - "Sort: …" ("Last watched", "Title", "Score", "Progress", "Date added"); "Grid", "List" or
   "Table"; "On disk"; "Filter by title". These are kept while the app runs.
 - Grid: poster cards with "5 / 12", "New episode", a progress bar, the preview and the quick view.
 - List: rows with title, score, progress, "Started", "Finished".
 - Table: rows with a small poster, title, score, progress and format, and "+1", which marks the next
   episode as watched.
-- An entry's menu: "Play next episode", "Open show", "Score and dates…", "Remove from
+- An entry's menu: "Play next episode", "Open show", "Edit list entry…", "Remove from
   My List", and "Change status".
 - "Select" turns the shows into rows with checkboxes, whichever view is chosen, and brings a bar with
   "N selected", "Select all", "Move to" (`library_set_statuses`), "Remove" (`library_remove_many`,
@@ -607,6 +616,32 @@ the beginning" never asks.
 
 States: skeleton; error box with "Retry"; "Nothing here yet" with "Search"; "No show on
 this list matches." with "Clear filters".
+
+## List editor
+
+One dialog for all that is kept of a show on a list (`library_entry`, `library_set_entry`). It
+opens over the page from the menu of any card or row, the list button of the show page, the
+quick view and "Rate it". For a show on no list it is called "Add to My List" and begins with
+Planning.
+
+- "Status", "Episodes watched" with "+1". One more begins the show, with today as the day it was
+  started; the last one completes it, with today as the day it was finished, or counts a rewatch.
+  Choosing "Rewatching" sets the count to 0.
+- "Score", or "No score": a slider from 1 to 100, to 10 by tenths, by whole or by half points, five
+  stars or three faces, as the account has it. The parts AniList keeps of a score are shown and not
+  changed.
+- "Started", "Finished", "Times rewatched".
+- "Notes", with a line that says whether they are sent.
+- "Collections": a checkbox for each, and a field for a new one.
+- With AniList connected: "Private" and "Hide from the status lists". With MyAnimeList connected:
+  "Priority" and "Tags".
+- "Remove from My List", which asks as on the show page.
+
+Only what was touched is sent. A field that cannot be read says so and keeps the dialog open, as
+does a save that failed.
+
+When the last episode of a show was watched and it has no score, a toast says "You finished <show>."
+with "Rate it". It never opens a dialog by itself.
 
 ## History
 
@@ -672,7 +707,7 @@ go, such as a proxy or the user's own command.
 | Library & Watching | Library | Folders: "Add folder", "Scan folders", a switch and "Remove" for each. Scan on start-up, watch the folders, add shows to Watching, move finished shows to Completed, how far back "Continue watching" looks, notifications. "Export library" and "Import library" (`library_export`, `library_import`) | yes |
 | | Playback | Default player, hardware decoding, pause when minimised, volume, speed. Languages of sound and subtitles, subtitle size, colour and outline. Resume, "Watched after", seek steps. Next episode and its countdown. AniSkip and the three automatic skips | yes |
 | | Players | The players found, each with its path, version, "Ready" or "Not found", and "Use as default"; "Re-scan players". The in-window player: "Load user mpv.conf". mpv: program, the Flatpak switch, extra arguments, the three keys. VLC and Syncplay programs (`settings_choose_path`). The user's own player: name and command | yes |
-| | Trackers | A card each for AniList and MyAnimeList: "Sign in with …" opens the browser (`trackers_begin_login`), and the card waits for it with "Cancel" and a way to paste the answer (`trackers_finish_login`). "Use my own client ID" opens a field and the redirect addresses to register; it is open where no client is built in ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). After a sign-in: how many shows are only here, only there, the same and different (`trackers_compare`), "Merge the lists" and "Not now" ([08](08-metadata-and-trackers.md#the-first-sync)). From 14 days before a sign-in ends, its date and the sign-in button again. Then "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, how often to pull. Conflicts, each with "Keep mine" and "Keep remote" (`trackers_conflict_resolve`) | yes |
+| | Trackers | A card each for AniList and MyAnimeList: "Sign in with …" opens the browser (`trackers_begin_login`), and the card waits for it with "Cancel" and a way to paste the answer (`trackers_finish_login`). "Use my own client ID" opens a field and the redirect addresses to register; it is open where no client is built in ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). After a sign-in: how many shows are only here, only there, the same and different (`trackers_compare`), "Merge the lists" and "Not now" ([08](08-metadata-and-trackers.md#the-first-sync)). From 14 days before a sign-in ends, its date and the sign-in button again. Then "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, sync notes, whose scores are written (with both connected), how often to pull. Conflicts, each as a table of the fields that differ with both sides, "Keep mine" and "Keep AniList's" (`trackers_conflict_resolve`). "Not on MyAnimeList" and "Not on AniList": the shows of the lists that have no entry on a tracker (`trackers_missing`) | yes |
 | Interface | General | Language, theme, which title a show is listed under, text size, reduced motion. Start screen, remember searches. "Home rows": a switch for each row of [Home](#home), and buttons that move it up and down. Controller mode, steering external mpv with a controller, button glyphs | yes |
 | System | Privacy | The table "Where Moonreel goes online": each host, when, and what it learns. "Clear…" for the history, as on the History screen | |
 | | Advanced | Proxy, picture cache. Log level, "Show log" (`app_read_log`), "Open logs folder", "Export diagnostics" (`app_export_diagnostics`). "Clear image cache", "Clear metadata cache", "Reset all settings", "Delete all data" (`app_reset`), each after a question | yes |

@@ -4,13 +4,17 @@
 //! database (docs/07-data-and-storage.md, Rules the schema cannot express). Also the library as
 //! a file, to keep or to take elsewhere.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use moonreel_catalog::LibraryList;
+use moonreel_catalog::{HomeShow, LibraryList, LibraryState};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{ImportSummary, LibraryFile, LibraryPatch, LibraryRules, LibraryStatus};
+use moonreel_storage::{
+    Collection, ImportSummary, LibraryFile, LibraryPatch, LibraryRules, LibraryStatus, Marked,
+    TrackerKind,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, WebviewWindow};
 use ts_rs::TS;
@@ -18,7 +22,7 @@ use ts_rs::TS;
 use crate::catalog::describe_new_shows;
 use crate::dialog;
 use crate::error::guarded;
-use crate::events::library_changed;
+use crate::events::{episodes_marked, library_changed};
 use crate::folders::Folders;
 use crate::state::AppState;
 
@@ -27,10 +31,24 @@ use crate::state::AppState;
 mod library_test;
 
 /// Which list `library_list` reads.
-#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[derive(Debug, Clone, Deserialize, TS)]
 #[ts(export)]
-pub struct LibraryFilter {
-    pub status: LibraryStatus,
+#[serde(rename_all = "lowercase")]
+pub enum LibraryFilter {
+    Status(LibraryStatus),
+    /// By its name.
+    Collection(String),
+}
+
+/// What is known of a show's place on the lists, as the list editor shows it.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct EditedEntry {
+    pub show: HomeShow,
+    /// None while the show is on no list.
+    pub entry: Option<LibraryState>,
+    /// The parts of its score on AniList, by name. They are changed there only.
+    pub advanced_scores: BTreeMap<String, f64>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, TS)]
@@ -86,7 +104,41 @@ pub async fn import(state: &AppState, file: PathBuf) -> Result<ImportSummary, Co
 }
 
 pub async fn list(state: &AppState, filter: LibraryFilter) -> Result<LibraryList, CommandError> {
-    Ok(state.catalog()?.library(filter.status).await?)
+    let catalog = state.catalog()?;
+    Ok(match filter {
+        LibraryFilter::Status(status) => catalog.library(status).await?,
+        LibraryFilter::Collection(name) => catalog.collection(&name).await?,
+    })
+}
+
+pub async fn edited(state: &AppState, id: AnilistId) -> Result<EditedEntry, CommandError> {
+    let database = state.database()?;
+    let mut shows = state.catalog()?.home_shows(&[id]).await?;
+    let link = database.tracker_link(TrackerKind::Anilist, id).await?;
+    let details = link.and_then(|link| link.remote_details);
+    Ok(EditedEntry {
+        show: shows
+            .pop()
+            .ok_or_else(|| CommandError::internal("a show was asked for and none was given"))?,
+        entry: database.library_entry(id).await?.map(Into::into),
+        advanced_scores: details
+            .and_then(|details| details.advanced_scores)
+            .unwrap_or_default(),
+    })
+}
+
+/// Deletes a collection here, and the custom list that AniList has for it.
+pub async fn delete_collection(state: &AppState, name: &str) -> Result<(), CommandError> {
+    let on_anilist = state.database()?.collections().await?;
+    if on_anilist
+        .iter()
+        .any(|one| one.name == name && one.on_anilist)
+    {
+        state.trackers()?.service.delete_collection(name).await?;
+    } else {
+        state.database()?.delete_collection(name).await?;
+    }
+    Ok(())
 }
 
 /// Whether anything changed.
@@ -98,6 +150,9 @@ pub async fn set_entry(
     let database = state.database()?;
     let changed = database.change_library_entry(id, patch, unix_now()).await?;
     if changed {
+        if patch.progress.is_some() || patch.status == Some(LibraryStatus::Rewatching) {
+            state.marks_cleared(Some(id));
+        }
         state
             .tell_trackers(async |service| service.changed(&[id]).await)
             .await;
@@ -146,24 +201,23 @@ async fn remove_many(state: &AppState, ids: &[AnilistId]) -> Result<(), CommandE
     Ok(())
 }
 
-/// Whether anything changed.
 pub async fn set_watched(
     state: &AppState,
     id: AnilistId,
     episodes: &[EpisodeNumber],
     watched: bool,
-) -> Result<bool, CommandError> {
+) -> Result<Marked, CommandError> {
     let database = state.database()?;
     let rules = LibraryRules::from(&*state.settings());
-    let changed = database
+    let marked = database
         .set_watched(id, episodes, watched, rules, unix_now())
         .await?;
-    if changed {
+    if marked.changed {
         state
             .tell_trackers(async |service| service.changed(&[id]).await)
             .await;
     }
-    Ok(changed)
+    Ok(marked)
 }
 
 /// Writes the library into a file the user chooses. None when they choose none.
@@ -214,6 +268,54 @@ pub async fn library_list(
     filter: LibraryFilter,
 ) -> Result<LibraryList, CommandError> {
     guarded(list(&state, filter)).await
+}
+
+/// One show's place on the lists, for the list editor.
+#[tauri::command]
+pub async fn library_entry(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<EditedEntry, CommandError> {
+    guarded(edited(&state, anilist_id)).await
+}
+
+/// The user's own lists, by name.
+#[tauri::command]
+pub async fn library_collections(
+    state: State<'_, AppState>,
+) -> Result<Vec<Collection>, CommandError> {
+    guarded(async { Ok(state.database()?.collections().await?) }).await
+}
+
+/// Makes an empty collection. One of that name stays as it is.
+#[tauri::command]
+pub async fn library_add_collection(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<(), CommandError> {
+    guarded(async {
+        if state.database()?.add_collection(&name, unix_now()).await? {
+            library_changed(&app, None);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Deletes a collection. Its shows stay on their lists.
+#[tauri::command]
+pub async fn library_delete_collection(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<(), CommandError> {
+    guarded(async {
+        delete_collection(&state, &name).await?;
+        library_changed(&app, None);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -293,9 +395,8 @@ pub async fn progress_set(
     watched: bool,
 ) -> Result<(), CommandError> {
     guarded(async {
-        if set_watched(&state, anilist_id, &episodes, watched).await? {
-            library_changed(&app, anilist_id);
-        }
+        let marked = set_watched(&state, anilist_id, &episodes, watched).await?;
+        episodes_marked(&app, anilist_id, marked);
         Ok(())
     })
     .await

@@ -234,7 +234,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 
 ### Commands
 
-84 commands. The names below are those of `src/api/commands.generated.ts`.
+89 commands. The names below are those of `src/api/commands.generated.ts`.
 
 | Area | Commands | What they are for |
 |---|---|---|
@@ -243,13 +243,13 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 | `setup` | `setup_status`, `setup_accept_notice`, `setup_finish`, `setup_choose_path`, `setup_clear_path` | The first-run setup and what was found of the player programs |
 | `local` | `local_roots_list`, `local_root_add`, `local_root_remove`, `local_root_set_enabled`, `local_scan`, `local_availability`, `local_shows`, `local_show_files`, `local_show_groups`, `local_group_files`, `local_unmatched_list`, `local_group_match`, `local_reveal_file`, `local_purge_missing` | The library folders and what was found in them ([04](04-local-library.md#what-the-rest-of-the-app-reads)) |
 | `catalog` | `catalog_rows`, `catalog_taste`, `catalog_show`, `catalog_cast`, `catalog_discover`, `catalog_filters`, `catalog_schedule`, `catalog_studio`, `catalog_staff`, `catalog_character`, `catalog_search`, `catalog_search_own`, `catalog_search_metadata`, `catalog_episode_metadata`, `catalog_rematch`, `catalog_open_link`, `catalog_check_connection` | The named rows of Home, and what these can be of; one show, and its voices in every language; a filtered AniList search and its filters; what airs in a week; a studio, a person, a character; the search over the page, at AniList and among the user's own shows; AniList's entries for a title; per-episode titles; "Wrong show?"; opening a page that AniList names for a show; one small request to see whether AniList answers |
-| `library` | `library_list`, `library_set_entry`, `library_remove`, `library_set_statuses`, `library_remove_many`, `library_export`, `library_import` | My List, one show or several at a time, and its export and import |
+| `library` | `library_list`, `library_entry`, `library_set_entry`, `library_collections`, `library_add_collection`, `library_delete_collection`, `library_remove`, `library_set_statuses`, `library_remove_many`, `library_export`, `library_import` | My List, one show or several at a time, its collections, and its export and import |
 | `progress` | `progress_set` | Marking episodes watched or not |
 | `history` | `history_list`, `history_remove`, `history_clear`, `history_hide_continue`, `history_record_search`, `history_recent_searches`, `history_forget_search` | What was watched and when; recent searches |
 | `stats` | `stats_overview` | Sums over the history ([02](02-screens-and-flows.md#statistics)) |
 | `notifications` | `notifications_list`, `notifications_mark_read` | What the bell lists |
 | `player` | `player_play`, `player_command`, `player_state`, `player_list_backends`, `player_pick_subtitle`, `player_show_playback`, `player_forget_playback` | Playback ([05](05-player.md#commands-and-events)) |
-| `trackers` | `trackers_status`, `trackers_queue`, `trackers_clients`, `trackers_begin_login`, `trackers_finish_login`, `trackers_compare`, `trackers_disconnect`, `trackers_sync_now`, `trackers_retry`, `trackers_conflicts_list`, `trackers_conflict_resolve` | Accounts and sync |
+| `trackers` | `trackers_status`, `trackers_queue`, `trackers_clients`, `trackers_begin_login`, `trackers_finish_login`, `trackers_compare`, `trackers_missing`, `trackers_disconnect`, `trackers_sync_now`, `trackers_retry`, `trackers_conflicts_list`, `trackers_conflict_resolve` | Accounts and sync |
 | `updates` | `updates_check_app`, `updates_install_app`, `updates_restart_app`, `updates_cancel_app`, `updates_skip_app` | The app's own updates |
 
 The area `local` is the library of files; `library` is My List. The names are older
@@ -264,7 +264,7 @@ The host sends thirteen events. The page listens through `src/api/events.ts` and
 | `moonreel://player/state` | `PlayerSnapshot` | The session changes; while it plays, the position at most once a second |
 | `moonreel://player/next-offer` | `NextOffer` | The countdown to the next episode starts and counts |
 | `moonreel://player/skip-offer` | `SkipSegment` | An intro, outro or recap can be skipped now |
-| `moonreel://library/changed` | `{ anilist_id? }` | What is stored about one show, or about all, changed: a scan, a match, a watched mark, a sync |
+| `moonreel://library/changed` | `{ anilist_id?, finished }` | What is stored about one show, or about all, changed: a scan, a match, a watched mark, a sync. `finished` when a watched mark completed the show |
 | `moonreel://library/scan-progress` | `ScanProgress` | A scan moves on ([04](04-local-library.md#when-a-scan-runs)) |
 | `moonreel://app/connection` | `{ service, online }` | A request to a service failed for want of a connection, or worked again |
 | `moonreel://notify/toast` | `{ code, params, level }` | The host has something to say that no command answered. A code, never text |
@@ -314,7 +314,7 @@ else, and an address with a query is refused.
   `moonreel-img:`, connections to `ipc:` only, inline styles allowed. No remote script,
   style, font, frame or request.
 - **Capabilities:** the window may listen to events, read and set full screen, and call
-  the 84 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
+  the 89 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
 - **HTTP allow-list:** `graphql.anilist.co`, `s4.anilist.co`, `api.aniskip.com`,
   `kitsu.app`, `myanimelist.net`, `api.myanimelist.net`, and for updates `github.com`,
   `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com` and

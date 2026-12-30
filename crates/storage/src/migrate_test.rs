@@ -536,3 +536,33 @@ async fn the_lists_of_home_move_out_of_the_settings_and_are_asked_for_anew() {
         assert_eq!(db.number(sql).await, count, "{sql}");
     }
 }
+
+#[tokio::test]
+async fn an_entry_gains_what_the_trackers_know_beside_what_it_says() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..20]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO library_entries (anilist_id, status, progress, notes, created_at, updated_at)
+           VALUES (7, 'completed', 12, 'Mine.', 10, 20);
+         INSERT INTO tracker_accounts (tracker, username, user_id, status, created_at)
+           VALUES ('anilist', 'm', '1', 'connected', 5);
+         INSERT INTO tracker_links (tracker, anilist_id, remote_media_id, remote_status,
+                                    remote_progress, synced_local_updated_at)
+           VALUES ('anilist', 7, '7', 'COMPLETED', 12, 20);",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..21]).await.unwrap();
+
+    assert_eq!(db.backups(), ["test.db.bak-20"]);
+    for sql in [
+        "SELECT count(*) FROM library_entries WHERE progress = 12 AND notes = 'Mine.'
+           AND private = 0 AND hidden_from_status_lists = 0 AND priority = 0 AND tags = '[]'",
+        "SELECT count(*) FROM tracker_links WHERE remote_details IS NULL",
+        "SELECT count(*) FROM tracker_accounts WHERE score_format IS NULL",
+    ] {
+        assert_eq!(db.number(sql).await, 1, "{sql}");
+    }
+}

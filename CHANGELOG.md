@@ -43,6 +43,12 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   season, or three similar shows, and you can rate the show. The list next to the video can switch to other seasons.
 - Statistics, from the History page: how long and how many episodes you watched, days in a row, a year of
   days, and your time by genre, studio, format and year. All of it is counted on this computer.
+- One editor for everything kept of a show on your list: status, episodes, score, dates, rewatches, notes and
+  more. Open it from the menu of any card, the show's page or the list.
+- Rewatching is a list of its own. Playing a show you have completed asks whether you watch it again, and the
+  end counts the rewatch.
+- Collections of your own, as tabs of My List and rows of Home. With AniList connected they are its custom lists.
+- When you finish a show without a score, Moonreel offers to rate it.
 - A bell in the bar lists new episodes of what you watch, new files, trouble with a tracker and new
   versions of Moonreel.
 
@@ -50,6 +56,11 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 
 - A change to your list reaches AniList and MyAnimeList within seconds, also one made by hand. What
   does not get through is tried again by itself, and Settings, Trackers says what waits, what failed and why.
+- AniList and MyAnimeList are now synced with everything an entry holds: dates, rewatches, the private flag,
+  priority, tags and custom lists, and your notes if you turn that on. Changes to different things on the two
+  sides no longer ask you, and a conflict shows what differs.
+- Scores are written the way your account does it: out of 100, out of 10, as stars or as faces.
+- Settings, Trackers lists the shows that are not on a tracker. Removing a show can remove it there too.
 - The first sync comes shortly after the start. Lowering the progress of a show on AniList or MyAnimeList
   lowers it in Moonreel too.
 - One bar at the top takes the place of the two. It is clear over the picture of a show and solid

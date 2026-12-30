@@ -5,8 +5,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, LogOut, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
-import type { SyncConflictRow } from '../../api/bindings/SyncConflictRow';
 import type { TrackerAccount } from '../../api/bindings/TrackerAccount';
 import type { TrackerKind } from '../../api/bindings/TrackerKind';
 import { commands } from '../../api/commands';
@@ -14,14 +12,15 @@ import { toastError } from '../../app/bannerStore';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { catalogQuery } from '../../features/show/show';
 import { longDate } from '../../features/time';
 import { FirstSync } from '../../features/trackers/FirstSync';
 import { accountChanged, trackerAccountsQuery, trackerConflictsQuery, TRACKERS } from '../../features/trackers/queries';
 import { SignIn } from '../../features/trackers/SignIn';
 import { useSyncStore } from '../../features/trackers/syncStore';
 import { useSyncNow } from '../../features/trackers/useSyncNow';
-import { SliderRow, SwitchRow } from './rows';
+import { NotOnTracker } from './NotOnTracker';
+import { SelectRow, SliderRow, SwitchRow } from './rows';
+import { SyncConflict } from './SyncConflict';
 import { SyncState } from './SyncState';
 
 const SERVICES = [
@@ -74,6 +73,19 @@ export function TrackersPage() {
           label={t('trackers.preferences.sync_scores.label')}
           help={t('trackers.preferences.sync_scores.help')}
         />
+        <SwitchRow
+          setting="trackers.sync_notes"
+          label={t('trackers.preferences.sync_notes.label')}
+          help={t('trackers.preferences.sync_notes.help')}
+        />
+        {accounts.length > 1 && (
+          <SelectRow
+            setting="trackers.primary"
+            label={t('trackers.preferences.primary.label')}
+            help={t('trackers.preferences.primary.help')}
+            options={SERVICES.map(({ kind, labelKey }) => ({ value: kind, label: t(labelKey) }))}
+          />
+        )}
         <SliderRow
           setting="trackers.pull_interval_min"
           label={t('trackers.preferences.pull_interval.label')}
@@ -88,7 +100,7 @@ export function TrackersPage() {
       {conflictList.length > 0 && (
         <SettingGroup title={t('trackers.conflicts_title')}>
           {conflictList.map((conflict) => (
-            <ConflictItem
+            <SyncConflict
               key={conflict.id}
               conflict={conflict}
               busy={resolveConflict.isPending}
@@ -97,90 +109,13 @@ export function TrackersPage() {
           ))}
         </SettingGroup>
       )}
+
+      {SERVICES.filter(({ kind }) =>
+        accounts.some(({ tracker, last_synced_at }) => tracker === kind && last_synced_at !== null),
+      ).map(({ kind, labelKey }) => (
+        <NotOnTracker key={kind} tracker={kind} service={t(labelKey)} />
+      ))}
     </>
-  );
-}
-
-interface ParsedEntry {
-  status?: string;
-  progress?: number;
-  score?: number | null;
-}
-
-function parseEntryJson(raw: string | null): ParsedEntry | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as ParsedEntry | null;
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function ConflictItem({
-  conflict,
-  busy,
-  onResolve,
-}: {
-  conflict: SyncConflictRow;
-  busy: boolean;
-  onResolve: (choice: 'local' | 'remote') => void;
-}) {
-  const { t } = useTranslation('settings');
-  const show = useQuery(catalogQuery({ anilist: conflict.anilist_id }));
-  const local = parseEntryJson(conflict.local_json);
-  const remote = parseEntryJson(conflict.remote_json);
-  const title =
-    show.data?.info?.title_english ??
-    show.data?.info?.title_romaji ??
-    show.data?.title ??
-    t('trackers.conflict_show', {
-      id: conflict.anilist_id,
-      service: t(conflict.tracker === 'anilist' ? 'trackers.anilist' : 'trackers.mal'),
-    });
-  const serviceName = t(conflict.tracker === 'anilist' ? 'trackers.anilist' : 'trackers.mal');
-
-  return (
-    <li className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link to={`/show/${conflict.anilist_id}`} className="text-body-lg font-medium text-text hover:text-accent">
-              {title}
-            </Link>
-            <Badge icon={<CircleAlert />}>{serviceName}</Badge>
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-4 text-caption text-text-secondary">
-            {local && (
-              <span>
-                {t('trackers.conflict_local_summary', {
-                  status: local.status ?? '—',
-                  progress: local.progress ?? 0,
-                  score: local.score ?? '—',
-                })}
-              </span>
-            )}
-            <span>
-              {remote
-                ? t('trackers.conflict_remote_summary', {
-                    status: remote.status ?? '—',
-                    progress: remote.progress ?? 0,
-                    score: remote.score ?? '—',
-                  })
-                : t('trackers.conflict_remote_deleted')}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button loading={busy} onClick={() => onResolve('local')}>
-            {t('trackers.keep_local')}
-          </Button>
-          <Button variant="primary" loading={busy} onClick={() => onResolve('remote')}>
-            {t('trackers.keep_remote')}
-          </Button>
-        </div>
-      </div>
-    </li>
   );
 }
 

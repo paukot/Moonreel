@@ -6,8 +6,8 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_common::paths::AppPaths;
 use moonreel_storage::settings::SettingsDefaults;
 use moonreel_storage::{
-    LibraryEntry, LibraryPatch, LibraryStatus, OutboxAction, TrackerAccount, TrackerAccountStatus,
-    TrackerKind,
+    EntryDetails, LibraryEntry, LibraryPatch, LibraryStatus, OutboxAction, TrackerAccount,
+    TrackerAccountStatus, TrackerKind, TrackerLink,
 };
 use serde_json::json;
 use tauri::async_runtime::block_on;
@@ -67,14 +67,26 @@ fn many_episodes_are_marked_in_one_call_and_bring_the_watchlist_along() {
     let state = open(folder.path());
     let first = episodes(&["1", "2", "3"]);
 
-    assert!(block_on(super::set_watched(&state, SHOW, &first, true)).unwrap());
+    assert!(
+        block_on(super::set_watched(&state, SHOW, &first, true))
+            .unwrap()
+            .changed
+    );
     let added = entry(&state).unwrap();
     assert_eq!((added.status, added.progress), (LibraryStatus::Watching, 3));
     // Nothing to tell the page a second time.
-    assert!(!block_on(super::set_watched(&state, SHOW, &first, true)).unwrap());
+    assert!(
+        !block_on(super::set_watched(&state, SHOW, &first, true))
+            .unwrap()
+            .changed
+    );
 
     let last = episodes(&["3"]);
-    assert!(block_on(super::set_watched(&state, SHOW, &last, false)).unwrap());
+    assert!(
+        block_on(super::set_watched(&state, SHOW, &last, false))
+            .unwrap()
+            .changed
+    );
     assert_eq!(entry(&state).unwrap().progress, 2);
     assert_eq!(watched(&state), ["1", "2"]);
 }
@@ -89,9 +101,7 @@ fn many_shows_change_their_list_together_and_leave_it_together() {
         ..LibraryPatch::default()
     };
     let paused = || {
-        let filter = LibraryFilter {
-            status: LibraryStatus::Paused,
-        };
+        let filter = LibraryFilter::Status(LibraryStatus::Paused);
         block_on(super::list(&state, filter)).unwrap().counts.paused
     };
 
@@ -166,6 +176,7 @@ fn every_change_of_the_library_is_queued_for_a_connected_tracker() {
         last_synced_at: Some(1),
         created_at: 1,
         signed_in_until: None,
+        score_format: None,
     };
     let database = state.database().unwrap();
     block_on(database.tracker_account_upsert(&account)).unwrap();
@@ -220,9 +231,7 @@ fn an_entry_is_changed_field_by_field_and_listed_with_it() {
     let refused = change(json!({"finished_on": "tomorrow"})).unwrap_err();
     assert_eq!(refused.code, "app.internal");
 
-    let filter = LibraryFilter {
-        status: LibraryStatus::Paused,
-    };
+    let filter = LibraryFilter::Status(LibraryStatus::Paused);
     let list = block_on(super::list(&state, filter)).unwrap();
     assert_eq!(list.counts.paused, 1);
     assert_eq!(
@@ -257,4 +266,67 @@ fn a_library_written_to_a_file_is_read_into_another_one() {
     let gone = folder.path().join("nothing.json");
     let refused = block_on(super::import(&into, gone)).unwrap_err();
     assert_eq!(refused.code, "library.import_unreadable");
+}
+
+#[test]
+fn an_entry_is_read_for_the_editor_and_its_collection_listed_and_deleted() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let edited = || block_on(super::edited(&state, SHOW)).unwrap();
+    assert_eq!((edited().show.anilist_id, edited().entry), (SHOW, None));
+
+    let change = patch(json!({
+        "status": "watching", "private": true, "priority": 2, "tags": ["b", "a"],
+        "collections": ["Rainy days"],
+    }));
+    block_on(super::set_entry(&state, SHOW, &change)).unwrap();
+    let details = EntryDetails {
+        advanced_scores: Some([("Story".to_owned(), 85.0)].into()),
+        ..EntryDetails::default()
+    };
+    let link = TrackerLink {
+        tracker: TrackerKind::Anilist,
+        anilist_id: SHOW,
+        remote_media_id: "7".into(),
+        remote_entry_id: None,
+        remote_status: "CURRENT".into(),
+        remote_progress: 0,
+        remote_score: None,
+        remote_details: Some(details),
+        synced_local_updated_at: 1,
+        local_removed: false,
+    };
+    block_on(state.database().unwrap().tracker_link_upsert(&link)).unwrap();
+
+    let shown = edited();
+    let entry = shown.entry.unwrap();
+    assert_eq!((entry.private, entry.priority), (true, 2));
+    assert_eq!(entry.tags, ["a", "b"]);
+    assert_eq!(entry.collections, ["Rainy days"]);
+    assert_eq!(shown.advanced_scores["Story"], 85.0);
+
+    let filter = || LibraryFilter::Collection("Rainy days".into());
+    let listed = || block_on(super::list(&state, filter())).unwrap();
+    assert_eq!(listed().entries.len(), 1);
+    // Without a tracker it is only here.
+    block_on(super::delete_collection(&state, "Rainy days")).unwrap();
+    assert_eq!(listed().entries.len(), 0);
+    assert!(edited().entry.is_some());
+}
+
+#[test]
+fn watching_a_show_again_from_its_start_forgets_the_marks() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    block_on(super::set_watched(
+        &state,
+        SHOW,
+        &episodes(&["1", "2"]),
+        true,
+    ))
+    .unwrap();
+    let again = patch(json!({"status": "rewatching"}));
+    assert!(block_on(super::set_entry(&state, SHOW, &again)).unwrap());
+    assert_eq!(entry(&state).unwrap().progress, 0);
+    assert_eq!(watched(&state), [""; 0]);
 }

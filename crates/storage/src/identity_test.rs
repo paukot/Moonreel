@@ -96,7 +96,8 @@ async fn everything_moves_to_an_id_that_has_nothing() {
 #[tokio::test]
 async fn no_table_keeps_a_row_of_the_old_id() {
     let (_folder, database, mut plain) = filled(
-        "INSERT INTO library_roots (id, path, label, enabled) VALUES (1, '/tmp/root', 'root', 1);",
+        "INSERT INTO library_roots (id, path, label, enabled) VALUES (1, '/tmp/root', 'root', 1);
+         INSERT INTO collections (id, name, created_at) VALUES (1, 'x', 1);",
     )
     .await;
     let mut tables = texts(
@@ -131,7 +132,7 @@ async fn no_table_keeps_a_row_of_the_old_id() {
             .await
             .unwrap();
     }
-    sqlx::query("UPDATE library_entries SET status = 'watching'")
+    sqlx::query("UPDATE library_entries SET status = 'watching', tags = '[]'")
         .execute(&mut plain)
         .await
         .unwrap();
@@ -197,8 +198,12 @@ async fn two_entries_become_one_with_the_newest_status() {
                (1, '1', 1, 0, NULL, 1, 1, NULL, 1), (2, '2', 2, 0, NULL, 1, 1, NULL, 1),
                (1, '3', 3, 0, NULL, 1, 1, NULL, 1);
              INSERT INTO library_entries VALUES
-               (1, 'watching', 1, NULL, '2026-02-01', NULL, 0, 'one', 10, 100),
-               (2, 'watching', 0, 80, '2026-01-01', '2026-03-01', 2, 'two', 20, 100);",
+               (1, 'watching', 1, NULL, '2026-02-01', NULL, 0, 'one', 10, 100,
+                1, 0, 0, json_array('a')),
+               (2, 'watching', 0, 80, '2026-01-01', '2026-03-01', 2, 'two', 20, 100,
+                0, 0, 1, json_array('b'));
+             INSERT INTO collections (id, name, created_at) VALUES (1, 'Both', 1), (2, 'One', 1);
+             INSERT INTO collection_entries VALUES (1, 1), (1, 2), (2, 1);",
         )
         .await;
         let newest = if newest_is_wrong { WRONG } else { RIGHT };
@@ -228,6 +233,9 @@ async fn two_entries_become_one_with_the_newest_status() {
             "two\n\none"
         };
         assert_eq!(entry.notes.as_deref(), Some(notes));
+        assert_eq!((entry.private, entry.priority), (true, 1));
+        assert_eq!(entry.tags, ["a", "b"]);
+        assert_eq!(entry.collections, ["Both", "One"]);
         assert_eq!((entry.created_at, entry.updated_at), (10, 300));
     }
 }
@@ -350,13 +358,17 @@ async fn a_moved_show_is_completed_by_its_own_episodes() {
             .await
             .unwrap();
         }
-        sqlx::query("INSERT INTO library_entries VALUES (1, ?, ?, NULL, NULL, ?, 0, NULL, 1, 100)")
-            .bind(status)
-            .bind(progress)
-            .bind(day)
-            .execute(&mut plain)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO library_entries (anilist_id, status, progress, finished_on, created_at,
+                                          updated_at)
+             VALUES (1, ?, ?, ?, 1, 100)",
+        )
+        .bind(status)
+        .bind(progress)
+        .bind(day)
+        .execute(&mut plain)
+        .await
+        .unwrap();
 
         rekey(&database, WRONG, RIGHT, RULES, 300).await;
 

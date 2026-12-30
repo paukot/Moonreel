@@ -2,7 +2,7 @@
 import type { HomeShow } from "./HomeShow";
 
 /**
- * What the rows about the user's taste can be of.
+ * What the rows can be of that are not the same for everyone.
  */
 export type CatalogTaste = { 
 /**
@@ -12,4 +12,8 @@ because: Array<HomeShow>,
 /**
  * The genres watched most.
  */
-genres: Array<string>, };
+genres: Array<string>, 
+/**
+ * The user's own lists that have a show in them, by name.
+ */
+collections: Array<string>, };

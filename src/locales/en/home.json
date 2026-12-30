@@ -14,7 +14,8 @@
     "franchise_next": "Finish the franchise",
     "popular": "Popular",
     "upcoming": "Coming next season",
-    "rewatch": "Watch again"
+    "rewatch": "Watch again",
+    "collections": "Your collections"
   },
   "season": "Airing this season",
   "episode": "Episode {{episode}}",

@@ -42,7 +42,7 @@ const sortBy = async (user: ReturnType<typeof userEvent.setup>, order: string) =
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 };
 
-it('shows the five lists with their sizes, and the shows being watched', async () => {
+it('shows the lists and the collections with their sizes, and the shows being watched', async () => {
   open();
 
   await list();
@@ -51,8 +51,11 @@ it('shows the five lists with their sizes, and the shows being watched', async (
     'Watching 3',
     'Planning 1',
     'Completed 2',
+    'Rewatching 0',
     'Paused 1',
     'Dropped 1',
+    'Rainy days 2',
+    'With the family 0',
   ]);
   const shown = await items();
   expect(shown.map((item) => item.textContent)).toEqual([
@@ -88,14 +91,17 @@ it('changes the list by its tab, and by Ctrl+Tab in both directions', async () =
     expect.stringContaining('Winter Ferry'),
   ]);
 
-  await user.keyboard('{Control>}{Tab}{/Control}');
+  await user.keyboard('{Control>}{Tab}{Tab}{/Control}');
   expect(await titles('Paused')).toEqual([expect.stringContaining('Glass Orchard')]);
   expect(document.activeElement).toBe(tab(/^Paused/));
-  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{/Shift}{/Control}');
+  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{Tab}{/Shift}{/Control}');
   expect(await titles('Planning')).toEqual([expect.stringContaining('Paper Harbour')]);
   // Around the end.
-  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{/Shift}{/Control}');
-  expect(await list('Dropped')).toBeTruthy();
+  await user.keyboard('{Control>}{Shift>}{Tab}{Tab}{Tab}{/Shift}{/Control}');
+  expect(await titles('Rainy days')).toEqual([
+    expect.stringContaining('Lamp and Ledger'),
+    expect.stringContaining('Winter Ferry'),
+  ]);
 });
 
 it('leaves Ctrl+Tab to an input method that composes', async () => {
@@ -117,6 +123,7 @@ it('shows the title of a row as a tooltip on focus, since the row may cut it', a
   await user.tab();
   expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(1);
 
+  await user.tab();
   await user.tab();
 
   expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(2);
@@ -255,7 +262,7 @@ it('shows the score, the progress and the dates in the list view', async () => {
   await expectAccessible();
 
   await user.click(screen.getByRole('button', { name: 'Options for Winter Ferry' }));
-  expect(await screen.findByRole('menuitem', { name: 'Score and dates…' })).toBeTruthy();
+  expect(await screen.findByRole('menuitem', { name: 'Edit list entry…' })).toBeTruthy();
 });
 
 it('opens the page of a card, and plays its next episode from its menu', async () => {
@@ -314,13 +321,13 @@ it('asks before removing a show, and forgets its progress only when told to', as
   await waitFor(async () => expect(document.activeElement).toBe(await card('The Ninth Bell')));
 });
 
-it('saves only what was changed in "Score and dates"', async () => {
+it('saves only what was changed in the list editor', async () => {
   const saved = vi.spyOn(commands, 'library_set_entry');
   open();
   const user = userEvent.setup();
 
-  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Score and dates…' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Edit list entry…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Edit list entry' });
   expect(within(dialog).getByText('8 out of 10')).toBeTruthy();
   expect(within(dialog).getByLabelText<HTMLInputElement>('Started').value).toBe('2026-11-02');
   await expectAccessible(dialog);
@@ -341,7 +348,7 @@ it('takes a score away, and says which field it cannot read', async () => {
   const saved = vi.spyOn(commands, 'library_set_entry');
   open();
   const user = userEvent.setup();
-  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Score and dates…' }));
+  await user.click(within(await menu('Lamp and Ledger')).getByRole('menuitem', { name: 'Edit list entry…' }));
   const dialog = await screen.findByRole('dialog');
   const rewatches = within(dialog).getByRole('spinbutton', { name: 'Times rewatched' });
 
@@ -360,10 +367,10 @@ it('takes a score away, and says which field it cannot read', async () => {
   expect(saved.mock.calls).toEqual([[31, { score: null, started_on: null, rewatches: 2 }]]);
 });
 
-/** Opens "Score and dates" of a show of the list. */
+/** Opens the list editor of a show of the list. */
 const scoring = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
-  await user.click(within(await menu(title)).getByRole('menuitem', { name: 'Score and dates…' }));
-  return screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(within(await menu(title)).getByRole('menuitem', { name: 'Edit list entry…' }));
+  return screen.findByRole('dialog', { name: 'Edit list entry' });
 };
 const save = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Save' });
 
@@ -529,4 +536,38 @@ it('follows a change made elsewhere', async () => {
 
   await waitFor(async () => expect(await items()).toHaveLength(2));
   expect(tab(/^Completed/).textContent).toBe('Completed 3');
+});
+
+it('makes a collection, and deletes it again without its shows', async () => {
+  open();
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(screen.getByRole('button', { name: 'New collection' }));
+  const dialog = await screen.findByRole('dialog', { name: 'New collection' });
+  await expectAccessible(dialog);
+  await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' Winter {Enter}');
+
+  await waitFor(() => expect(tab(/^Winter 0$/).getAttribute('aria-selected')).toBe('true'));
+  expect(await screen.findByText(/^No show is in this collection/)).toBeTruthy();
+
+  await user.click(tab(/^Rainy days/));
+  await user.click(await screen.findByRole('button', { name: 'Delete collection' }));
+  const asked = await screen.findByRole('dialog', { name: 'Delete the collection Rainy days?' });
+  expect(asked.textContent).toContain('The shows in it stay on your lists.');
+  await user.click(within(asked).getByRole('button', { name: 'Delete collection' }));
+
+  await waitFor(() => expect(screen.queryByRole('tab', { name: /^Rainy days/ })).toBeNull());
+  expect(tab(/^Watching 3$/).getAttribute('aria-selected')).toBe('true');
+});
+
+it('says that a collection which goes is deleted on AniList too', async () => {
+  open(undefined, { library_collections: () => [{ name: 'Winter', shows: 0, on_anilist: true }] });
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(tab(/^Winter/));
+  await user.click(await screen.findByRole('button', { name: 'Delete collection' }));
+
+  expect((await screen.findByRole('dialog')).textContent).toContain('on AniList is deleted too');
 });

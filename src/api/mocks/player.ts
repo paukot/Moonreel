@@ -204,7 +204,8 @@ export function playerMock(scene: PlayerScene = {}) {
 
   const end = () => {
     if (!session) return;
-    if (session.anilist_id !== null) tell('moonreel://library/changed', { anilist_id: session.anilist_id });
+    if (session.anilist_id !== null)
+      tell('moonreel://library/changed', { anilist_id: session.anilist_id, finished: false });
     if (session.sleep === 'episode') return stop('asleep');
     const queued = session.queue[0];
     const next = queued?.item.episode ?? following(session.episode);
@@ -295,7 +296,7 @@ export function playerMock(scene: PlayerScene = {}) {
       if (session.asks_if_watched) {
         if (typeof wanted === 'object' && 'answer_watched' in wanted) {
           if (wanted.answer_watched && session.anilist_id !== null)
-            tell('moonreel://library/changed', { anilist_id: session.anilist_id });
+            tell('moonreel://library/changed', { anilist_id: session.anilist_id, finished: false });
           stop();
         }
       } else if (wanted === 'stop') {

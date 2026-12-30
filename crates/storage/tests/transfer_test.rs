@@ -60,7 +60,10 @@ const FULL: &str = "
       (1, 11, 'First'), (2, NULL, 'Second');
     INSERT INTO shows (anilist_id, title_english) VALUES (3, 'Third');
     INSERT INTO library_entries VALUES
-      (1, 'completed', 2, 80, '2025-01-02', '2025-02-03', 1, 'A note.', 1000, 2000);
+      (1, 'completed', 2, 80, '2025-01-02', '2025-02-03', 1, 'A note.', 1000, 2000,
+       1, 1, 2, json_array('with friends'));
+    INSERT INTO collections (id, name, created_at) VALUES (1, 'Rainy days', 1), (2, 'Empty', 1);
+    INSERT INTO collection_entries VALUES (1, 1);
     INSERT INTO library_entries (anilist_id, status, created_at, updated_at)
       VALUES (3, 'planning', 1500, 1500);
     INSERT INTO watch_progress VALUES
@@ -143,13 +146,16 @@ async fn what_is_here_stays_and_the_file_fills_the_gaps() {
     library
         .run(
             "INSERT INTO library_entries VALUES
-               (7, 'paused', 4, 60, '2025-03-01', NULL, 2, 'Mine.', 1000, 2000);",
+               (7, 'paused', 4, 60, '2025-03-01', NULL, 2, 'Mine.', 1000, 2000, 0, 0, 1, json_array('a'));
+             INSERT INTO collections (name, created_at) VALUES ('Here', 1);
+             INSERT INTO collection_entries VALUES (1, 7);",
         )
         .await;
     let theirs = json!([{
         "anilist_id": 7, "status": "watching", "progress": 3, "score": 90,
         "started_on": "2025-01-01", "finished_on": "2025-05-05", "rewatches": 1,
-        "notes": "Theirs.", "added_at": 500, "updated_at": 5000,
+        "notes": "Theirs.", "private": true, "priority": 2, "tags": ["b"],
+        "collections": ["There"], "added_at": 500, "updated_at": 5000,
     }]);
 
     let summary = library.import(&file(theirs, json!([]))).await;
@@ -163,6 +169,11 @@ async fn what_is_here_stays_and_the_file_fills_the_gaps() {
         finished_on: Some("2025-05-05".into()),
         rewatches: 2,
         notes: Some("Mine.\n\nTheirs.".into()),
+        private: true,
+        hidden_from_status_lists: false,
+        priority: 2,
+        tags: vec!["a".into(), "b".into()],
+        collections: vec!["Here".into(), "There".into()],
         created_at: 500,
         updated_at: NOW,
     };
@@ -460,13 +471,13 @@ async fn a_file_that_cannot_be_right_is_refused() {
 #[tokio::test]
 async fn a_file_from_a_newer_version_is_named_as_such() {
     // Whatever else is in it.
-    let newer = json!({"format": "moonreel-library", "version": 2, "entries": "another shape"});
+    let newer = json!({"format": "moonreel-library", "version": 3, "entries": "another shape"});
 
     let refused = LibraryFile::parse(newer.to_string().as_bytes());
 
     assert!(matches!(
         refused,
-        Err(StorageError::ImportNewer { found: 2 })
+        Err(StorageError::ImportNewer { found: 3 })
     ));
 }
 

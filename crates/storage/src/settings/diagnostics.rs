@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::Settings;
 
 /// Settings whose text is of a fixed set of words, or a key or a colour.
-const WRITTEN: [&str; 23] = [
+const WRITTEN: [&str; 24] = [
     "ui.language",
     "ui.theme",
     "ui.title_language",
@@ -34,6 +34,7 @@ const WRITTEN: [&str; 23] = [
     "players.mpv_key_skip",
     "players.mpv_key_next",
     "players.mpv_key_cancel_next",
+    "trackers.primary",
     "updates.channel",
     "advanced.log_level",
 ];

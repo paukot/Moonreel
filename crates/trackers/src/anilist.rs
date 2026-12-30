@@ -2,6 +2,7 @@
 
 //! AniList GraphQL tracker client (docs/08-metadata-and-trackers.md, AniList).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -11,7 +12,10 @@ use moonreel_common::http::{Response, StatusCode};
 use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
-use moonreel_storage::{TrackerAccount, TrackerAccountStatus, TrackerKind};
+use moonreel_storage::{
+    EntryDetails, HIGHEST_PRIORITY, ScoreFormat, TrackerAccount, TrackerAccountStatus, TrackerKind,
+    sorted,
+};
 use serde::Deserialize;
 use serde_json::json;
 use url::Url;
@@ -20,103 +24,212 @@ use crate::line::Line;
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_anilist_status, to_anilist_status};
 use crate::{
-    Change, Client, EntryPatch, LoginDetails, LoginStart, RemoteEntry, Tracker, TrackerError,
-    take_changes,
+    Change, Client, EntryPatch, ListOptions, LoginDetails, LoginStart, RemoteEntry, RemoteList,
+    Tracker, TrackerError, take_changes,
 };
 
 const DEFAULT_ENDPOINT: &str = "https://graphql.anilist.co";
 const AUTHORIZE_BASE: &str = "https://anilist.co/api/v2/oauth/authorize";
 pub const REDIRECT_URI: &str = "moonreel://auth/anilist";
 
-const VIEWER_QUERY: &str = "query { Viewer { id name } }";
+const VIEWER_QUERY: &str = "query {
+  Viewer { id name mediaListOptions { scoreFormat animeList { customLists } } }
+}";
 
-const LIST_QUERY: &str = "query ($userId: Int!) {
+/// What the entries below are asked for, wherever they are.
+macro_rules! entry_fragment {
+    () => {
+        "fragment entry on MediaList {
+  id
+  mediaId
+  status
+  progress
+  score(format: POINT_100)
+  repeat
+  startedAt { year month day }
+  completedAt { year month day }
+  notes
+  private
+  hiddenFromStatusLists
+  priority
+  customLists
+  advancedScores
+  updatedAt
+}"
+    };
+}
+
+const LIST_QUERY: &str = concat!(
+    "query ($userId: Int!) {
+  Viewer { mediaListOptions { scoreFormat animeList { customLists } } }
   MediaListCollection(userId: $userId, type: ANIME) {
     lists {
       entries {
-        id
-        mediaId
-        status
-        progress
-        score(format: POINT_100)
-        repeat
-        updatedAt
+        ...entry
         media { idMal }
       }
     }
   }
-}";
+} ",
+    entry_fragment!()
+);
 
 // The one just changed first, so that a reader can stop where it was the last time.
-const CHANGES_QUERY: &str = "query ($userId: Int!, $page: Int!) {
+const CHANGES_QUERY: &str = concat!(
+    "query ($userId: Int!, $page: Int!) {
+  Viewer { mediaListOptions { scoreFormat animeList { customLists } } }
   Page(page: $page, perPage: 50) {
     pageInfo { hasNextPage }
     mediaList(userId: $userId, type: ANIME, sort: UPDATED_TIME_DESC) {
-      id
-      mediaId
-      status
-      progress
-      score(format: POINT_100)
-      repeat
-      updatedAt
+      ...entry
       media { idMal }
     }
   }
-}";
+} ",
+    entry_fragment!()
+);
 
-const ENTRY_QUERY: &str = "query ($userId: Int!, $mediaId: Int!) {
+const ENTRY_QUERY: &str = concat!(
+    "query ($userId: Int!, $mediaId: Int!) {
   MediaList(userId: $userId, mediaId: $mediaId, type: ANIME) {
-    id
-    mediaId
-    status
-    progress
-    score(format: POINT_100)
-    repeat
-    updatedAt
+    ...entry
     media { idMal }
   }
-}";
+} ",
+    entry_fragment!()
+);
 
 // A variable that is not sent leaves its argument out, and AniList keeps the field as it is.
-const SAVE_MUTATION: &str = "mutation (
+const SAVE_MUTATION: &str = concat!(
+    "mutation (
   $mediaId: Int!,
   $status: MediaListStatus,
   $progress: Int,
   $scoreRaw: Int,
-  $repeat: Int
+  $repeat: Int,
+  $startedAt: FuzzyDateInput,
+  $completedAt: FuzzyDateInput,
+  $notes: String,
+  $private: Boolean,
+  $hiddenFromStatusLists: Boolean,
+  $priority: Int,
+  $customLists: [String]
 ) {
   SaveMediaListEntry(
     mediaId: $mediaId,
     status: $status,
     progress: $progress,
     scoreRaw: $scoreRaw,
-    repeat: $repeat
+    repeat: $repeat,
+    startedAt: $startedAt,
+    completedAt: $completedAt,
+    notes: $notes,
+    private: $private,
+    hiddenFromStatusLists: $hiddenFromStatusLists,
+    priority: $priority,
+    customLists: $customLists
   ) {
-    id
-    mediaId
-    status
-    progress
-    score(format: POINT_100)
-    repeat
-    updatedAt
+    ...entry
   }
-}";
+} ",
+    entry_fragment!()
+);
 
 const DELETE_MUTATION: &str = "mutation ($id: Int!) {
   DeleteMediaListEntry(id: $id) { deleted }
 }";
 
+const SET_LISTS_MUTATION: &str = "mutation ($names: [String]) {
+  UpdateUser(animeListOptions: { customLists: $names }) {
+    mediaListOptions { scoreFormat animeList { customLists } }
+  }
+}";
+
+const DELETE_LIST_MUTATION: &str = "mutation ($name: String) {
+  DeleteCustomList(customList: $name, type: ANIME) { deleted }
+}";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct User {
+    media_list_options: Option<MediaListOptions>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MediaListOptions {
+    score_format: Option<String>,
+    anime_list: Option<AnimeListOptions>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AnimeListOptions {
+    custom_lists: Option<Vec<Option<String>>>,
+}
+
+impl User {
+    /// None when AniList did not say: then nothing is known of the lists either.
+    fn options(self) -> Option<ListOptions> {
+        let options = self.media_list_options?;
+        let score_format = options.score_format.as_deref().and_then(|name| match name {
+            "POINT_100" => Some(ScoreFormat::Hundred),
+            "POINT_10_DECIMAL" => Some(ScoreFormat::TenDecimal),
+            "POINT_10" => Some(ScoreFormat::Ten),
+            "POINT_5" => Some(ScoreFormat::Stars),
+            "POINT_3" => Some(ScoreFormat::Faces),
+            _ => None,
+        });
+        let lists = options.anime_list?.custom_lists.unwrap_or_default();
+        Some(ListOptions {
+            score_format,
+            custom_lists: lists.into_iter().flatten().collect(),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct FuzzyDate {
+    year: Option<u32>,
+    month: Option<u32>,
+    day: Option<u32>,
+}
+
+/// An empty text without a date. None of one that is known only in part, which is left alone.
+fn day(date: FuzzyDate) -> Option<String> {
+    match (date.year, date.month, date.day) {
+        (None, None, None) => Some(String::new()),
+        (Some(year), Some(month), Some(day)) => Some(format!("{year:04}-{month:02}-{day:02}")),
+        _ => None,
+    }
+}
+
+/// Turns `2026-01-31` into what AniList takes. An empty text takes the date away.
+fn fuzzy(day: &str) -> serde_json::Value {
+    let mut parts = day.splitn(3, '-').map(|part| part.parse::<u32>().ok());
+    let mut part = || parts.next().flatten();
+    json!({ "year": part(), "month": part(), "day": part() })
+}
+
 /// One entry of a list, as each of the queries above answers it.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ListEntry {
     id: i64,
-    #[serde(rename = "mediaId")]
     media_id: u32,
     status: String,
     progress: Option<u32>,
     score: Option<f64>,
     repeat: Option<u32>,
-    #[serde(rename = "updatedAt")]
+    started_at: Option<FuzzyDate>,
+    completed_at: Option<FuzzyDate>,
+    notes: Option<String>,
+    private: Option<bool>,
+    hidden_from_status_lists: Option<bool>,
+    priority: Option<u32>,
+    /// Whether the entry is in each of the custom lists. An empty list when there are none.
+    custom_lists: Option<serde_json::Value>,
+    advanced_scores: Option<serde_json::Value>,
     updated_at: Option<i64>,
     media: Option<MediaIds>,
 }
@@ -129,7 +242,7 @@ struct MediaIds {
 
 impl ListEntry {
     fn into_remote(self) -> RemoteEntry {
-        let (status, rewatching) = from_anilist_status(&self.status);
+        let status = from_anilist_status(&self.status);
         let score = self.score.and_then(|s| {
             let rounded = s.round();
             if rounded <= 0.0 {
@@ -138,6 +251,20 @@ impl ListEntry {
                 Some(rounded.clamp(0.0, 100.0) as u8)
             }
         });
+        let lists = self
+            .custom_lists
+            .as_ref()
+            .and_then(|lists| lists.as_object());
+        let lists = lists.into_iter().flatten();
+        let lists = lists.filter(|(_, is_in)| is_in.as_bool() == Some(true));
+        let lists = lists.map(|(name, _)| name.clone()).collect();
+        let parts = self
+            .advanced_scores
+            .as_ref()
+            .and_then(|parts| parts.as_object());
+        let parts = parts.into_iter().flatten();
+        let parts = parts.filter_map(|(name, score)| Some((name.clone(), score.as_f64()?)));
+        let parts: BTreeMap<String, f64> = parts.filter(|(_, score)| *score > 0.0).collect();
         RemoteEntry {
             media_id: self.media_id.to_string(),
             entry_id: Some(self.id.to_string()),
@@ -146,10 +273,19 @@ impl ListEntry {
             status,
             progress: self.progress.unwrap_or(0),
             score,
-            started_on: None,
-            finished_on: None,
-            rewatches: Some(self.repeat.unwrap_or(0)),
-            rewatching,
+            details: EntryDetails {
+                started_on: self.started_at.and_then(day),
+                finished_on: self.completed_at.and_then(day),
+                rewatches: Some(self.repeat.unwrap_or(0)),
+                notes: Some(self.notes.unwrap_or_default()),
+                private: Some(self.private.unwrap_or(false)),
+                hidden_from_status_lists: Some(self.hidden_from_status_lists.unwrap_or(false)),
+                // AniList has room for more, and shows none of it.
+                priority: Some(self.priority.unwrap_or(0).min(HIGHEST_PRIORITY)),
+                tags: None,
+                collections: Some(sorted(lists)),
+                advanced_scores: Some(parts).filter(|parts| !parts.is_empty()),
+            },
             updated_at: self.updated_at,
         }
     }
@@ -349,6 +485,8 @@ impl Tracker for AnilistTracker {
         struct Viewer {
             id: i64,
             name: String,
+            #[serde(flatten)]
+            user: User,
         }
 
         let body = json!({ "query": VIEWER_QUERY });
@@ -382,15 +520,22 @@ impl Tracker for AnilistTracker {
             last_synced_at: None,
             created_at: unix_now(),
             signed_in_until: ends_at,
+            score_format: data
+                .viewer
+                .user
+                .options()
+                .and_then(|options| options.score_format),
         })
     }
 
-    async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
+    async fn fetch_list(&self, account: &TrackerAccount) -> Result<RemoteList, TrackerError> {
         let token = self.bearer().await?;
         let user_id = user_id(account)?;
 
         #[derive(Deserialize)]
         struct CollectionData {
+            #[serde(rename = "Viewer")]
+            viewer: Option<User>,
             #[serde(rename = "MediaListCollection")]
             collection: Option<Collection>,
         }
@@ -413,19 +558,24 @@ impl Tracker for AnilistTracker {
                 out.extend(list.entries.into_iter().map(ListEntry::into_remote));
             }
         }
-        Ok(out)
+        Ok(RemoteList {
+            entries: out,
+            options: data.viewer.and_then(User::options),
+        })
     }
 
     async fn fetch_changes(
         &self,
         account: &TrackerAccount,
         since: i64,
-    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+    ) -> Result<RemoteList, TrackerError> {
         let token = self.bearer().await?;
         let user_id = user_id(account)?;
 
         #[derive(Deserialize)]
         struct PageData {
+            #[serde(rename = "Viewer")]
+            viewer: Option<User>,
             #[serde(rename = "Page")]
             page: ListPage,
         }
@@ -442,16 +592,21 @@ impl Tracker for AnilistTracker {
         }
 
         let mut out = Vec::new();
+        let mut options = None;
         for page in 1.. {
             let variables = json!({ "userId": user_id, "page": page });
             let data: PageData = self.graphql(&token, CHANGES_QUERY, variables).await?;
+            options = options.or(data.viewer.and_then(User::options));
             let more = data.page.page_info.has_next_page == Some(true);
             let entries = data.page.media_list.into_iter().map(ListEntry::into_remote);
             if !take_changes(&mut out, entries, since) || !more {
                 break;
             }
         }
-        Ok(out)
+        Ok(RemoteList {
+            entries: out,
+            options,
+        })
     }
 
     async fn fetch_entry(
@@ -496,16 +651,32 @@ impl Tracker for AnilistTracker {
 
         let mut vars = serde_json::Map::new();
         vars.insert("mediaId".into(), json!(media_id_num));
-        vars.insert(
-            "status".into(),
-            json!(to_anilist_status(patch.status, patch.rewatching)),
-        );
+        vars.insert("status".into(), json!(to_anilist_status(patch.status)));
         vars.insert("progress".into(), json!(patch.progress));
         if let Change::Set(score) = patch.score {
             vars.insert("scoreRaw".into(), json!(score.unwrap_or(0)));
         }
-        if let Change::Set(count) = patch.rewatches {
-            vars.insert("repeat".into(), json!(count));
+        let details = &patch.details;
+        let more = [
+            ("repeat", details.rewatches.map(|count| json!(count))),
+            ("startedAt", details.started_on.as_deref().map(fuzzy)),
+            ("completedAt", details.finished_on.as_deref().map(fuzzy)),
+            ("notes", details.notes.as_ref().map(|notes| json!(notes))),
+            ("private", details.private.map(|private| json!(private))),
+            (
+                "hiddenFromStatusLists",
+                details.hidden_from_status_lists.map(|hidden| json!(hidden)),
+            ),
+            ("priority", details.priority.map(|priority| json!(priority))),
+            (
+                "customLists",
+                details.collections.as_ref().map(|names| json!(names)),
+            ),
+        ];
+        for (name, value) in more {
+            if let Some(value) = value {
+                vars.insert(name.into(), value);
+            }
         }
         let data: SaveData = self.graphql(&token, SAVE_MUTATION, vars.into()).await?;
         Ok(data.saved.into_remote())
@@ -523,6 +694,54 @@ impl Tracker for AnilistTracker {
             .ok_or_else(|| TrackerError::Rejected("missing AniList entry ID for delete".into()))?;
         let _: serde_json::Value = self
             .graphql(&token, DELETE_MUTATION, json!({ "id": id }))
+            .await?;
+        Ok(())
+    }
+
+    async fn add_custom_lists(
+        &self,
+        _account: &TrackerAccount,
+        names: &[String],
+    ) -> Result<Vec<String>, TrackerError> {
+        #[derive(Deserialize)]
+        struct ViewerData {
+            #[serde(rename = "Viewer")]
+            viewer: User,
+        }
+        #[derive(Deserialize)]
+        struct UpdateData {
+            #[serde(rename = "UpdateUser")]
+            user: User,
+        }
+        let lists_of = |user: User| {
+            let unsaid = || TrackerError::Rejected("AniList did not name the custom lists".into());
+            Ok::<_, TrackerError>(user.options().ok_or_else(unsaid)?.custom_lists)
+        };
+
+        let token = self.bearer().await?;
+        // The names replace those that are there, so what was made on AniList meanwhile has to
+        // be among them.
+        let data: ViewerData = self.graphql(&token, VIEWER_QUERY, json!({})).await?;
+        let mut all = lists_of(data.viewer)?;
+        for name in names {
+            if !all.contains(name) {
+                all.push(name.clone());
+            }
+        }
+        let variables = json!({ "names": all });
+        let data: UpdateData = self.graphql(&token, SET_LISTS_MUTATION, variables).await?;
+        lists_of(data.user)
+    }
+
+    async fn delete_custom_list(
+        &self,
+        _account: &TrackerAccount,
+        name: &str,
+    ) -> Result<(), TrackerError> {
+        let token = self.bearer().await?;
+        // One that is gone already is what was asked for.
+        let _: Option<serde_json::Value> = self
+            .graphql_optional(&token, DELETE_LIST_MUTATION, json!({ "name": name }))
             .await?;
         Ok(())
     }

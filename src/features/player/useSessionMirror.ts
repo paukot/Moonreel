@@ -10,9 +10,11 @@ import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { settingsQuery } from '../../app/queries';
 import { adoptShow } from '../show/adopt';
+import { collectionsQuery, entryQuery } from '../library/queries';
 import { isLocal, localKeys } from '../local/queries';
 import { catalogQuery, showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
+import { MISSING } from '../trackers/queries';
 import { usePlayerStore } from './store';
 
 /** An offer with the time at which it runs out. */
@@ -104,12 +106,14 @@ export function useSessionMirror(): void {
         // None names many shows at once, as after a scan or an import.
         if (id) {
           void client.invalidateQueries({ queryKey: catalogQuery({ anilist: id }).queryKey });
+          void client.invalidateQueries({ queryKey: entryQuery(id).queryKey });
           void client.invalidateQueries({ queryKey: localKeys.showFiles(id) });
           // "Wrong show?" also moves the files, from a show to another.
           void client.invalidateQueries({ queryKey: localKeys.availability });
           void client.invalidateQueries({ queryKey: localKeys.shows });
         } else {
           void client.invalidateQueries({ queryKey: ['catalog_show'] });
+          void client.invalidateQueries({ queryKey: ['library_entry'] });
           void client.invalidateQueries({ predicate: isLocal });
         }
         // The rows of Home, and which there are, are worked out from the same.
@@ -121,6 +125,8 @@ export function useSessionMirror(): void {
         void client.invalidateQueries({ queryKey: ['catalog_schedule'] });
         // And so are the lists, the history and the sums over it.
         void client.invalidateQueries({ queryKey: ['library_list'] });
+        void client.invalidateQueries({ queryKey: collectionsQuery.queryKey });
+        void client.invalidateQueries({ queryKey: MISSING });
         void client.invalidateQueries({ queryKey: ['history_list'] });
         void client.invalidateQueries({ queryKey: ['stats_overview'] });
       }),

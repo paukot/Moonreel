@@ -21,6 +21,7 @@ export const ROW_NAMES = {
   popular: 'home:rows.popular',
   upcoming: 'home:rows.upcoming',
   rewatch: 'home:rows.rewatch',
+  collections: 'home:rows.collections',
 } as const satisfies Record<HomeRow, string>;
 
 const ALL = Object.keys(ROW_NAMES) as HomeRow[];
@@ -34,13 +35,14 @@ export function arranged(places: readonly HomeRowPlace[]): HomeRowPlace[] {
 /** How many rows are asked for with what the billboard needs. */
 const LEADING = 3;
 
-/** Rows whose shows depend on what was watched. The host says which there are (`catalog_taste`). */
-const ofTaste = (row: HomeRow) => row === 'because' || row === 'genres';
+/** Rows of which there are as many as the user's taste and collections make. The host says which there are (`catalog_taste`). */
+const ofTaste = (row: HomeRow) => row === 'because' || row === 'genres' || row === 'collections';
 
 /** What the host calls a row. Nothing for one that its taste has to name and has not. */
 export function idsOf(row: HomeRow, taste: CatalogTaste | undefined): RowId[] {
   if (row === 'because') return (taste?.because ?? []).map((show) => `because:${show.anilist_id}` as const);
   if (row === 'genres') return (taste?.genres ?? []).map((genre) => `genre:${genre}` as const);
+  if (row === 'collections') return (taste?.collections ?? []).map((name) => `collection:${name}` as const);
   return [row];
 }
 

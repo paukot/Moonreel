@@ -346,10 +346,7 @@ async fn move_entry(
             };
         }
     }
-    sqlx::query("DELETE FROM library_entries WHERE anilist_id = ?")
-        .bind(from.0)
-        .execute(&mut *connection)
-        .await?;
+    library::delete_entry(connection, from).await?;
     if before.as_ref() != Some(&entry) {
         library::put_entry(connection, to, &entry, now).await?;
     }

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Asks before a show is taken off the watchlist (docs/07, Rules the schema cannot express).
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import type { RemoveOptions } from '../api/bindings/RemoveOptions';
 import { titleLang } from '../features/show/facts';
+import { TRACKER_NAMES } from '../features/trackers/names';
+import { trackerAccountsQuery } from '../features/trackers/queries';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
 import { Dialog, DialogClose, type DialogProps } from './ui/Dialog';
@@ -18,16 +22,21 @@ export function RemoveDialog({
   title: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onRemove: (forgetProgress: boolean) => void;
+  onRemove: (options: RemoveOptions) => void;
   returnFocus?: DialogProps['returnFocus'];
 }) {
-  const { t } = useTranslation(['show', 'common']);
+  const { t, i18n } = useTranslation(['show', 'common', 'nav']);
+  const accounts = useQuery({ ...trackerAccountsQuery, enabled: open }).data ?? [];
   const [forget, setForget] = useState(false);
-  // Asked anew each time: a tick that was thought better of is not kept.
+  const [everywhere, setEverywhere] = useState(false);
+  // Asked anew each time: ticks that were thought better of are not kept.
   const [was, setWas] = useState(open);
   if (open !== was) {
     setWas(open);
-    if (open) setForget(false);
+    if (open) {
+      setForget(false);
+      setEverywhere(false);
+    }
   }
 
   return (
@@ -43,7 +52,7 @@ export function RemoveDialog({
             variant="danger"
             onClick={() => {
               onOpenChange(false);
-              onRemove(forget);
+              onRemove({ forget_progress: forget, also_on_trackers: everywhere });
             }}
           >
             {t('watchlist.remove')}
@@ -65,6 +74,17 @@ export function RemoveDialog({
           />
         </p>
         <Checkbox label={t('watchlist.forget')} checked={forget} onChange={setForget} />
+        {accounts.length > 0 && (
+          <Checkbox
+            label={t('watchlist.forget_trackers', {
+              services: new Intl.ListFormat(i18n.language).format(
+                accounts.map(({ tracker }) => t(TRACKER_NAMES[tracker])),
+              ),
+            })}
+            checked={everywhere}
+            onChange={setEverywhere}
+          />
+        )}
       </div>
     </Dialog>
   );

@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
-import { catalogFixture } from '../../api/mocks/catalog';
+import { catalogFixture, homeShowFixture } from '../../api/mocks/catalog';
+import { libraryEntry } from '../../api/mocks/library';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { LoadError } from '../../components/LoadError';
 import { ResumePrompt } from '../../components/ResumePrompt';
@@ -43,7 +44,6 @@ import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { ListRow } from '../../components/ui/ListRow';
-import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { WhatsNew } from '../../components/WhatsNew';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
@@ -51,14 +51,15 @@ import art from './art.svg';
 import { Cards } from './Cards';
 import { DATA } from './data';
 import { PlayerBars } from './PlayerBars';
+import { ListEditor } from '../../features/library/ListEditor';
 import { RESULT } from '../../features/search/result';
 import { useRootAttribute } from './useRootAttribute';
 
 /** A show that no data is kept of, so that saving in the real app changes nothing. */
 const NOBODY = { anilist: 0 };
 
-/** "Score and dates" on a made-up entry. */
-function ScoreDates({ title }: { title: string }) {
+/** The list editor on a made-up entry. */
+function ListEntry({ title }: { title: string }) {
   const { t } = useTranslation('library');
   const [open, setOpen] = useState(false);
   const [openings, setOpenings] = useState(0);
@@ -70,23 +71,24 @@ function ScoreDates({ title }: { title: string }) {
           setOpen(true);
         }}
       >
-        {t('menu.score')}
+        {t('editor.title')}
       </Button>
-      <ScoreDatesDialog
+      <ListEditor
         key={openings}
-        title={title}
-        entry={{
-          status: 'watching',
-          progress: 7,
-          score: 75,
-          started_on: '2026-09-30',
-          finished_on: null,
-          rewatches: 1,
-          notes: title,
+        edited={{
+          show: homeShowFixture(31),
+          entry: libraryEntry('watching', 7, {
+            score: 75,
+            started_on: '2026-09-30',
+            rewatches: 1,
+            notes: title,
+            collections: [title],
+          }),
+          advanced_scores: { Story: 80, Music: 72.5 },
         }}
         open={open}
         onOpenChange={setOpen}
-        onSave={() => Promise.resolve(undefined)}
+        onRemove={() => setOpen(false)}
       />
     </>
   );
@@ -631,7 +633,7 @@ export function Gallery() {
       </Section>
 
       <Section name="Score and dates dialog">
-        <ScoreDates title={data.title} />
+        <ListEntry title={data.title} />
       </Section>
 
       <Section name="What's new">

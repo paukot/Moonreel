@@ -11,14 +11,14 @@ use std::sync::mpsc::{Sender, channel};
 use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId};
 use moonreel_storage::{
-    Database, LibraryPatch, LibraryRules, LibraryStatus, ShowData, TrackerAccount,
+    Database, EntryDetails, LibraryPatch, LibraryRules, LibraryStatus, ShowData, TrackerAccount,
     TrackerAccountStatus, TrackerKind, TrackerLink,
 };
 use moonreel_trackers::orchestrator::{Pull, Settled, Step, Syncing, mark_removed_here};
 use moonreel_trackers::sync::status_key;
 use moonreel_trackers::{
-    Change, Client, ConflictChoice, EntryPatch, LoginDetails, LoginStart, MalIdLookup, RemoteEntry,
-    SyncReport, Tracker, TrackerError,
+    Change, Client, ConflictChoice, EntryPatch, ListOptions, LoginDetails, LoginStart, MalIdLookup,
+    RemoteEntry, RemoteList, SyncReport, Tracker, TrackerError,
 };
 use tempfile::TempDir;
 
@@ -29,6 +29,8 @@ pub struct FakeTracker {
     pub remote: Mutex<Vec<RemoteEntry>>,
     pub upserts: Mutex<Vec<(String, EntryPatch)>>,
     pub deletes: Mutex<Vec<(String, Option<String>)>>,
+    /// What a list tells about the account.
+    pub options: Mutex<Option<ListOptions>>,
     /// How often one entry was read.
     pub reads: Mutex<u32>,
     /// Each reading of the list: None for the whole of it, else since when.
@@ -48,6 +50,7 @@ impl FakeTracker {
             remote: Mutex::new(remote),
             upserts: Mutex::default(),
             deletes: Mutex::default(),
+            options: Mutex::default(),
             reads: Mutex::new(0),
             pulls: Mutex::default(),
             away: Mutex::default(),
@@ -71,6 +74,13 @@ impl FakeTracker {
 
     pub fn set_away(&self, error: Option<fn() -> TrackerError>) {
         *self.away.lock().unwrap() = error;
+    }
+
+    fn list(&self, entries: Vec<RemoteEntry>) -> RemoteList {
+        RemoteList {
+            entries,
+            options: self.options.lock().unwrap().clone(),
+        }
     }
 
     fn is_there(&self) -> Result<(), TrackerError> {
@@ -122,20 +132,20 @@ impl Tracker for FakeTracker {
         })
     }
 
-    async fn fetch_list(&self, _: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
+    async fn fetch_list(&self, _: &TrackerAccount) -> Result<RemoteList, TrackerError> {
         self.pull(None).await?;
-        Ok(self.remote.lock().unwrap().clone())
+        Ok(self.list(self.remote.lock().unwrap().clone()))
     }
 
     async fn fetch_changes(
         &self,
         _: &TrackerAccount,
         since: i64,
-    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+    ) -> Result<RemoteList, TrackerError> {
         self.pull(Some(since)).await?;
         let remote = self.remote.lock().unwrap();
         let changed = remote.iter().filter(|e| e.updated_at >= Some(since));
-        Ok(changed.cloned().collect())
+        Ok(self.list(changed.cloned().collect()))
     }
 
     async fn fetch_entry(
@@ -183,13 +193,24 @@ impl Tracker for FakeTracker {
                 Change::Set(score) => score,
                 Change::Keep => old.as_ref().and_then(|e| e.score),
             },
-            started_on: None,
-            finished_on: None,
-            rewatches: match patch.rewatches {
-                Change::Set(count) => Some(count),
-                Change::Keep => old.as_ref().map_or(Some(0), |e| e.rewatches),
+            details: {
+                let old = old.map_or_else(nothing_said, |old| old.details);
+                let new = patch.details.clone();
+                EntryDetails {
+                    started_on: new.started_on.or(old.started_on),
+                    finished_on: new.finished_on.or(old.finished_on),
+                    rewatches: new.rewatches.or(old.rewatches),
+                    notes: new.notes.or(old.notes),
+                    private: new.private.or(old.private),
+                    hidden_from_status_lists: new
+                        .hidden_from_status_lists
+                        .or(old.hidden_from_status_lists),
+                    priority: new.priority.or(old.priority),
+                    tags: new.tags.or(old.tags),
+                    collections: new.collections.or(old.collections),
+                    advanced_scores: old.advanced_scores,
+                }
             },
-            rewatching: patch.rewatching,
             updated_at: Some(1_000),
         };
         match at {
@@ -217,6 +238,25 @@ impl Tracker for FakeTracker {
             .lock()
             .unwrap()
             .retain(|e| e.media_id != media_id);
+        Ok(())
+    }
+
+    async fn add_custom_lists(
+        &self,
+        _: &TrackerAccount,
+        names: &[String],
+    ) -> Result<Vec<String>, TrackerError> {
+        let mut options = self.options.lock().unwrap();
+        let options = options.as_mut().ok_or(TrackerError::NotOnService)?;
+        options.custom_lists.extend(names.iter().cloned());
+        Ok(options.custom_lists.clone())
+    }
+
+    async fn delete_custom_list(&self, _: &TrackerAccount, name: &str) -> Result<(), TrackerError> {
+        self.is_there()?;
+        let mut options = self.options.lock().unwrap();
+        let options = options.as_mut().ok_or(TrackerError::NotOnService)?;
+        options.custom_lists.retain(|list| list != name);
         Ok(())
     }
 }
@@ -285,6 +325,7 @@ pub struct Desk<'a> {
     pub client: &'a dyn Tracker,
     pub lookup: &'a FakeLookup,
     pub sync_scores: bool,
+    pub sync_notes: bool,
     pub now: i64,
     pub told: Mutex<Vec<Step>>,
 }
@@ -296,6 +337,7 @@ impl<'a> Desk<'a> {
             client,
             lookup,
             sync_scores: true,
+            sync_notes: true,
             now: NOW,
             told: Mutex::default(),
         }
@@ -308,8 +350,8 @@ impl<'a> Desk<'a> {
             client: self.client,
             account: &account,
             lookup: self.lookup,
-            rules: rules(),
             sync_scores: self.sync_scores,
+            sync_notes: self.sync_notes,
             now: &|| self.now,
             tell: &|step| self.told.lock().unwrap().push(step),
         })
@@ -386,6 +428,7 @@ pub fn account(tracker: TrackerKind) -> TrackerAccount {
         last_synced_at: Some(100),
         created_at: 100,
         signed_in_until: None,
+        score_format: None,
     }
 }
 
@@ -478,11 +521,27 @@ pub fn remote(
         status,
         progress,
         score,
-        started_on: None,
-        finished_on: None,
-        rewatches: on_anilist.then_some(0),
-        rewatching: false,
+        details: EntryDetails {
+            rewatches: on_anilist.then_some(0),
+            ..EntryDetails::default()
+        },
         updated_at: Some(500),
+    }
+}
+
+/// The details of an entry that a tracker says all about and that holds none.
+pub fn nothing_said() -> EntryDetails {
+    EntryDetails {
+        started_on: Some(String::new()),
+        finished_on: Some(String::new()),
+        rewatches: Some(0),
+        notes: Some(String::new()),
+        private: Some(false),
+        hidden_from_status_lists: Some(false),
+        priority: Some(0),
+        tags: Some(Vec::new()),
+        collections: Some(Vec::new()),
+        advanced_scores: None,
     }
 }
 
@@ -502,6 +561,7 @@ pub async fn link(
         remote_status: status_key(entry.status).to_string(),
         remote_progress: entry.progress,
         remote_score: entry.score,
+        remote_details: Some(entry.details.clone()),
         synced_local_updated_at: synced_at,
         local_removed: false,
     })

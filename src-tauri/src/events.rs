@@ -5,7 +5,7 @@
 
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
-use moonreel_storage::TrackerKind;
+use moonreel_storage::{Marked, TrackerKind};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
@@ -102,13 +102,32 @@ pub(crate) fn forward_connection(
 pub struct LibraryChanged {
     /// None when it is of many shows at once, as after an import or a library scan.
     pub anilist_id: Option<AnilistId>,
+    /// Its last episode was watched just now, and the show is completed.
+    pub finished: bool,
 }
 
 /// Tells the page to read again what is stored about a show, or with None about all of them.
 pub(crate) fn library_changed(app: &AppHandle, anilist_id: impl Into<Option<AnilistId>>) {
     let anilist_id = anilist_id.into();
     // An event that cannot be sent has no page to reach.
-    let _ = app.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id });
+    let _ = app.emit(
+        LIBRARY_CHANGED_EVENT,
+        LibraryChanged {
+            anilist_id,
+            finished: false,
+        },
+    );
+}
+
+/// The same after an episode was marked, which may have been the last one.
+pub(crate) fn episodes_marked(app: &AppHandle, anilist_id: AnilistId, marked: Marked) {
+    if marked.changed {
+        let changed = LibraryChanged {
+            anilist_id: Some(anilist_id),
+            finished: marked.finished,
+        };
+        let _ = app.emit(LIBRARY_CHANGED_EVENT, changed);
+    }
 }
 
 /// The list behind the bell is another one now.

@@ -3,31 +3,30 @@
 // next season or other shows, and the way to rate the one that was seen (docs/02, Player).
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Play, Star } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { coverOf } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { PosterCard } from '../../components/PosterCard';
-import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { useDiskBadge } from '../../features/home/cards';
+import { editEntry } from '../../features/library/listStore';
 import { EpisodeFrame } from '../../features/player/EpisodeFrame';
 import { play, type Intent } from '../../features/player/play';
 import type { Wish } from '../../features/player/store';
 import { showTitle, titleLang } from '../../features/show/facts';
 import { showPath, wantedShow } from '../../features/show/show';
-import { useShowActions } from '../../features/show/useShowActions';
 import { useShowEpisodes } from './useShowEpisodes';
 
 const RECOMMENDED = 3;
 
 export function PostPlay({ snapshot, onBack }: { snapshot: PlayerSnapshot; onBack: () => void }) {
-  const { t } = useTranslation(['player', 'show', 'library']);
+  const { t } = useTranslation(['player', 'show']);
   const client = useQueryClient();
   const navigate = useNavigate();
   const language = useSettings().data?.['ui.title_language'] ?? 'english';
@@ -35,8 +34,6 @@ export function PostPlay({ snapshot, onBack }: { snapshot: PlayerSnapshot; onBac
   const badge = useDiskBadge();
   const id = snapshot.anilist_id;
   const { catalog, episodes } = useShowEpisodes(id);
-  const actions = useShowActions({ anilist: id ?? 0 });
-  const [rating, setRating] = useState({ open: false, openings: 0 });
   const rate = useRef<HTMLButtonElement>(null);
   const page = useRef<HTMLElement>(null);
 
@@ -139,12 +136,8 @@ export function PostPlay({ snapshot, onBack }: { snapshot: PlayerSnapshot; onBac
         )}
 
         <div className="flex flex-wrap gap-3">
-          {catalog?.library && !asleep && (
-            <Button
-              ref={rate}
-              icon={<Star />}
-              onClick={() => setRating(({ openings }) => ({ open: true, openings: openings + 1 }))}
-            >
+          {id !== null && catalog?.library && !asleep && (
+            <Button ref={rate} icon={<Star />} onClick={() => editEntry(id, () => rate.current)}>
               {t('after.rate')}
             </Button>
           )}
@@ -180,18 +173,6 @@ export function PostPlay({ snapshot, onBack }: { snapshot: PlayerSnapshot; onBac
           </section>
         )}
       </div>
-
-      {catalog?.library && rating.openings > 0 && (
-        <ScoreDatesDialog
-          key={rating.openings}
-          open={rating.open}
-          onOpenChange={(open) => setRating((before) => ({ ...before, open }))}
-          title={snapshot.title}
-          entry={catalog.library}
-          onSave={actions.change}
-          returnFocus={() => rate.current}
-        />
-      )}
     </main>
   );
 }

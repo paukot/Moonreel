@@ -11,14 +11,6 @@ use ts_rs::TS;
 
 use crate::{Catalog, CatalogError, HomeShow};
 
-pub(crate) const ALL_LISTS: [LibraryStatus; 5] = [
-    LibraryStatus::Watching,
-    LibraryStatus::Planning,
-    LibraryStatus::Completed,
-    LibraryStatus::Paused,
-    LibraryStatus::Dropped,
-];
-
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct ShowCard {

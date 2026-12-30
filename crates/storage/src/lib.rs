@@ -4,6 +4,7 @@
 //! (docs/07-data-and-storage.md).
 
 mod answers;
+mod collections;
 mod continue_watching;
 mod database;
 mod delete_all;
@@ -31,6 +32,7 @@ mod sources;
 mod stats;
 mod trackers;
 
+pub use collections::Collection;
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
 pub use database::Database;
 pub use delete_all::DeleteAll;
@@ -41,8 +43,8 @@ pub use identity::Word;
 pub use images::CachedImage;
 pub use import::ImportSummary;
 pub use library::{
-    LibraryCounts, LibraryEntry, LibraryPatch, LibraryRows, LibraryRules, LibraryStatus,
-    ListedEntry,
+    HIGHEST_PRIORITY, LibraryCounts, LibraryEntry, LibraryPatch, LibraryRows, LibraryRules,
+    LibraryStatus, ListedEntry, Marked, sorted,
 };
 pub use local_library::{
     FolderShare, GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMakeup,
@@ -65,8 +67,8 @@ pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};
 pub use stats::{DayWatched, ScoreShare, ShowWatched, StatsRange, TimeShare, WatchStats};
 pub use trackers::{
-    SyncConflictKind, SyncConflictRow, TrackerAccount, TrackerAccountStatus, TrackerKind,
-    TrackerLink,
+    EntryDetails, ScoreFormat, SyncConflictKind, SyncConflictRow, TrackerAccount,
+    TrackerAccountStatus, TrackerKind, TrackerLink,
 };
 
 #[cfg(test)]

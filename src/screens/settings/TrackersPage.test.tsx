@@ -181,3 +181,44 @@ it('says once why a sync that was asked for failed', async () => {
 
   expect(await screen.findAllByText('Could not reach AniList. Changes will sync later.')).toHaveLength(1);
 });
+
+it('sets both sides of a conflict beside each other, and keeps the one that is chosen', async () => {
+  const resolve = vi.fn(() => null);
+  const { answers } = scenario(['trackers-connected']);
+  installMocks({ ...answers, trackers_conflict_resolve: resolve });
+  openApp('/settings/trackers');
+  const user = userEvent.setup();
+
+  const table = await screen.findByRole('table');
+  const rows = within(table)
+    .getAllByRole('row')
+    .map((row) => [...row.children].map((cell) => cell.textContent));
+  expect(rows).toEqual([
+    ['Field', 'Moonreel', 'AniList'],
+    ['Status', 'Completed', 'Rewatching'],
+    ['Episodes watched', '24', '6'],
+    ['Score', '9 out of 10', '7.5 out of 10'],
+    ['Finished', 'Sep 12, 2026', 'Sep 14, 2026'],
+    // The notes are not synced, and so are no matter of dispute.
+    ['Private', 'No', 'Yes'],
+    ['Collections', 'Rainy days', 'None'],
+  ]);
+  await expectAccessible();
+
+  await user.click(screen.getByRole('button', { name: 'Keep AniList’s' }));
+  await waitFor(() => expect(resolve).toHaveBeenCalledWith({ conflictId: 1, choice: 'remote' }));
+});
+
+it('names the shows without an entry on a tracker', async () => {
+  const { answers } = scenario(['trackers-connected']);
+  installMocks(answers);
+  openApp('/settings/trackers');
+
+  const missing = await screen.findByRole('region', { name: 'Not on MyAnimeList' });
+  expect(
+    within(missing)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['Glass Orchard', 'Low Water']);
+  expect(screen.queryByRole('region', { name: 'Not on AniList' })).toBeNull();
+});

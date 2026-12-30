@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, MalId};
-use moonreel_storage::{LibraryStatus, TrackerAccount, TrackerKind};
+use moonreel_storage::{EntryDetails, LibraryStatus, ScoreFormat, TrackerAccount, TrackerKind};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -136,7 +136,7 @@ pub struct Client<'a> {
 }
 
 /// Normalized list entry fetched from a remote tracker.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteEntry {
     pub media_id: String,
     pub entry_id: Option<String>,
@@ -146,12 +146,24 @@ pub struct RemoteEntry {
     pub progress: u32,
     /// Moonreel's 0..=100 scale (`None` = unscored).
     pub score: Option<u8>,
-    pub started_on: Option<String>,
-    pub finished_on: Option<String>,
-    /// None when the service did not say: MyAnimeList leaves the count out of its lists.
-    pub rewatches: Option<u32>,
-    pub rewatching: bool,
+    #[serde(flatten)]
+    pub details: EntryDetails,
     pub updated_at: Option<i64>,
+}
+
+/// A list as a tracker answers it, whole or in part.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RemoteList {
+    pub entries: Vec<RemoteEntry>,
+    /// What came along about the account.
+    pub options: Option<ListOptions>,
+}
+
+/// How the user has set up their list on a tracker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListOptions {
+    pub score_format: Option<ScoreFormat>,
+    pub custom_lists: Vec<String>,
 }
 
 /// What a push does with one field of an entry.
@@ -164,18 +176,14 @@ pub enum Change<T> {
 }
 
 /// Patch pushed to a remote tracker.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EntryPatch {
     pub status: LibraryStatus,
     pub progress: u32,
     /// `Set(None)` takes the score away.
     pub score: Change<Option<u8>>,
-    pub started_on: Option<String>,
-    pub finished_on: Option<String>,
-    pub rewatches: Change<u32>,
-    /// The entry is being rewatched on the service and stays so. Moonreel keeps no such
-    /// state of its own, so a push neither starts nor ends a rewatch.
-    pub rewatching: bool,
+    /// What is None stays as the service has it.
+    pub details: EntryDetails,
 }
 
 /// Summary returned after a manual or scheduled sync run.
@@ -258,7 +266,7 @@ pub trait Tracker: Send + Sync {
         login: &LoginDetails,
     ) -> Result<TrackerAccount, TrackerError>;
 
-    async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError>;
+    async fn fetch_list(&self, account: &TrackerAccount) -> Result<RemoteList, TrackerError>;
 
     /// The entries that were changed on the tracker at `since` or later, in the tracker's own
     /// time. An entry that was deleted there is not among them.
@@ -266,7 +274,7 @@ pub trait Tracker: Send + Sync {
         &self,
         account: &TrackerAccount,
         since: i64,
-    ) -> Result<Vec<RemoteEntry>, TrackerError>;
+    ) -> Result<RemoteList, TrackerError>;
 
     /// The user's entry for one show, or None when the list has none.
     async fn fetch_entry(
@@ -288,4 +296,22 @@ pub trait Tracker: Send + Sync {
         media_id: &str,
         entry_id: Option<&str>,
     ) -> Result<(), TrackerError>;
+
+    /// Makes lists of these names beside the statuses. All that there are then are the answer.
+    async fn add_custom_lists(
+        &self,
+        _account: &TrackerAccount,
+        _names: &[String],
+    ) -> Result<Vec<String>, TrackerError> {
+        Err(TrackerError::NotOnService)
+    }
+
+    /// Deletes one. Its entries stay on the list.
+    async fn delete_custom_list(
+        &self,
+        _account: &TrackerAccount,
+        _name: &str,
+    ) -> Result<(), TrackerError> {
+        Err(TrackerError::NotOnService)
+    }
 }

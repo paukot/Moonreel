@@ -13,7 +13,6 @@ import { commands } from '../../api/commands';
 import { bannerOf, coverOf } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
-import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -26,6 +25,7 @@ import { Waiting } from '../../components/Waiting';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import { useCatalogRefresh } from '../../features/catalog/useCatalogRefresh';
+import { editEntry } from '../../features/library/listStore';
 import { showFilesQuery } from '../../features/local/queries';
 import { play, playInOrder, type How, type Intent } from '../../features/player/play';
 import { shuffled } from '../../features/player/queue';
@@ -121,8 +121,6 @@ function Show({ show }: { show: WantedShow }) {
     useShowStore.setState({ page: { show: id, askMatch: () => wrongShow(more.current) } });
     return () => useShowStore.setState({ page: null });
   }, [id, wrongShow]);
-  // Each opening is a form of its own, with nothing left of an earlier one.
-  const [scoring, setScoring] = useState({ open: false, openings: 0 });
   const watchlist = useRef<HTMLButtonElement>(null);
   const loaded = !files.isPending;
   // "Episodes" of the player's menu leads here, and each press is a visit of its own.
@@ -227,7 +225,7 @@ function Show({ show }: { show: WantedShow }) {
               />
               <WatchlistButton
                 ref={watchlist}
-                onScore={() => setScoring(({ openings }) => ({ open: true, openings: openings + 1 }))}
+                onEdit={known?.anilist_id ? () => editEntry(known.anilist_id!, () => watchlist.current) : undefined}
                 title={title}
                 entry={known?.library ?? null}
                 onStatus={actions.setStatus}
@@ -290,19 +288,6 @@ function Show({ show }: { show: WantedShow }) {
           />
         }
       />
-
-      {known?.library && scoring.openings > 0 && (
-        <ScoreDatesDialog
-          // The two dialogs count their openings apart, and are siblings.
-          key={`score-${scoring.openings}`}
-          open={scoring.open}
-          onOpenChange={(open) => setScoring((before) => ({ ...before, open }))}
-          title={title}
-          entry={known.library}
-          onSave={actions.change}
-          returnFocus={() => watchlist.current}
-        />
-      )}
 
       {known && (
         <WrongShowDialog

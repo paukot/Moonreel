@@ -94,6 +94,8 @@ Also on this page, and no setting: the list of players found, and "Re-scan playe
 |---|---|---|---|
 | `trackers.push_on_watch` | bool | true | Send progress to the connected trackers when an episode was watched. What is changed by hand is always sent ([08](08-metadata-and-trackers.md#what-waits)). |
 | `trackers.sync_scores` | bool | true | Scores are part of a sync. |
+| `trackers.sync_notes` | bool | false | Notes are part of a sync, both ways. Off, they stay on this computer: they may be private ([08](08-metadata-and-trackers.md#what-a-sync-compares)). |
+| `trackers.primary` | `anilist`, `mal` | `anilist` | Whose way of writing scores the app uses, where both trackers are connected. With one, it is that one. |
 | `trackers.pull_interval_min` | 15–240 | 30 | Minutes between two syncs in the background. Counts from the next round. |
 | `trackers.anilist_client_id` | string or empty | empty | A client of the user's own at AniList. One word. Empty means the built-in one ([08](08-metadata-and-trackers.md#client-identifiers)). |
 | `trackers.mal_client_id` | string or empty | empty | As above, at MyAnimeList. |

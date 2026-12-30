@@ -61,6 +61,8 @@ export const settingsFixture: Settings = {
   'library.continue_days': 180,
   'trackers.pull_interval_min': 30,
   'trackers.sync_scores': true,
+  'trackers.sync_notes': false,
+  'trackers.primary': 'anilist',
   'trackers.push_on_watch': true,
   'trackers.anilist_client_id': '',
   'trackers.mal_client_id': '',

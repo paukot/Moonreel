@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
+import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
 import type { SyncConflictRow } from '../bindings/SyncConflictRow';
@@ -20,6 +21,7 @@ export const accountFixture = (tracker: TrackerKind): TrackerAccount => ({
   client_id: null,
   status: 'connected',
   last_synced_at: null,
+  score_format: tracker === 'anilist' ? 'ten_decimal' : 'ten',
   signed_in_until: null,
   created_at: unixNow(),
 });
@@ -47,12 +49,14 @@ export interface TrackersScene {
   accounts?: TrackerAccount[];
   queues?: TrackerQueue[];
   conflicts?: SyncConflictRow[];
+  /** The shows without an entry on a tracker. */
+  missing?: Partial<Record<TrackerKind, HomeShow[]>>;
 }
 
 const tell = (tracker: TrackerKind, step: SyncStep) => void emit('moonreel://trackers/sync', { tracker, step });
 
 export function trackersMock(scene: TrackersScene = {}) {
-  const { builtIn = true, comparison = comparisonFixture } = scene;
+  const { builtIn = true, comparison = comparisonFixture, missing = {} } = scene;
   let { accounts = [], queues = [], conflicts = [] } = scene;
 
   return {
@@ -81,6 +85,7 @@ export function trackersMock(scene: TrackersScene = {}) {
       return created;
     },
     trackers_compare: (): ListComparison => comparison,
+    trackers_missing: ({ tracker }: Record<string, unknown>): HomeShow[] => missing[tracker as TrackerKind] ?? [],
     trackers_disconnect: ({ tracker }: Record<string, unknown>) => {
       const kind = tracker as TrackerKind;
       accounts = accounts.filter((a) => a.tracker !== kind);

@@ -40,6 +40,23 @@ pub struct FailedShow {
     pub retry_at: Option<i64>,
 }
 
+/// The shows on a list here that a tracker with an account has no entry for.
+pub async fn missing(
+    state: &AppState,
+    tracker: TrackerKind,
+) -> Result<Vec<HomeShow>, CommandError> {
+    let ids = state.database()?.not_on_tracker(tracker).await?;
+    Ok(state.catalog()?.home_shows(&ids).await?)
+}
+
+#[tauri::command]
+pub async fn trackers_missing(
+    state: State<'_, AppState>,
+    tracker: TrackerKind,
+) -> Result<Vec<HomeShow>, CommandError> {
+    guarded(missing(&state, tracker)).await
+}
+
 #[tauri::command]
 pub async fn trackers_status(
     state: State<'_, AppState>,

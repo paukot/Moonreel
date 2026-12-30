@@ -13,7 +13,9 @@ use moonreel_common::http::{Connection, HttpClient};
 use moonreel_common::ids::AnilistId;
 use moonreel_common::limiter::Limiter;
 use moonreel_common::time::unix_now;
-use moonreel_storage::{LibraryStatus, TrackerAccount, TrackerKind};
+use moonreel_storage::{
+    EntryDetails, LibraryPatch, LibraryStatus, ScoreFormat, TrackerAccount, TrackerKind,
+};
 use moonreel_trackers::anilist::AnilistTracker;
 use moonreel_trackers::mal::{LINK_REDIRECT_URI, MalTracker};
 use moonreel_trackers::secrets::{MemoryTokenStore, StoredTokens, TokenStore};
@@ -24,7 +26,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{body_string_contains, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use common::{Desk, FakeLookup, StillClock, account, database, keep, know_show, sync_all};
+use common::{Desk, FakeLookup, StillClock, account, change, database, keep, know_show, sync_all};
 use moonreel_trackers::orchestrator::Pull;
 
 fn signed_in(tracker: TrackerKind) -> Arc<dyn TokenStore> {
@@ -59,15 +61,15 @@ fn mal(server: &MockServer) -> MalTracker {
         .with_endpoints(format!("{}/token", server.uri()), server.uri())
 }
 
-fn patch(score: Change<Option<u8>>, rewatches: Change<u32>, rewatching: bool) -> EntryPatch {
+fn patch(score: Change<Option<u8>>, rewatches: Option<u32>, status: LibraryStatus) -> EntryPatch {
     EntryPatch {
-        status: LibraryStatus::Watching,
+        status,
         progress: 4,
         score,
-        started_on: None,
-        finished_on: None,
-        rewatches,
-        rewatching,
+        details: EntryDetails {
+            rewatches,
+            ..EntryDetails::default()
+        },
     }
 }
 
@@ -95,14 +97,10 @@ async fn t3_anilist_is_sent_no_score_and_no_count_that_are_to_stay() {
     let account = account(TrackerKind::Anilist);
 
     let kept = client
-        .upsert(&account, "5", &patch(Change::Keep, Change::Keep, true))
-        .await
-        .unwrap();
-    client
         .upsert(
             &account,
             "5",
-            &patch(Change::Set(Some(80)), Change::Set(3), false),
+            &patch(Change::Keep, None, LibraryStatus::Rewatching),
         )
         .await
         .unwrap();
@@ -110,7 +108,15 @@ async fn t3_anilist_is_sent_no_score_and_no_count_that_are_to_stay() {
         .upsert(
             &account,
             "5",
-            &patch(Change::Set(None), Change::Keep, false),
+            &patch(Change::Set(Some(80)), Some(3), LibraryStatus::Watching),
+        )
+        .await
+        .unwrap();
+    client
+        .upsert(
+            &account,
+            "5",
+            &patch(Change::Set(None), None, LibraryStatus::Watching),
         )
         .await
         .unwrap();
@@ -131,8 +137,8 @@ async fn t3_anilist_is_sent_no_score_and_no_count_that_are_to_stay() {
     assert_eq!(sent[2]["scoreRaw"], 0);
     // What comes back is the entry as AniList has it, not what was sent.
     assert_eq!(
-        (kept.score, kept.rewatches, kept.rewatching),
-        (Some(90), Some(2), true)
+        (kept.score, kept.details.rewatches, kept.status),
+        (Some(90), Some(2), LibraryStatus::Rewatching)
     );
     assert_eq!(kept.entry_id.as_deref(), Some("11"));
 }
@@ -153,28 +159,35 @@ async fn t3_myanimelist_is_sent_no_score_and_no_count_that_are_to_stay() {
     let account = account(TrackerKind::Mal);
 
     let kept = client
-        .upsert(&account, "110", &patch(Change::Keep, Change::Keep, true))
+        .upsert(
+            &account,
+            "110",
+            &patch(Change::Keep, None, LibraryStatus::Rewatching),
+        )
         .await
         .unwrap();
     client
         .upsert(
             &account,
             "110",
-            &patch(Change::Set(Some(80)), Change::Set(3), false),
+            &patch(Change::Set(Some(80)), Some(3), LibraryStatus::Watching),
         )
         .await
         .unwrap();
 
     let sent = bodies(&server).await;
-    assert_eq!(sent[0], "status=watching&num_watched_episodes=4");
+    assert_eq!(
+        sent[0],
+        "status=watching&is_rewatching=true&num_watched_episodes=4"
+    );
     assert_eq!(
         sent[1],
-        "status=watching&num_watched_episodes=4&score=8&num_times_rewatched=3"
+        "status=watching&is_rewatching=false&num_watched_episodes=4&score=8&num_times_rewatched=3"
     );
     // What comes back is the entry as MyAnimeList has it, not what was sent.
     assert_eq!(
-        (kept.score, kept.rewatches, kept.rewatching),
-        (Some(90), Some(2), true)
+        (kept.score, kept.details.rewatches, kept.status),
+        (Some(90), Some(2), LibraryStatus::Rewatching)
     );
 }
 
@@ -205,7 +218,12 @@ async fn t10_anilist_reads_one_entry_and_none_where_the_list_has_none() {
 
     let read = read.unwrap();
     assert_eq!(
-        (read.anilist_id, read.progress, read.score, read.rewatches),
+        (
+            read.anilist_id,
+            read.progress,
+            read.score,
+            read.details.rewatches
+        ),
         (Some(AnilistId(5)), 3, None, Some(1))
     );
     assert_eq!(none, None);
@@ -244,7 +262,12 @@ async fn t10_myanimelist_reads_one_entry_and_none_where_the_list_has_none() {
     let unknown = client.fetch_entry(&account, "112").await.unwrap();
 
     assert_eq!(
-        (read.status, read.progress, read.score, read.rewatches),
+        (
+            read.status,
+            read.progress,
+            read.score,
+            read.details.rewatches
+        ),
         (LibraryStatus::Paused, 3, Some(70), None)
     );
     assert_eq!((unlisted, unknown), (None, None));
@@ -280,6 +303,14 @@ async fn t1_a_myanimelist_list_of_two_pages_that_matches_the_list_here_writes_no
     know_show(&db, 20, 120).await;
     keep(&db, 10, LibraryStatus::Watching, 3, 200).await;
     keep(&db, 20, LibraryStatus::Completed, 12, 200).await;
+    // MyAnimeList has no dates.
+    for id in [10, 20] {
+        let undated = LibraryPatch {
+            started_on: Some(None),
+            ..LibraryPatch::default()
+        };
+        change(&db, id, undated, 200).await;
+    }
     let lookup = FakeLookup::default();
 
     let client = mal(&server);
@@ -340,6 +371,7 @@ async fn anilist_is_read_from_the_newest_change_back_to_the_last_one_known() {
         .unwrap();
 
     let ids: Vec<_> = changes
+        .entries
         .iter()
         .map(|entry| entry.media_id.as_str())
         .collect();
@@ -381,6 +413,7 @@ async fn myanimelist_is_read_from_the_newest_change_back_to_the_last_one_known()
         .unwrap();
 
     let read: Vec<_> = changes
+        .entries
         .iter()
         .map(|entry| (entry.media_id.as_str(), entry.updated_at))
         .collect();
@@ -661,4 +694,224 @@ async fn a_sign_in_that_cannot_be_renewed_has_ended() {
     let ended = mal.fetch_entry(&mal_account(), "9").await;
 
     assert!(matches!(ended, Err(TrackerError::AuthExpired(_))));
+}
+
+/// Everything an entry can say.
+fn full() -> EntryDetails {
+    EntryDetails {
+        started_on: Some("2026-01-05".into()),
+        finished_on: Some("2026-02-07".into()),
+        rewatches: Some(2),
+        notes: Some("Again in winter".into()),
+        private: Some(true),
+        hidden_from_status_lists: Some(true),
+        priority: Some(2),
+        tags: Some(vec!["cosy".into(), "with Jo".into()]),
+        collections: Some(vec!["Winter".into()]),
+        advanced_scores: None,
+    }
+}
+
+#[tokio::test]
+async fn anilist_is_sent_and_read_every_field_it_has() {
+    let server = MockServer::start().await;
+    let entry = json!({
+        "id": 11, "mediaId": 5, "status": "REPEATING", "progress": 4, "score": 90, "repeat": 2,
+        "startedAt": { "year": 2026, "month": 1, "day": 5 },
+        "completedAt": { "year": 2026, "month": 2, "day": 7 },
+        "notes": "Again in winter", "private": true, "hiddenFromStatusLists": true,
+        "priority": 200, "customLists": { "Summer": false, "Winter": true },
+        "advancedScores": { "Story": 8.5, "Sound": 0 }, "updatedAt": 700
+    });
+    let bare = json!({
+        "id": 12, "mediaId": 6, "status": "CURRENT", "progress": 4, "score": 0, "repeat": 0,
+        "startedAt": { "year": 2019, "month": 3, "day": null },
+        "completedAt": { "year": null, "month": null, "day": null },
+        "notes": null, "private": false, "hiddenFromStatusLists": false,
+        "priority": null, "customLists": null, "advancedScores": {}, "updatedAt": 700
+    });
+    let saved = json!({ "data": { "SaveMediaListEntry": entry } });
+    Mock::given(body_string_contains("SaveMediaListEntry"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(saved))
+        .mount(&server)
+        .await;
+    let list = json!({ "data": {
+        "Viewer": { "mediaListOptions": {
+            "scoreFormat": "POINT_5", "animeList": { "customLists": ["Summer", "Winter"] }
+        } },
+        "MediaListCollection": { "lists": [{ "entries": [bare] }] }
+    } });
+    Mock::given(body_string_contains("MediaListCollection"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(list))
+        .mount(&server)
+        .await;
+    let client = anilist(&server);
+    let account = account(TrackerKind::Anilist);
+    let send = async |details| {
+        let patch = EntryPatch {
+            details,
+            ..patch(Change::Keep, None, LibraryStatus::Rewatching)
+        };
+        client.upsert(&account, "5", &patch).await.unwrap()
+    };
+
+    let on_anilist = EntryDetails {
+        tags: None,
+        ..full()
+    };
+    let saved = send(on_anilist.clone()).await;
+    send(EntryDetails {
+        started_on: Some(String::new()),
+        ..EntryDetails::default()
+    })
+    .await;
+    let list = client.fetch_list(&account).await.unwrap();
+
+    let sent: Vec<Value> = bodies(&server)
+        .await
+        .iter()
+        .map(|body| serde_json::from_str::<Value>(body).unwrap()["variables"].clone())
+        .collect();
+    assert_eq!(
+        sent[0],
+        json!({
+            "mediaId": 5, "status": "REPEATING", "progress": 4, "repeat": 2,
+            "startedAt": { "year": 2026, "month": 1, "day": 5 },
+            "completedAt": { "year": 2026, "month": 2, "day": 7 },
+            "notes": "Again in winter", "private": true, "hiddenFromStatusLists": true,
+            "priority": 2, "customLists": ["Winter"]
+        })
+    );
+    let nothing = json!({ "year": null, "month": null, "day": null });
+    assert_eq!(sent[1]["startedAt"], nothing);
+    let parts = [("Story".to_owned(), 8.5)].into();
+    assert_eq!(
+        saved.details,
+        EntryDetails {
+            advanced_scores: Some(parts),
+            ..on_anilist
+        }
+    );
+    let said = &list.entries[0].details;
+    // Half a date is left alone.
+    assert_eq!(
+        (said.started_on.clone(), said.finished_on.clone()),
+        (None, Some(String::new()))
+    );
+    assert_eq!((said.notes.as_deref(), said.priority), (Some(""), Some(0)));
+    assert_eq!(said.collections, Some(Vec::new()));
+    let options = list.options.unwrap();
+    assert_eq!(options.score_format, Some(ScoreFormat::Stars));
+    assert_eq!(options.custom_lists, ["Summer", "Winter"]);
+}
+
+#[tokio::test]
+async fn myanimelist_is_sent_and_read_every_field_it_has() {
+    let server = MockServer::start().await;
+    let entry = json!({
+        "status": "completed", "score": 9, "num_episodes_watched": 4, "is_rewatching": true,
+        "start_date": "2026-01-05", "finish_date": "2026-02-07", "num_times_rewatched": 2,
+        "priority": 2, "tags": ["with Jo", "cosy"], "comments": "Again in winter"
+    });
+    Mock::given(method("PUT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&entry))
+        .mount(&server)
+        .await;
+    let list = json!({ "data": [
+        { "node": { "id": 110 }, "list_status": entry },
+        { "node": { "id": 120 }, "list_status": {
+            "status": "watching", "score": 0, "num_episodes_watched": 1, "is_rewatching": false,
+            "start_date": "2019-03", "comments": "", "tags": [], "priority": 0
+        } },
+    ] });
+    Mock::given(method("GET"))
+        .and(path("/users/@me/animelist"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(list))
+        .mount(&server)
+        .await;
+    let client = mal(&server);
+    let account = account(TrackerKind::Mal);
+    let on_mal = EntryDetails {
+        private: None,
+        hidden_from_status_lists: None,
+        collections: None,
+        ..full()
+    };
+
+    let patch = EntryPatch {
+        details: on_mal.clone(),
+        ..patch(Change::Keep, None, LibraryStatus::Rewatching)
+    };
+    let saved = client.upsert(&account, "110", &patch).await.unwrap();
+    let list = client.fetch_list(&account).await.unwrap().entries;
+
+    assert_eq!(
+        bodies(&server).await[0],
+        "status=watching&is_rewatching=true&num_watched_episodes=4&start_date=2026-01-05\
+         &finish_date=2026-02-07&num_times_rewatched=2&comments=Again+in+winter&priority=2\
+         &tags=cosy%2Cwith+Jo"
+    );
+    assert_eq!(
+        (saved.status, saved.details),
+        (LibraryStatus::Rewatching, on_mal.clone())
+    );
+    assert_eq!(list[0].details, on_mal);
+    let bare = &list[1].details;
+    // Half a date is left alone.
+    assert_eq!(
+        (&bare.started_on, &bare.finished_on),
+        (&None, &Some(String::new()))
+    );
+    let asked = &server.received_requests().await.unwrap()[1];
+    let fields = asked.url.query_pairs().find(|(name, _)| name == "fields");
+    assert_eq!(
+        fields.unwrap().1,
+        "list_status{start_date,finish_date,num_times_rewatched,priority,tags,comments}"
+    );
+}
+
+#[tokio::test]
+async fn a_custom_list_is_added_beside_those_that_anilist_has() {
+    let server = MockServer::start().await;
+    let user = |lists: Value| {
+        json!({ "id": 42, "name": "tester", "mediaListOptions": {
+            "scoreFormat": "POINT_10", "animeList": { "customLists": lists }
+        } })
+    };
+    for (query, name, answer) in [
+        ("Viewer", "Viewer", user(json!(["Summer"]))),
+        (
+            "UpdateUser",
+            "UpdateUser",
+            user(json!(["Summer", "Winter"])),
+        ),
+        (
+            "DeleteCustomList",
+            "DeleteCustomList",
+            json!({ "deleted": true }),
+        ),
+    ] {
+        let answer = json!({ "data": { name: answer } });
+        Mock::given(body_string_contains(query))
+            .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+            .mount(&server)
+            .await;
+    }
+    let client = anilist(&server);
+    let account = account(TrackerKind::Anilist);
+
+    let lists = client
+        .add_custom_lists(&account, &["Winter".into()])
+        .await
+        .unwrap();
+    client.delete_custom_list(&account, "Summer").await.unwrap();
+
+    assert_eq!(lists, ["Summer", "Winter"]);
+    let sent: Vec<Value> = bodies(&server)
+        .await
+        .iter()
+        .map(|body| serde_json::from_str::<Value>(body).unwrap()["variables"].clone())
+        .collect();
+    assert_eq!(sent[1], json!({ "names": ["Summer", "Winter"] }));
+    assert_eq!(sent[2], json!({ "name": "Summer" }));
 }

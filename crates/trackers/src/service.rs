@@ -11,8 +11,8 @@ use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_storage::{
-    Database, LibraryRules, LibraryStatus, OutboxAction, OutboxRow, TrackerAccount,
-    TrackerAccountStatus, TrackerKind,
+    Database, LibraryStatus, OutboxAction, OutboxRow, TrackerAccount, TrackerAccountStatus,
+    TrackerKind,
 };
 use serde::Serialize;
 use tokio::sync::{Notify, mpsc};
@@ -362,8 +362,8 @@ impl TrackerService {
             client: desk.client.as_ref(),
             account,
             lookup: self.lookup.as_ref(),
-            rules: LibraryRules::from(&*settings),
             sync_scores: settings.trackers_sync_scores,
+            sync_notes: settings.trackers_sync_notes,
             now: self.now.as_ref(),
             tell,
         }
@@ -431,13 +431,7 @@ impl TrackerService {
     /// Any number of entries may have changed, as after an import.
     pub async fn many_changed(&self) -> Result<(), TrackerError> {
         let mut ids = Vec::new();
-        for status in [
-            LibraryStatus::Watching,
-            LibraryStatus::Planning,
-            LibraryStatus::Completed,
-            LibraryStatus::Paused,
-            LibraryStatus::Dropped,
-        ] {
+        for status in LibraryStatus::ALL {
             let rows = self.database.library_list(status).await?;
             ids.extend(rows.entries.into_iter().map(|row| row.anilist_id));
         }
@@ -603,6 +597,23 @@ impl TrackerService {
         *desk.seen() = Seen::default();
         self.tell(ServiceEvent::AccountsChanged);
         Ok(())
+    }
+
+    /// Deletes a collection, first the custom list that the AniList account has for it: the next
+    /// sync would bring it back.
+    pub async fn delete_collection(&self, name: &str) -> Result<(), TrackerError> {
+        let collections = self.database.collections().await?;
+        if collections
+            .iter()
+            .any(|one| one.on_anilist && one.name == name)
+        {
+            let desk = self.desk(TrackerKind::Anilist);
+            let _turn = desk.turn.lock().await;
+            let account = self.database.tracker_account_get(desk.kind).await?;
+            let account = account.ok_or_else(signed_out)?;
+            desk.client.delete_custom_list(&account, name).await?;
+        }
+        Ok(self.database.delete_collection(name).await?)
     }
 
     /// Settles a conflict the way the user chose. One that is gone is settled.

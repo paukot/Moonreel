@@ -22,8 +22,8 @@ export function SelectBar({
   onDone,
 }: {
   chosen: readonly AnilistId[];
-  /** The list they are on. */
-  from: LibraryStatus;
+  /** The list they are on. A collection has shows of every list. */
+  from?: LibraryStatus;
   /** Whether every show that is drawn is chosen. */
   all: boolean;
   onAll: () => void;

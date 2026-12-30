@@ -11,6 +11,7 @@ use ts_rs::TS;
 use url::Url;
 
 use super::mpv_keys;
+use crate::TrackerKind;
 
 /// What the defaults depend on besides this table.
 #[derive(Debug, Clone)]
@@ -74,6 +75,7 @@ choices! {
         AiringToday = "airing_today", Because = "because", ReadyToStart = "ready_to_start",
         Season = "season", Genres = "genres", FranchiseNext = "franchise_next",
         Popular = "popular", Upcoming = "upcoming", Rewatch = "rewatch",
+        Collections = "collections",
     }
     Backend {
         Embedded = "embedded", Mpv = "mpv", Vlc = "vlc", Syncplay = "syncplay",
@@ -214,6 +216,8 @@ settings! {
         Trackers {
             "trackers.pull_interval_min" trackers_pull_interval_min: u8 = 30, Page, |v| (15..=240).contains(v);
             "trackers.sync_scores" trackers_sync_scores: bool = true, Page;
+            "trackers.sync_notes" trackers_sync_notes: bool = false, Page;
+            "trackers.primary" trackers_primary: TrackerKind = TrackerKind::Anilist, Page;
             "trackers.push_on_watch" trackers_push_on_watch: bool = true, Page;
             "trackers.anilist_client_id" trackers_anilist_client_id: String = String::new(), Page, |v| is_one_word(v);
             "trackers.mal_client_id" trackers_mal_client_id: String = String::new(), Page, |v| is_one_word(v);

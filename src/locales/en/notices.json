@@ -43,5 +43,9 @@
     "stops_downloads_other": "{{count}} downloads will stop and go on after the restart.",
     "stops_playback": "Playback will stop."
   },
-  "signed_in": "Signed in to {{service}}."
+  "signed_in": "Signed in to {{service}}.",
+  "rate": {
+    "finished": "You finished {{title}}.",
+    "action": "Rate it"
+  }
 }

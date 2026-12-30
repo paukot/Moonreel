@@ -3,8 +3,8 @@
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_storage::{
-    Database, LibraryRules, OutboxAction, PullState, SyncConflictKind, TrackerAccount,
-    TrackerAccountStatus, TrackerKind,
+    Database, LibraryPatch, LibraryRules, LibraryStatus, OutboxAction, PullState, SyncConflictKind,
+    TrackerAccount, TrackerAccountStatus, TrackerKind, TrackerLink,
 };
 use tempfile::TempDir;
 
@@ -25,6 +25,7 @@ async fn open() -> (TempDir, Database) {
         last_synced_at: None,
         created_at: 1,
         signed_in_until: None,
+        score_format: None,
     };
     database.tracker_account_upsert(&account).await.unwrap();
     (folder, database)
@@ -135,9 +136,16 @@ async fn lowered_progress_takes_the_marks_above_it_and_nothing_else() {
         .await
         .unwrap();
 
-    assert!(!db.lower_progress(SHOW, 3, 200).await.unwrap());
-    assert!(!db.lower_progress(AnilistId(8), 0, 200).await.unwrap());
-    assert!(db.lower_progress(SHOW, 2, 200).await.unwrap());
+    let count = async |id, progress| {
+        let patch = LibraryPatch {
+            progress: Some(progress),
+            ..LibraryPatch::default()
+        };
+        db.change_library_entry(id, &patch, 200).await.unwrap()
+    };
+    assert!(!count(SHOW, 3).await);
+    assert!(!count(AnilistId(8), 0).await);
+    assert!(count(SHOW, 2).await);
 
     let entry = db.library_entry(SHOW).await.unwrap().unwrap();
     assert_eq!((entry.progress, entry.updated_at), (2, 200));
@@ -149,4 +157,35 @@ async fn lowered_progress_takes_the_marks_above_it_and_nothing_else() {
         .collect();
     marked.sort_unstable();
     assert_eq!((rows.len(), marked), (4, vec!["1", "2"]));
+}
+
+#[tokio::test]
+async fn a_show_without_an_entry_there_is_named() {
+    let (_folder, db) = open().await;
+    for (id, at) in [(1, 10), (2, 20), (3, 30)] {
+        let planning = LibraryStatus::Planning;
+        db.set_library_status(AnilistId(id), planning, at)
+            .await
+            .unwrap();
+    }
+    for (id, local_removed) in [(1, false), (2, true)] {
+        let link = TrackerLink {
+            tracker: TRACKER,
+            anilist_id: AnilistId(id),
+            remote_media_id: id.to_string(),
+            remote_entry_id: None,
+            remote_status: "PLANNING".into(),
+            remote_progress: 0,
+            remote_score: None,
+            remote_details: None,
+            synced_local_updated_at: 5,
+            local_removed,
+        };
+        db.tracker_link_upsert(&link).await.unwrap();
+    }
+
+    let missing = db.not_on_tracker(TRACKER).await.unwrap();
+    assert_eq!(missing, [AnilistId(3), AnilistId(2)]);
+    let other = db.not_on_tracker(TrackerKind::Anilist).await.unwrap();
+    assert_eq!(other, []);
 }

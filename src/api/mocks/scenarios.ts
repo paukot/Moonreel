@@ -32,7 +32,7 @@ import type { StudioPage } from '../bindings/StudioPage';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
 import { catalogFixture, homeShowFixture, showInfoFixture } from './catalog';
-import { libraryEntry } from './library';
+import { libraryEntry, noCounts } from './library';
 import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
@@ -199,7 +199,7 @@ const now = () => Math.floor(Date.now() / 1000);
 
 /** The rows of what is on this computer, for which AniList is not asked. */
 const OWN: readonly RowId[] = ['continue', 'up_next', 'new_on_disk', 'ready_to_start', 'rewatch'];
-const isOwn = (id: RowId) => OWN.includes(id);
+const isOwn = (id: RowId) => OWN.includes(id) || id.startsWith('collection:');
 
 const rowOf = (id: RowId, shows: ShowCard[]): CatalogRow => ({
   id,
@@ -220,7 +220,13 @@ const home = (row: (id: RowId) => CatalogRow = rowFixture, ask?: () => unknown):
 const unknown = (id: RowId): CatalogRow =>
   isOwn(id) ? rowFixture(id) : { id, shows: [], fetched_at: null, stale: true };
 
-const noTaste = (): CatalogTaste => ({ because: [], genres: [] });
+const noTaste = (): CatalogTaste => ({ because: [], genres: [], collections: [] });
+
+/** The list a filter names. The shows of these scenarios are in no collection. */
+const statusIn = (filter: unknown) => {
+  const wanted = filter as LibraryFilter;
+  return 'status' in wanted ? wanted.status : 'watching';
+};
 
 const titled = (anilist: number, title: string): ShowInfo => ({
   ...showInfoFixture(anilist, title),
@@ -285,6 +291,7 @@ const longHome: Answers = {
   catalog_taste: (): CatalogTaste => ({
     because: TITLES.slice(0, 2).map((title, at) => ({ anilist_id: at + 1, title, info: titled(at + 1, title) })),
     genres: ['Psychological', TITLES[1]!],
+    collections: [TITLES[2]!],
   }),
 };
 
@@ -338,10 +345,17 @@ const longLists: Answers = {
   library_list: ({ filter }): LibraryList => {
     const now = Math.floor(Date.now() / 1000);
     return {
-      counts: { watching: 100_000, planning: 100_000, completed: 100_000, paused: 100_000, dropped: 0 },
+      counts: {
+        watching: 100_000,
+        planning: 100_000,
+        completed: 100_000,
+        rewatching: 100_000,
+        paused: 100_000,
+        dropped: 0,
+      },
       entries: TITLES.map((title, at) => ({
         show: { anilist_id: at + 1, title, info: { ...titled(at + 1, title), episodes_total: 100_000 } },
-        entry: libraryEntry((filter as LibraryFilter).status, 99_999, {
+        entry: libraryEntry(statusIn(filter), 99_999, {
           score: 100,
           started_on: '2026-09-30',
           finished_on: '2026-09-30',
@@ -511,7 +525,7 @@ const nothing = () => ({ shows: [], fetched_at: now(), stale: false });
 
 const empty: Answers = {
   library_list: (): LibraryList => ({
-    counts: { watching: 0, planning: 0, completed: 0, paused: 0, dropped: 0 },
+    counts: noCounts(),
     entries: [],
   }),
   history_list: (): HistoryPage => ({ items: [], next: null }),
@@ -557,6 +571,7 @@ function large(): Answers {
     watching: on('watching').length,
     planning: on('planning').length,
     completed: on('completed').length,
+    rewatching: 0,
     paused: on('paused').length,
     dropped: on('dropped').length,
   };
@@ -600,6 +615,7 @@ function large(): Answers {
     catalog_taste: (): CatalogTaste => ({
       because: on('completed').slice(0, 2).map(named),
       genres: ['Drama', 'Mystery', 'Fantasy'],
+      collections: [],
     }),
     catalog_discover: ({ filter }) => discoverFixture(filter as DiscoverQuery, all),
     catalog_search_own: ({ text }) => ownFixture(all, String(text)),
@@ -615,7 +631,7 @@ function large(): Answers {
     },
     library_list: ({ filter }): LibraryList => ({
       counts,
-      entries: on((filter as LibraryFilter).status).map((show) => ({
+      entries: on(statusIn(filter)).map((show) => ({
         show: named(show),
         entry: libraryEntry(show.list, show.progress, { score: show.score }),
         added_at: at - show.added,
@@ -802,6 +818,28 @@ export const scenarios = {
           ],
         },
       ],
+      conflicts: [
+        {
+          id: 1,
+          tracker: 'anilist',
+          anilist_id: 34,
+          kind: 'diverged',
+          local_json: JSON.stringify(
+            libraryEntry('completed', 24, {
+              score: 90,
+              finished_on: '2026-09-12',
+              rewatches: 1,
+              notes: 'Worth a second look.',
+              collections: ['Rainy days'],
+            }),
+          ),
+          remote_json: JSON.stringify(
+            libraryEntry('rewatching', 6, { score: 75, finished_on: '2026-09-14', rewatches: 1, private: true }),
+          ),
+          created_at: now() - 3600,
+        },
+      ],
+      missing: { mal: [homeShowFixture(36), homeShowFixture(37)] },
     }),
   },
   /** Both trackers signed in, and nothing synced yet. */

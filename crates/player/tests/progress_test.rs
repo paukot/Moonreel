@@ -6,7 +6,7 @@ use std::sync::Arc;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_player::{Progress, SessionStore, Sitting};
 use moonreel_storage::settings::{Backend, SettingsDefaults, SettingsStore};
-use moonreel_storage::{Database, HistoryScope, LibraryPatch, LibraryStatus, Position};
+use moonreel_storage::{Database, HistoryScope, LibraryPatch, LibraryStatus, Marked, Position};
 use tempfile::TempDir;
 
 const SHOW: AnilistId = AnilistId(7);
@@ -18,6 +18,10 @@ async fn open(folder: &TempDir) -> Progress {
     let settings = SettingsStore::load(database.clone(), defaults).await;
     let settings = Arc::new(settings.unwrap());
     Progress { database, settings }
+}
+
+fn changed(marked: Option<Marked>) -> Option<bool> {
+    marked.map(|marked| marked.changed)
 }
 
 #[tokio::test]
@@ -42,8 +46,8 @@ async fn what_a_session_writes_is_there_after_a_restart() {
     };
     assert!(store.save_position(SHOW, &episode, position).await);
     let mark = || store.mark_watched(SHOW, &episode, Mode::Sub, false);
-    assert_eq!(mark().await, Some(true));
-    assert_eq!(mark().await, Some(false));
+    assert_eq!(changed(mark().await), Some(true));
+    assert_eq!(changed(mark().await), Some(false));
     assert!(store.end_sitting(sitting).await);
     store.remember_volume(35).await;
     store.remember_speed(1.5).await;
@@ -70,15 +74,15 @@ async fn a_watched_episode_follows_the_library_settings() {
     let mark = || store.mark_watched(SHOW, &episode, Mode::Sub, false);
 
     auto_add(false).await.unwrap();
-    assert_eq!(mark().await, Some(true));
+    assert_eq!(changed(mark().await), Some(true));
     assert_eq!(store.database.library_entry(SHOW).await.unwrap(), None);
 
     // The episode was marked before, but the page has a new entry to show.
     auto_add(true).await.unwrap();
-    assert_eq!(mark().await, Some(true));
+    assert_eq!(changed(mark().await), Some(true));
     let entry = store.database.library_entry(SHOW).await.unwrap().unwrap();
     assert_eq!((entry.status, entry.progress), (LibraryStatus::Watching, 1));
-    assert_eq!(mark().await, Some(false));
+    assert_eq!(changed(mark().await), Some(false));
 }
 
 #[tokio::test]
@@ -94,7 +98,7 @@ async fn a_forgotten_mark_written_again_adds_nothing_to_the_watchlist() {
     // Removed with what was watched.
     mark(false).await.unwrap();
     database.remove_from_library(SHOW, true).await.unwrap();
-    assert_eq!(mark(true).await, Some(true));
+    assert_eq!(changed(mark(true).await), Some(true));
     assert_eq!((entry().await, watched().await), (None, true));
 
     // Removed without it, which was cleared afterwards.
@@ -103,7 +107,7 @@ async fn a_forgotten_mark_written_again_adds_nothing_to_the_watchlist() {
         .clear_history(HistoryScope::Progress)
         .await
         .unwrap();
-    assert_eq!(mark(true).await, Some(true));
+    assert_eq!(changed(mark(true).await), Some(true));
     assert_eq!((entry().await, watched().await), (None, true));
 
     // An entry that is there is kept in step.
@@ -119,7 +123,7 @@ async fn a_forgotten_mark_written_again_adds_nothing_to_the_watchlist() {
         .change_library_entry(SHOW, &planned, 2)
         .await
         .unwrap();
-    assert_eq!(mark(true).await, Some(true));
+    assert_eq!(changed(mark(true).await), Some(true));
     let entry = entry().await.unwrap();
     assert_eq!((entry.status, entry.progress), (LibraryStatus::Watching, 1));
 }

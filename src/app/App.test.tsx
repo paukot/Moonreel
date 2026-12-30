@@ -121,6 +121,9 @@ const DATA = new Set([
   ...searchFixture.map((show) => show.title),
   ...episodesFixture,
   ...recentSearchesFixture,
+  // The collections of the user.
+  'Rainy days',
+  'With the family',
   ...((info) => [
     ...info.episode_titles.map(({ title }) => title),
     ...[...info.studios, ...info.producers, ...info.tags, ...info.staff, ...info.characters].map(({ name }) => name),

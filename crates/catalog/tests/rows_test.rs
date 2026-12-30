@@ -11,7 +11,7 @@ use moonreel_catalog::anilist::Priority;
 use moonreel_catalog::{CatalogRow, RowId};
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{LibraryStatus, Position, ShowData};
+use moonreel_storage::{LibraryPatch, LibraryStatus, Position, ShowData};
 use serde_json::{Value, json};
 use wiremock::ResponseTemplate;
 
@@ -327,8 +327,22 @@ async fn the_users_taste_names_what_rows_can_be_of() {
     let marked = database.set_watched(AnilistId(1), &first, true, rules, unix_now());
     marked.await.unwrap();
 
+    let mine = LibraryPatch {
+        status: Some(LibraryStatus::Paused),
+        collections: Some(vec!["At sea: calm".into()]),
+        ..LibraryPatch::default()
+    };
+    let listed = database.change_library_entry(AnilistId(1), &mine, unix_now());
+    listed.await.unwrap();
+    database.add_collection("Empty", unix_now()).await.unwrap();
+
     let taste = world.catalog.taste().await.unwrap();
 
     assert_eq!(taste.because[0].title, "Lighthouse");
     assert_eq!(taste.genres, ["Drama"]);
+    assert_eq!(taste.collections, ["At sea: calm"]);
+    let row = RowId::try_from("collection:At sea: calm".to_owned()).unwrap();
+    let rows = world.catalog.rows(&[row]).await.unwrap();
+    assert_eq!(rows[0].shows[0].show.anilist_id, AnilistId(1));
+    assert_eq!(rows[0].fetched_at, None);
 }

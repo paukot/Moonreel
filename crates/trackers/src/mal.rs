@@ -10,7 +10,10 @@ use moonreel_common::http::{HttpClient, HttpError, RequestBuilder, Response, Sta
 use moonreel_common::ids::MalId;
 use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
-use moonreel_storage::{TrackerAccount, TrackerAccountStatus, TrackerKind};
+use moonreel_storage::{
+    EntryDetails, HIGHEST_PRIORITY, LibraryStatus, ScoreFormat, TrackerAccount,
+    TrackerAccountStatus, TrackerKind, sorted,
+};
 use serde::Deserialize;
 use url::Url;
 
@@ -18,8 +21,8 @@ use crate::line::Line;
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_mal_status, score_from_mal, score_to_mal, to_mal_status};
 use crate::{
-    Change, Client, EntryPatch, LoginDetails, LoginStart, RemoteEntry, Tracker, TrackerError,
-    take_changes,
+    Change, Client, EntryPatch, LoginDetails, LoginStart, RemoteEntry, RemoteList, Tracker,
+    TrackerError, take_changes,
 };
 
 const AUTHORIZE_BASE: &str = "https://myanimelist.net/v1/oauth2/authorize";
@@ -27,6 +30,8 @@ const DEFAULT_TOKEN_URL: &str = "https://myanimelist.net/v1/oauth2/token";
 const DEFAULT_API_BASE: &str = "https://api.myanimelist.net/v2";
 /// Where the browser ends while this computer cannot wait for it at an address of its own.
 pub const LINK_REDIRECT_URI: &str = "moonreel://auth/mal";
+/// What an entry is not answered with unasked, with its braces as an address needs them.
+const MORE_FIELDS: &str = "%7Bstart_date,finish_date,num_times_rewatched,priority,tags,comments%7D";
 const MINUTE_S: i64 = 60;
 const DAY_S: i64 = 24 * 60 * MINUTE_S;
 
@@ -64,8 +69,13 @@ struct ListStatus {
     score: Option<u8>,
     num_episodes_watched: Option<u32>,
     is_rewatching: Option<bool>,
-    /// Not among the fields a list sends unasked.
+    /// Missing without a date.
+    start_date: Option<String>,
+    finish_date: Option<String>,
     num_times_rewatched: Option<u32>,
+    priority: Option<u32>,
+    tags: Option<Vec<String>>,
+    comments: Option<String>,
     updated_at: Option<String>,
 }
 
@@ -76,16 +86,28 @@ impl ListStatus {
             entry_id: None,
             anilist_id: None,
             mal_id: Some(MalId(mal_id)),
-            status: from_mal_status(&self.status),
+            status: from_mal_status(&self.status, self.is_rewatching == Some(true)),
             progress: self.num_episodes_watched.unwrap_or(0),
             score: score_from_mal(self.score.unwrap_or(0)),
-            started_on: None,
-            finished_on: None,
-            rewatches: self.num_times_rewatched,
-            rewatching: self.is_rewatching.unwrap_or(false),
+            details: EntryDetails {
+                started_on: day(self.start_date),
+                finished_on: day(self.finish_date),
+                rewatches: self.num_times_rewatched,
+                notes: self.comments,
+                priority: self.priority.map(|priority| priority.min(HIGHEST_PRIORITY)),
+                tags: self.tags.map(sorted),
+                ..EntryDetails::default()
+            },
             updated_at: self.updated_at.as_deref().and_then(seconds),
         }
     }
+}
+
+/// An empty text without a date. None of one that is known only in part, such as `2026-03`,
+/// which is left alone.
+fn day(date: Option<String>) -> Option<String> {
+    let date = date.unwrap_or_default();
+    (date.is_empty() || date.parse::<jiff::civil::Date>().is_ok()).then_some(date)
 }
 
 /// The Unix time of a text such as `2026-12-30T19:50:11+00:00`.
@@ -222,10 +244,10 @@ impl MalTracker {
         account: &TrackerAccount,
         query: &str,
         since: Option<i64>,
-    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+    ) -> Result<RemoteList, TrackerError> {
         const MAX_PAGES: usize = 50;
         let mut next_url = Some(format!(
-            "{}/users/@me/animelist?fields=list_status&nsfw=true&{query}",
+            "{}/users/@me/animelist?fields=list_status{MORE_FIELDS}&nsfw=true&{query}",
             self.api_base
         ));
         let mut seen_urls = HashSet::new();
@@ -279,7 +301,10 @@ impl MalTracker {
             next_url = page.paging.and_then(|p| p.next);
         }
 
-        Ok(out)
+        Ok(RemoteList {
+            entries: out,
+            options: None,
+        })
     }
 
     fn map_error_status(status: StatusCode, body: &str) -> TrackerError {
@@ -398,10 +423,11 @@ impl Tracker for MalTracker {
             last_synced_at: None,
             created_at: unix_now(),
             signed_in_until: None,
+            score_format: Some(ScoreFormat::Ten),
         })
     }
 
-    async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
+    async fn fetch_list(&self, account: &TrackerAccount) -> Result<RemoteList, TrackerError> {
         self.read_list(account, "limit=1000", None).await
     }
 
@@ -409,7 +435,7 @@ impl Tracker for MalTracker {
         &self,
         account: &TrackerAccount,
         since: i64,
-    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+    ) -> Result<RemoteList, TrackerError> {
         // The one just changed first, so that the reading can stop where it was the last time.
         self.read_list(account, "limit=100&sort=list_updated_at", Some(since))
             .await
@@ -421,7 +447,10 @@ impl Tracker for MalTracker {
         media_id: &str,
     ) -> Result<Option<RemoteEntry>, TrackerError> {
         let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
-        let url = format!("{}/anime/{mal_id}?fields=my_list_status", self.api_base);
+        let url = format!(
+            "{}/anime/{mal_id}?fields=my_list_status{MORE_FIELDS}",
+            self.api_base
+        );
         let resp = self.ask(account, |http| http.get(&url)).await?;
         let status = resp.status();
         if status == StatusCode::NOT_FOUND {
@@ -448,18 +477,36 @@ impl Tracker for MalTracker {
     ) -> Result<RemoteEntry, TrackerError> {
         let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
         let url = format!("{}/anime/{mal_id}/my_list_status", self.api_base);
-        // A field that is left out stays as MyAnimeList has it. `is_rewatching` is never
-        // sent: see `EntryPatch::rewatching`.
+        // A field that is left out stays as MyAnimeList has it.
         let mut form = vec![
             ("status", to_mal_status(patch.status).to_string()),
+            (
+                "is_rewatching",
+                (patch.status == LibraryStatus::Rewatching).to_string(),
+            ),
             ("num_watched_episodes", patch.progress.to_string()),
         ];
         if let Change::Set(score) = patch.score {
             form.push(("score", score_to_mal(score).to_string()));
         }
-        if let Change::Set(count) = patch.rewatches {
-            form.push(("num_times_rewatched", count.to_string()));
-        }
+        let details = &patch.details;
+        let more = [
+            // MyAnimeList's description of its API does not name the two dates. Should they be
+            // ignored, the answer has none and the dates here stay.
+            ("start_date", details.started_on.clone()),
+            ("finish_date", details.finished_on.clone()),
+            (
+                "num_times_rewatched",
+                details.rewatches.map(|count| count.to_string()),
+            ),
+            ("comments", details.notes.clone()),
+            ("priority", details.priority.map(|value| value.to_string())),
+            ("tags", details.tags.as_ref().map(|tags| tags.join(","))),
+        ];
+        form.extend(
+            more.into_iter()
+                .filter_map(|(name, value)| Some((name, value?))),
+        );
 
         let resp = self
             .ask(account, |http| Ok(http.put(&url)?.form(&form)))
@@ -485,13 +532,7 @@ impl Tracker for MalTracker {
                     Change::Set(score) => score_from_mal(score_to_mal(score)),
                     Change::Keep => None,
                 },
-                started_on: None,
-                finished_on: None,
-                rewatches: match patch.rewatches {
-                    Change::Set(count) => Some(count),
-                    Change::Keep => None,
-                },
-                rewatching: patch.rewatching,
+                details: details.clone(),
                 updated_at: None,
             },
         };

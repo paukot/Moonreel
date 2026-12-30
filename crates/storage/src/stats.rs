@@ -122,7 +122,7 @@ impl Database {
         .fetch_one(self.reader())
         .await?;
         let finished = sqlx::query_scalar(
-            "SELECT count(*) FROM library_entries WHERE status = 'completed'
+            "SELECT count(*) FROM library_entries WHERE status IN ('completed', 'rewatching')
                AND (?1 = 0 OR finished_on >= date(?1, 'unixepoch', 'localtime'))",
         )
         .bind(from)

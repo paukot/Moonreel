@@ -46,11 +46,11 @@ async fn a_position_replaces_the_last_one_and_keeps_the_watched_mark() {
     let marked = database
         .mark_watched(SHOW, &episode, Mode::Dub, RULES, 20)
         .await;
-    assert!(marked.unwrap());
+    assert!(marked.unwrap().changed);
     let again = database
         .mark_watched(SHOW, &episode, Mode::Sub, RULES, 30)
         .await;
-    assert!(!again.unwrap());
+    assert!(!again.unwrap().changed);
     let start = at(3.0, None);
     database
         .put_position(SHOW, &episode, start, 40)
@@ -79,7 +79,7 @@ async fn an_episode_can_be_watched_before_it_has_a_position() {
         .mark_watched(SHOW, &episode, Mode::Sub, RULES, 20)
         .await;
 
-    assert!(marked.unwrap());
+    assert!(marked.unwrap().changed);
     let progress = database.episode_progress(SHOW, &episode).await.unwrap();
     assert!(progress.is_some_and(|row| row.watched && row.seconds == 0.0));
 }

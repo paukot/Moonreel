@@ -306,8 +306,8 @@ it('changes the score from the watchlist button, which has the focus again', asy
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
 
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit list entry…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Edit list entry' });
   within(dialog).getByRole('slider', { name: 'Score' }).focus();
   await user.keyboard('{End}');
   await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -316,11 +316,11 @@ it('changes the score from the watchlist button, which has the focus again', asy
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Watching' })));
   // Opened anew, it shows what was saved.
   await user.click(screen.getByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit list entry…' }));
   expect((await screen.findByRole('dialog')).textContent).toContain('10 out of 10');
 });
 
-it('opens "Wrong show?" after the score dialog without their taking one place', async () => {
+it('opens "Wrong show?" after the list editor without their taking one place', async () => {
   const said = vi.spyOn(console, 'error');
   installMocks();
   const user = userEvent.setup();
@@ -329,8 +329,8 @@ it('opens "Wrong show?" after the score dialog without their taking one place', 
   await user.click(screen.getByRole('button', { name: 'Add to My List' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit list entry…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Edit list entry' });
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 

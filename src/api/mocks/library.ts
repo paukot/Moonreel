@@ -4,6 +4,8 @@
 // pages show, not to every rule of the database (docs/07).
 import { emit } from '@tauri-apps/api/event';
 import type { AnilistId } from '../bindings/AnilistId';
+import type { Collection } from '../bindings/Collection';
+import type { EditedEntry } from '../bindings/EditedEntry';
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { ClearScope } from '../bindings/ClearScope';
@@ -47,12 +49,18 @@ export const libraryEntry = (status: LibraryStatus, progress = 0, kept: Partial<
   finished_on: null,
   rewatches: 0,
   notes: null,
+  private: false,
+  hidden_from_status_lists: false,
+  priority: 0,
+  tags: [],
+  collections: [],
   ...kept,
 });
 
 /** What a list shows of a show beside its entry. */
 type About = Pick<LibraryItem, 'added_at' | 'last_watched_at' | 'next' | 'file_id' | 'started' | 'mode' | 'new'>;
 
+const COLLECTION = 'collection:';
 const DAY_S = 24 * 60 * 60;
 
 const about = (added: number, watched: number | null, more: Partial<About> = {}): About => {
@@ -74,7 +82,7 @@ const listed = (): [AnilistId, LibraryState, About][] => [
   [5, libraryEntry('planning'), about(40, null)],
   [
     31,
-    libraryEntry('watching', 7, { score: 80, started_on: '2026-11-02' }),
+    libraryEntry('watching', 7, { score: 80, started_on: '2026-11-02', collections: ['Rainy days'] }),
     about(20, 1, { next: '8', file_id: 3108, started: true, new: true }),
   ],
   [32, libraryEntry('watching', 3), about(35, 4, { next: '4' })],
@@ -87,6 +95,7 @@ const listed = (): [AnilistId, LibraryState, About][] => [
       finished_on: '2026-09-12',
       rewatches: 1,
       notes: 'Worth a second look.',
+      collections: ['Rainy days'],
     }),
     about(150, 100),
   ],
@@ -94,6 +103,16 @@ const listed = (): [AnilistId, LibraryState, About][] => [
   [36, libraryEntry('paused', 5), about(70, 45)],
   [37, libraryEntry('dropped', 2, { score: 30 }), about(80, 75)],
 ];
+
+/** The size of every list with nothing on it. */
+export const noCounts = (): LibraryList['counts'] => ({
+  watching: 0,
+  planning: 0,
+  completed: 0,
+  rewatching: 0,
+  paused: 0,
+  dropped: 0,
+});
 
 const HISTORY_ROWS = 1200;
 
@@ -146,7 +165,8 @@ function movedOn(card: ShowCard, marks: readonly CatalogEpisode[]): ShowCard[] {
 }
 
 /** With null, of many shows at once. */
-const changed = (anilist_id: AnilistId | null) => void emit('moonreel://library/changed', { anilist_id });
+const changed = (anilist_id: AnilistId | null, finished = false) =>
+  void emit('moonreel://library/changed', { anilist_id, finished });
 
 export function libraryMock(settings: () => Settings) {
   const start = listed();
@@ -156,6 +176,7 @@ export function libraryMock(settings: () => Settings) {
   const marks = new Map<AnilistId, CatalogEpisode[]>([[1, progressFixture]]);
   const hidden = new Set<AnilistId>();
   let searches = recentSearchesFixture;
+  let collections = ['Rainy days', 'With the family'];
 
   const withList = (card: ShowCard): ShowCard => ({
     ...card,
@@ -179,7 +200,11 @@ export function libraryMock(settings: () => Settings) {
               .filter(([show, entry]) => entry.status === 'planning' && !begun(show))
               .map(([show]) => cardOf(homeShowFixture(show)))
               .filter((card) => card.availability?.has_files)
-          : found.shows;
+          : id.startsWith(COLLECTION)
+            ? [...entries]
+                .filter(([, entry]) => entry.collections.includes(id.slice(COLLECTION.length)))
+                .map(([show]) => cardOf(homeShowFixture(show)))
+            : found.shows;
     return { ...found, shows: shows.map(withList) };
   };
 
@@ -216,13 +241,39 @@ export function libraryMock(settings: () => Settings) {
       return { ...known, library: entries.get(id) ?? null, episodes: marks.get(id) ?? known.episodes };
     },
     library_list: ({ filter }: Record<string, unknown>): LibraryList => {
-      const { status } = filter as LibraryFilter;
-      const counts = { watching: 0, planning: 0, completed: 0, paused: 0, dropped: 0 };
+      const wanted = filter as LibraryFilter;
+      const counts = noCounts();
       for (const entry of entries.values()) counts[entry.status] += 1;
       const found = [...entries]
-        .filter(([, entry]) => entry.status === status)
+        .filter(([, entry]) =>
+          'status' in wanted ? entry.status === wanted.status : entry.collections.includes(wanted.collection),
+        )
         .map(([id, entry]) => ({ show: homeShowFixture(id), entry, ...(kept.get(id) ?? about(0, null)) }));
       return { counts, entries: found.sort((one, other) => other.added_at - one.added_at) };
+    },
+    library_entry: ({ anilistId }: Record<string, unknown>): EditedEntry => {
+      const id = anilistId as AnilistId;
+      return { show: homeShowFixture(id), entry: entries.get(id) ?? null, advanced_scores: {} };
+    },
+    library_collections: (): Collection[] =>
+      collections.map((name) => ({
+        name,
+        shows: [...entries.values()].filter((entry) => entry.collections.includes(name)).length,
+        on_anilist: false,
+      })),
+    library_add_collection: ({ name }: Record<string, unknown>) => {
+      const made = String(name).trim();
+      if (!collections.includes(made)) collections = [...collections, made];
+      changed(null);
+      return null;
+    },
+    library_delete_collection: ({ name }: Record<string, unknown>) => {
+      collections = collections.filter((one) => one !== name);
+      for (const [id, entry] of entries) {
+        entries.set(id, { ...entry, collections: entry.collections.filter((one) => one !== name) });
+      }
+      changed(null);
+      return null;
     },
     library_set_entry: ({ anilistId, patch }: Record<string, unknown>) => {
       const id = anilistId as AnilistId;
@@ -235,6 +286,7 @@ export function libraryMock(settings: () => Settings) {
       const after = { ...before, ...rest, status: listedAs };
       if (known && JSON.stringify(known) === JSON.stringify(after)) return null;
       entries.set(id, after);
+      collections = [...new Set([...collections, ...after.collections])];
       if (!known) kept.set(id, about(0, null));
       changed(id);
       return null;
@@ -280,7 +332,8 @@ export function libraryMock(settings: () => Settings) {
         entries.set(id, libraryEntry('watching', progress));
         kept.set(id, about(0, 0));
       }
-      changed(id);
+      const total = homeShowFixture(id).info?.episodes_total;
+      changed(id, Boolean(watched) && progress === total && entry?.status !== 'completed');
       return null;
     },
     library_export: (): LibraryExport => ({

@@ -90,7 +90,7 @@ it('has one show at the top and the rows in their order', async () => {
     expect.stringContaining('Episode 4, new'),
     expect.stringContaining('Episode 6 in 3 days'),
   ]);
-  await rail('Watch again');
+  await rail('Rainy days');
   expect(titles()).toEqual([
     'The Lantern Keeper',
     'Continue watching',
@@ -108,6 +108,7 @@ it('has one show at the top and the rows in their order', async () => {
     'Popular',
     'Coming next season',
     'Watch again',
+    'Rainy days',
   ]);
   expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
   await expectAccessible();
@@ -126,7 +127,7 @@ it('has no row that is empty, and leaves out what the settings hide', async () =
     catalog_rows: rowsWith(() => ({ up_next: [], airing_today: [], franchise_next: [] })),
   });
 
-  await rail('Watch again');
+  await rail('Rainy days');
   expect(titles()).toEqual([
     'The Lantern Keeper',
     'Popular',
@@ -136,6 +137,7 @@ it('has no row that is empty, and leaves out what the settings hide', async () =
     'Ready to start',
     'Coming next season',
     'Watch again',
+    'Rainy days',
   ]);
 });
 

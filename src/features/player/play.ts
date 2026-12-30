@@ -10,6 +10,8 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { backendsQuery, settingsQuery } from '../../app/queries';
 import { showToast } from '../../components/ui/toasts';
+import { useListStore } from '../library/listStore';
+import { entryQuery } from '../library/queries';
 import { catalogQuery } from '../show/show';
 import { MOST_QUEUED } from './queue';
 import { usePlayerStore, type Wish } from './store';
@@ -73,7 +75,26 @@ async function canResume(client: QueryClient, wish: Wish): Promise<boolean> {
   return backends.find((one) => one.used)?.backend !== 'custom';
 }
 
+/** Whether "Watch again?" comes first: a completed show, of which more than an episode may be wanted. */
+async function isOver(client: QueryClient, { show }: Wish): Promise<boolean> {
+  if (!('anilist' in show) || useListStore.getState().onlyLooked.has(show.anilist)) return false;
+  try {
+    return (await client.query({ ...entryQuery(show.anilist), staleTime: 0 })).entry?.status === 'completed';
+  } catch {
+    // It is no reason not to play.
+    return false;
+  }
+}
+
 export async function play(client: QueryClient, wish: Wish, intent: Intent): Promise<void> {
+  if ('anilist' in wish.show && (await isOver(client, wish))) {
+    const go = () => void begin(client, wish, intent);
+    return useListStore.setState({ again: { show: wish.show.anilist, title: wish.title, go } });
+  }
+  await begin(client, wish, intent);
+}
+
+async function begin(client: QueryClient, wish: Wish, intent: Intent): Promise<void> {
   const at = intent === 'saved' ? await savedStart(client, wish) : intent;
   if (at) await start(client, wish, at);
 }
