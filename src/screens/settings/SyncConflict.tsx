@@ -2,7 +2,6 @@
 // A show that was changed here and on a tracker, with what is on either side (docs/08, What a
 // sync compares).
 import { useQuery } from '@tanstack/react-query';
-import { CircleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { ConflictChoice } from '../../api/bindings/ConflictChoice';
@@ -12,7 +11,6 @@ import type { Settings } from '../../api/bindings/Settings';
 import type { SyncConflictRow } from '../../api/bindings/SyncConflictRow';
 import type { TrackerKind } from '../../api/bindings/TrackerKind';
 import { useSettings } from '../../app/queries';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { useScale, useScoreText } from '../../features/library/score';
 import { LIST_STATUSES, titleLang } from '../../features/show/facts';
@@ -120,16 +118,13 @@ export function SyncConflict({
 
   return (
     <li className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link
-          to={showPath({ anilist: conflict.anilist_id })}
-          lang={titleLang(title)}
-          className="text-body-lg font-medium wrap-anywhere text-text hover:text-accent"
-        >
-          {title}
-        </Link>
-        <Badge icon={<CircleAlert />}>{service}</Badge>
-      </div>
+      <Link
+        to={showPath({ anilist: conflict.anilist_id })}
+        lang={titleLang(title)}
+        className="self-start text-body-lg font-medium wrap-anywhere text-text hover:text-accent"
+      >
+        {title}
+      </Link>
       {mine && theirs ? (
         <table className="w-full table-fixed text-start text-body">
           <thead className="text-caption text-text-secondary">

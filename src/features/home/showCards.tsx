@@ -25,6 +25,8 @@ export interface ShowCardProps {
   onMore: (card: ShowCard) => void;
   /** A press goes on with the episode, while there is a file of it, and does not lead to the show. */
   playsOnPress?: boolean;
+  /** What is true of every card beside it, by the name of the list, so that none of them says it. */
+  given?: readonly ('disk' | 'status')[];
 }
 
 export const keyOfCard = ({ show }: ShowCard) => String(show.anilist_id);
@@ -51,15 +53,15 @@ export function usePoster(props: ShowCardProps) {
   const said = useListFacts();
   const badge = useDiskBadge();
   const { id, title, lang, onOpen } = useShowCard(props);
-  const { card } = props;
+  const { card, given } = props;
   const { info } = card.show;
   return {
     title,
     lang,
     facts: info ? cardFacts(info) : [],
     score: info ? said.trending(info) : undefined,
-    status: card.status,
-    badge: badge(card.availability),
+    status: given?.includes('status') ? undefined : card.status,
+    badge: given?.includes('disk') ? undefined : badge(card.availability),
     image: info?.poster ? coverOf(id) : undefined,
     color: info?.cover_color ?? undefined,
     show: id,

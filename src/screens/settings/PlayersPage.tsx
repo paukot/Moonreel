@@ -3,7 +3,6 @@
 // external mpv, keybindings, VLC, Syncplay, and custom player (docs/09-settings.md).
 import { Check, CircleAlert, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Backend } from '../../api/bindings/Backend';
 import { useBackends } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { SettingGroup } from '../../components/SettingGroup';
@@ -17,15 +16,7 @@ import { PathRow } from './PathRow';
 import { SwitchRow, TextRow } from './rows';
 import { usePageSettings, useSetting } from './useSetting';
 
-const MODE_LABELS = {
-  embedded: 'players.mode.embedded',
-  mpv: 'players.mode.mpv',
-  vlc: 'players.mode.vlc',
-  syncplay: 'players.mode.syncplay',
-  custom: 'players.mode.custom',
-} as const satisfies Record<Backend, string>;
-
-/** Detected backends with mode badges, status badges, one-click default selection, and Re-scan. */
+/** The players, of which only what is out of the ordinary has a badge: one that is missing, and the default. */
 function Found() {
   const { t } = useTranslation('settings');
   const backends = useBackends();
@@ -54,26 +45,20 @@ function Found() {
           return (
             <li key={one.backend} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 wrap-anywhere">
               <div className="flex min-w-40 flex-col gap-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-body font-medium text-text">{playerName(one.backend, custom)}</span>
-                  <span className="rounded-sm bg-surface-3 px-2 py-0.5 text-caption text-text-secondary">
-                    {t(MODE_LABELS[one.backend])}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-text-muted">
-                  <span>{one.path ?? t('players.missing')}</span>
+                <span className="text-body font-medium text-text">{playerName(one.backend, custom)}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-text-muted empty:hidden">
+                  {one.path && <span>{one.path}</span>}
                   {one.version && (
                     <span className="text-numeric">{t('players.version', { version: one.version })}</span>
                   )}
                 </div>
               </div>
               <div className="ms-auto flex items-center gap-2">
-                <Badge
-                  icon={one.available ? <Check /> : <CircleAlert />}
-                  className={one.available ? 'text-accent' : 'text-text-muted'}
-                >
-                  {t(one.available ? 'players.ready' : 'players.missing')}
-                </Badge>
+                {!one.available && (
+                  <Badge icon={<CircleAlert />} className="text-text-muted">
+                    {t('players.missing')}
+                  </Badge>
+                )}
                 {isDefault ? (
                   <Badge tone="accent" icon={<Check />}>
                     {t('players.default_badge')}

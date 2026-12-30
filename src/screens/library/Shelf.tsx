@@ -108,7 +108,7 @@ export function Shelf({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; ro
           rowHeight={CARD.height}
           preview={({ card }) => <ShowPreview card={card} onMore={look} />}
         >
-          {({ card }) => <ShowPoster card={card} onMore={look} />}
+          {({ card }) => <ShowPoster card={card} onMore={look} given={['disk']} />}
         </VirtualRows>
       ) : (
         <div className="@container flex flex-col gap-1">

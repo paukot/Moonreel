@@ -19,7 +19,7 @@ import { genreName, startsOn } from '../show/facts';
 import { useNaming } from '../show/named';
 import { ROW_NAMES } from './arrange';
 import { ahead, minutesLeft, useListFacts } from './facts';
-import { keyOfCard, ShowMenu, ShowPreview, usePoster } from './showCards';
+import { keyOfCard, ShowMenu, ShowPreview, usePoster, type ShowCardProps } from './showCards';
 
 const GENRE = 'genre:';
 const COLLECTION = 'collection:';
@@ -50,6 +50,15 @@ function wholeList(row: HomeRowName, id: RowId, shows: readonly ShowCard[] = [])
 
 const KINDS: Partial<Record<HomeRowName, CardKind>> = { continue: 'landscape', top10: 'rank' };
 
+/** What the name of a row says of all its cards. */
+const GIVEN: Partial<Record<HomeRowName, ShowCardProps['given']>> = {
+  up_next: ['disk', 'status'],
+  new_on_disk: ['disk'],
+  ready_to_start: ['disk', 'status'],
+  favourites_on_disk: ['disk'],
+  rewatch: ['status'],
+};
+
 function Card({
   card,
   row,
@@ -63,7 +72,7 @@ function Card({
 }) {
   const { t } = useTranslation('home');
   const said = useListFacts();
-  const poster = usePoster({ card, onMore, playsOnPress: row === 'continue' });
+  const poster = usePoster({ card, onMore, playsOnPress: row === 'continue', given: GIVEN[row] });
   const { show, next, airing } = card;
   const { info } = show;
 

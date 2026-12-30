@@ -199,17 +199,9 @@
     "found": "Players on this computer",
     "found_note": "Choose the default player below. In-window playback uses libmpv; external players open in their own window.",
     "rescan": "Re-scan players",
-    "ready": "Ready",
     "missing": "Not found",
     "default_badge": "Default",
     "set_default": "Use as default",
-    "mode": {
-      "embedded": "In-window",
-      "mpv": "External window",
-      "vlc": "External window",
-      "syncplay": "Watch together",
-      "custom": "Custom"
-    },
     "version": "Version {{version}}",
     "embedded": {
       "title": "In-window player (libmpv)",

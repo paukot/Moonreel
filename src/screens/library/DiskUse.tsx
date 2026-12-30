@@ -96,7 +96,7 @@ function SizedShow({
   return (
     <CardWithButtons
       name={title}
-      card={<ShowPoster card={card} onMore={onMore} />}
+      card={<ShowPoster card={card} onMore={onMore} given={['disk']} />}
       button={
         <Button
           className={CARD_BUTTON}

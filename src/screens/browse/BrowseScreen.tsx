@@ -171,6 +171,7 @@ function Results({
         ? t('more_than', { number: shows.length })
         : t('count', { count: shows.length });
 
+  const given = filters.onDisk ? (['disk'] as const) : undefined;
   const list = {
     label: t('shows'),
     items: shows ?? [],
@@ -213,7 +214,7 @@ function Results({
         >
           {view === 'list' ? (
             <VirtualRows key="list" {...list} rowHeight={ROW_HEIGHT}>
-              {(card) => <ResultRow card={card} onMore={look} />}
+              {(card) => <ResultRow card={card} onMore={look} given={given} />}
             </VirtualRows>
           ) : (
             <VirtualRows
@@ -223,7 +224,7 @@ function Results({
               rowHeight={CARD.height}
               preview={(card) => <ShowPreview card={card} onMore={look} />}
             >
-              {(card) => <ShowPoster card={card} onMore={look} />}
+              {(card) => <ShowPoster card={card} onMore={look} given={given} />}
             </VirtualRows>
           )}
         </div>

@@ -38,6 +38,16 @@ it('says what each folder holds, and how much there is in all', async () => {
   await expectAccessible();
 });
 
+it.each(['Shows', 'By show'])('does not say on each card that it is on disk (%s)', async (name) => {
+  open();
+  await shows();
+  if (name === 'By show') await userEvent.setup().click(screen.getByRole('tab', { name: 'Disk use' }));
+
+  const list = await screen.findByRole('list', { name });
+  expect(within(list).getAllByRole('listitem')).toHaveLength(ALL);
+  expect(list.textContent).not.toMatch(/\d eps|On disk/);
+});
+
 it('narrows the shows to those with episodes missing, and back', async () => {
   open();
   const user = userEvent.setup();

@@ -184,6 +184,15 @@ it('writes one change after the other, also from another page', async () => {
 const full = () => Promise.reject({ code: 'storage.io', retryable: false });
 const toasted = () => screen.getByRole('region', { name: 'Messages' }).textContent;
 
+it('has a label only at the player that is missing and at the default one', async () => {
+  await open('players', { 'playback.default_backend': 'mpv' });
+
+  const row = (name: string) => screen.getAllByText(name)[0]!.closest('li')!.textContent;
+  expect(row('VLC')).toBe('VLC/usr/bin/vlcVersion 3.0.21Use as default');
+  expect(row('mpv')).toBe('mpv/usr/bin/mpvVersion 0.42.0Default');
+  expect(row('Syncplay')).toBe('SyncplayNot foundUse as default');
+});
+
 it.each([
   ['a refused value', refuse, 'That value is not allowed.'],
   ['a write that fails', full, "Could not read or write Moonreel's data."],
