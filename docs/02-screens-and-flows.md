@@ -73,7 +73,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 ```
-   ◐   Home  My Library  Browse  Schedule  My List  History              ⟳ Scanning…  [ Search anime… ]  (!) (◯)
+   ◐   Home  My Library  Browse  Schedule  My List  History                           [ Search anime… ]  (!) (◯)
  [ banner, at most one ]
  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
  │  the screen: the only part that scrolls                                              ┌─────────┐ │
@@ -85,7 +85,7 @@ Every screen but `/watch` and `/setup` is drawn inside the shell.
 ```
 
 **Top bar.** One bar over the screen, which scrolls under it: the mark and the six pages,
-then a scan indicator, the button of the search, the bell and the menu "Accounts and settings". The
+then the button of the search, the bell and the menu "Accounts and settings". The
 menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList. With an
 account the menu begins with [Profile](#profile), and its button carries the picture of the AniList
 account, else the first letter of the name. While a
@@ -107,17 +107,18 @@ The bar is clear over the picture at the top of Home and of a show, and solid ev
 else, and as soon as the page has scrolled. By the
 [layout class](../DESIGN.md#layout-classes) it shows:
 
-| Class | Pages | Scan indicator |
-|---|---|---|
-| `xs` | One menu, "Menu", with all six | Icon |
-| `sm` | Icons, and the label of the current page | Icon |
-| `md` and wider | Icons with labels | Icon and words |
+| Class | Pages |
+|---|---|
+| `xs` | One menu, "Menu", with all six |
+| `sm` | Icons, and the label of the current page |
+| `md` and wider | Icons with labels |
 
 What shows no words has them as a tooltip or as its name. The pages have one order
 (`src/app/pages.ts`), and `Ctrl+1` … `Ctrl+6` and LB/RB go by it.
 
-**Scan indicator.** Only while a scan runs: a link to My Library that reads "Scanning
-<folder>…" or "Matching N…" (`moonreel://library/scan-progress`).
+**Scan mark.** While a scan has run for more than a second, a small turning mark lies on the icon of
+My Library (`moonreel://library/scan-progress`). It takes no room, so nothing moves. A shorter scan,
+which most are, is not shown.
 
 **Search.** "Search anime…" in the bar, `Ctrl+K`, `/` and controller Y open the
 [search](#search) over the screen that is there.
@@ -205,7 +206,7 @@ folder" and "Browse", below the billboard where there is one.
 - **Header.** "Add folder" (`local_root_add`: the host opens the folder dialog, and a scan
   follows), and "Scan folders" (`local_scan`), which ends in the toast "Scanned N files
   across M folders (K matched)."
-- **While a scan runs**, a line with a spinner: "Scanning folders for anime files…", then
+- **While a scan runs** for more than a second, a spinner in the line of "N shows", which moves nothing, and: "Scanning folders for anime files…", then
   "Found N files across M folders — matching with AniList…".
 - **Folders.** "N shows", "M episodes" and the size of all, and "Clean up N missing" when files
   are gone from the disk (`local_purge_missing`). Below, each folder with its size and its count of

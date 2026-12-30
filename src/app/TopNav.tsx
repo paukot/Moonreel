@@ -54,7 +54,6 @@ export function TopNav() {
         </ul>
         <PagesMenu />
         <div className="flex flex-1 items-center justify-end gap-2">
-          <ScanIndicator />
           <SearchButton />
           <NotificationBell />
           <ProfileMenu />
@@ -63,6 +62,8 @@ export function TopNav() {
     </header>
   );
 }
+
+const LIBRARY = '/library';
 
 /** What an item of the bar looks like, on the bar and over a picture. */
 const ITEM =
@@ -76,7 +77,7 @@ function Item({ page }: { page: Page }) {
   const { t } = useTranslation('nav');
   const { pathname } = useLocation();
   const words = useRef<HTMLSpanElement>(null);
-  const { path, label, Icon } = page;
+  const { path, label } = page;
   const current = isCurrent(page, pathname);
 
   return (
@@ -90,7 +91,7 @@ function Item({ page }: { page: Page }) {
         aria-current={current ? 'page' : undefined}
         className={cn(ITEM, '@md:px-3', current ? cn(CURRENT, 'px-3') : REST)}
       >
-        <Icon aria-hidden="true" />
+        <PageIcon page={page} />
         <span ref={words} className={cn('truncate', !current && 'sr-only @md:not-sr-only @md:truncate')}>
           {t(label)}
         </span>
@@ -122,7 +123,7 @@ function PagesMenu() {
         <MenuLink
           key={page.path}
           render={<Link to={page.path} />}
-          icon={<page.Icon />}
+          icon={<PageIcon page={page} />}
           current={isCurrent(page, pathname)}
         >
           {t(page.label)}
@@ -192,25 +193,17 @@ function ProfileMenu() {
   );
 }
 
-function ScanIndicator() {
-  const { t } = useTranslation('local');
-  const progress = useScanStore((state) => state.progress);
-  if (!progress || progress.phase === 'done') return null;
-
-  const label =
-    progress.phase === 'matching'
-      ? t('scan_progress.matching_short', { total: progress.groups_total })
-      : t('scan_progress.walking_short', { label: progress.root_label });
-
+/** With a small turning mark on that of My Library while a scan runs. It lies over the icon, so that nothing moves. */
+function PageIcon({ page: { path, Icon } }: { page: Page }) {
+  const scanning = useScanStore((state) => state.lasting);
+  if (path !== LIBRARY || !scanning) return <Icon aria-hidden="true" />;
   return (
-    <Link
-      to="/library"
-      aria-live="polite"
-      className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-md bg-accent-subtle px-2 text-caption font-medium text-accent group-data-over-art/bar:bg-video/40 group-data-over-art/bar:text-on-video hover:bg-accent/20 @md:px-3 controller:h-12 controller:min-w-12"
-    >
-      <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />
-      <span className="sr-only @md:not-sr-only @md:max-w-36 @md:truncate">{label}</span>
-    </Link>
+    <span className="relative flex">
+      <Icon aria-hidden="true" />
+      <span className="absolute -end-1 -bottom-1 rounded-sm bg-surface-1 p-0.5 text-accent">
+        <RefreshCw data-testid="scanning" className="size-3 animate-spin" aria-hidden="true" />
+      </span>
+    </span>
   );
 }
 

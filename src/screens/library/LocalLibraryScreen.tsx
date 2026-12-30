@@ -57,8 +57,6 @@ export function LocalLibraryScreen() {
         </div>
       </div>
 
-      <ScanLine />
-
       {failed && !roots.data ? (
         <LoadError error={failed} busy={roots.isFetching} onAction={() => void roots.refetch()} />
       ) : roots.data && !hasRoots ? (
@@ -99,15 +97,15 @@ export function LocalLibraryScreen() {
 /** What a scan is doing, while one runs. */
 function ScanLine() {
   const { t } = useTranslation('local');
-  const progress = useScanStore((state) => state.progress);
+  const { progress, lasting } = useScanStore();
   return (
-    // Always there: a region that arrives with its text is not read out.
-    <div role="status" className="empty:hidden">
-      {progress && progress.phase !== 'done' && (
-        <p className="flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-4 py-2 text-caption wrap-anywhere">
+    // Always there: a region that arrives with its text is not read out. It takes the room that is
+    // left in its line and no more, so that nothing moves.
+    <div role="status" className="min-w-0 flex-1 basis-0">
+      {lasting && progress && (
+        <p className="flex items-center gap-2 text-caption">
           <RefreshCw className="size-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
-          <span className="text-label">{progress.root_label}</span>
-          <span className="text-text-secondary">
+          <span className="truncate">
             {progress.phase === 'matching'
               ? t('scan_progress.matching', { files: progress.files_seen, total: progress.groups_total })
               : t('scan_progress.walking')}
@@ -160,6 +158,7 @@ function Folders({ roots }: { roots: readonly LibraryRoot[] }) {
             {t('clean_missing', { count: missing })}
           </Button>
         )}
+        <ScanLine />
       </div>
       <ul aria-label={t('roots.title')} className="grid grid-cols-1 gap-2 @sm:grid-cols-2 @lg:grid-cols-3">
         {roots.map((root) => (

@@ -5,13 +5,19 @@ import { create } from 'zustand';
 import type { ScanProgress } from '../../api/bindings/ScanProgress';
 import { onHostEvent } from '../../api/events';
 
+/** Most scans are over before they could be read of. */
+const LASTING_MS = 1000;
+
 interface ScanStore {
   progress: ScanProgress | null;
+  /** Whether a scan runs for so long that it is shown. */
+  lasting: boolean;
   setProgress: (progress: ScanProgress | null) => void;
 }
 
 export const useScanStore = create<ScanStore>((set) => ({
   progress: null,
+  lasting: false,
   setProgress: (progress) => set({ progress }),
 }));
 
@@ -20,6 +26,7 @@ export function useScanProgressListener() {
   useEffect(() => {
     let active = true;
     let clearTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastingTimer: ReturnType<typeof setTimeout> | undefined;
 
     const listening = onHostEvent('moonreel://library/scan-progress', (payload) => {
       if (!active) return;
@@ -28,11 +35,14 @@ export function useScanProgressListener() {
         clearTimer = undefined;
       }
       if (payload.phase === 'done') {
-        useScanStore.getState().setProgress(payload);
+        clearTimeout(lastingTimer);
+        lastingTimer = undefined;
+        useScanStore.setState({ progress: payload, lasting: false });
         clearTimer = setTimeout(() => {
           if (active) useScanStore.getState().setProgress(null);
         }, 1200);
       } else {
+        lastingTimer ??= setTimeout(() => useScanStore.setState({ lasting: true }), LASTING_MS);
         useScanStore.getState().setProgress(payload);
       }
     });
@@ -43,6 +53,8 @@ export function useScanProgressListener() {
     return () => {
       active = false;
       if (clearTimer) clearTimeout(clearTimer);
+      clearTimeout(lastingTimer);
+      useScanStore.setState({ lasting: false });
       listening.then((stop) => stop()).catch(() => undefined);
     };
   }, []);

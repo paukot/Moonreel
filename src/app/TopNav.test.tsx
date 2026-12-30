@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks } from '../api/mocks';
+import { useScanStore } from '../features/local/scanStore';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
 import { pressPad } from '../test/pad';
@@ -112,4 +113,21 @@ it('goes to the page beside it on the shoulder buttons of a controller, around t
   await waitFor(() => expect(router.state.location.pathname).toBe('/history'));
   await pressPad('lb');
   await waitFor(() => expect(router.state.location.pathname).toBe('/watchlist'));
+});
+
+it('marks My Library while a scan runs, and has no more items for it', async () => {
+  installMocks();
+  openApp('/history');
+  await screen.findByRole('heading', { level: 1, name: 'History' });
+  const bar = screen.getByRole('navigation', { name: 'Main' });
+  const controls = () => [...bar.querySelectorAll('a, button')].map((control) => control.textContent);
+  const before = controls();
+
+  act(() => useScanStore.setState({ lasting: true }));
+
+  const mark = within(bar).getByTestId('scanning');
+  expect(mark.closest('a')?.textContent).toBe('My Library');
+  expect(controls()).toEqual(before);
+  act(() => useScanStore.setState({ lasting: false }));
+  expect(within(bar).queryByTestId('scanning')).toBeNull();
 });
