@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Relation } from '../../api/bindings/Relation';
 import type { TitleLanguage } from '../../api/bindings/TitleLanguage';
-import { coverUrl } from '../../api/images';
+import { coverOf, type PictureSource } from '../../api/images';
+import { Picture } from '../../components/Picture';
 import { Badge } from '../../components/ui/Badge';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { showTitle, titleLang } from '../../features/show/facts';
@@ -37,18 +38,24 @@ const FORMATS = {
 
 function RelationCover({ anilistId }: { anilistId: number }) {
   const [failed, setFailed] = useState(false);
-  let src: string | null = null;
+  let image: PictureSource | null = null;
   if (!failed) {
     try {
-      src = coverUrl(anilistId, 'large');
+      image = coverOf(anilistId);
     } catch {
-      src = null;
+      image = null;
     }
   }
   return (
     <span aria-hidden="true" className="block h-24 w-16 shrink-0 overflow-hidden bg-surface-3 2xl:h-28 2xl:w-20">
-      {src && (
-        <img src={src} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailed(true)} />
+      {image && (
+        <Picture
+          image={image}
+          width={{ base: 16, '2xl': 20 }}
+          lazy
+          className="size-full"
+          onFail={() => setFailed(true)}
+        />
       )}
     </span>
   );

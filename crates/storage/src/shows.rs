@@ -176,12 +176,27 @@ pub struct StoredShow {
     pub detail: bool,
 }
 
+/// What a list says of a show.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct KnownShow {
+    /// None while AniList has not filled the row.
+    pub stored: Option<StoredShow>,
+    /// The name kept for it, or else the one its source gives it.
+    pub name: Option<String>,
+}
+
 /// Which of a show's pictures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picture {
+    /// The larger of AniList's two, where it has both.
     Cover,
-    CoverExtraLarge,
     Banner,
+}
+
+/// The bind of `IN (SELECT value FROM json_each(?))`: one text for any number of shows, so the
+/// statement stays the same.
+pub(crate) fn id_list(ids: &[AnilistId]) -> String {
+    json(ids)
 }
 
 /// The condition that leaves a flagged show out of a list, for the column that names the
@@ -327,6 +342,42 @@ impl Database {
         Ok(row.map(|row| stored_show(id, &row)).transpose()?)
     }
 
+    /// What is known of these shows, in one query however many they are.
+    pub async fn known_shows(
+        &self,
+        ids: &[AnilistId],
+    ) -> Result<HashMap<AnilistId, KnownShow>, StorageError> {
+        let rows = sqlx::query(
+            "SELECT j.value AS id, s.*,
+                    (SELECT r.source_title FROM source_refs AS r WHERE r.anilist_id = j.value
+                     ORDER BY r.updated_at DESC LIMIT 1) AS source_title
+             FROM (SELECT DISTINCT value FROM json_each(?)) AS j
+             LEFT JOIN shows AS s ON s.anilist_id = j.value",
+        )
+        .bind(id_list(ids))
+        .fetch_all(self.reader())
+        .await?;
+        let mut known = HashMap::with_capacity(rows.len());
+        for row in rows {
+            let id = AnilistId(row.try_get("id")?);
+            let fetched_at: Option<i64> = row.try_get("fetched_at")?;
+            let stored = match fetched_at {
+                Some(at) if at > 0 => Some(stored_show(id, &row)?),
+                _ => None,
+            };
+            let kept: Option<String> = row.try_get("title_romaji")?;
+            let show = KnownShow {
+                stored,
+                name: match kept {
+                    Some(title) => Some(title),
+                    None => row.try_get("source_title")?,
+                },
+            };
+            known.insert(id, show);
+        }
+        Ok(known)
+    }
+
     /// The AniList ID of every show whose MyAnimeList ID is known. Where AniList gives one
     /// MyAnimeList ID to several shows, the lowest AniList ID stands.
     pub async fn anilist_ids_by_mal_id(&self) -> Result<HashMap<MalId, AnilistId>, StorageError> {
@@ -402,9 +453,8 @@ impl Database {
         picture: Picture,
     ) -> Result<Option<String>, StorageError> {
         let query = match picture {
-            Picture::Cover => "SELECT cover_url FROM shows WHERE anilist_id = ?",
-            Picture::CoverExtraLarge => {
-                "SELECT cover_url_extra_large FROM shows WHERE anilist_id = ?"
+            Picture::Cover => {
+                "SELECT coalesce(cover_url_extra_large, cover_url) FROM shows WHERE anilist_id = ?"
             }
             Picture::Banner => "SELECT banner_url FROM shows WHERE anilist_id = ?",
         };

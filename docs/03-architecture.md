@@ -275,20 +275,30 @@ else, and an address with a query is refused.
 
 | Address | What it is | Where it comes from |
 |---|---|---|
-| `cover/<anilist id>/large` | The poster of a card | AniList's CDN, by way of the picture cache |
-| `cover/<anilist id>/extra_large` | The poster of a show page | The same |
-| `banner/<anilist id>` | The wide picture of a show | The same |
-| `anilist-asset/<path>` | A character's or staff member's portrait, the cover of a recommendation | `https://s4.anilist.co/<path>`; a path with `..` or a backslash is refused |
-| `episode-thumb/<file id>` | A frame of a local episode | Made by `ffmpeg` from the file, 320 px wide, about two and a half minutes in |
+| `cover/<anilist id>/<width>` | The poster of a show, 160, 240, 320 or 480 px wide | AniList's CDN, by way of the picture cache |
+| `banner/<anilist id>/<width>` | The wide picture of a show, 960 or 1920 px wide | The same |
+| `anilist-asset/<path>` | A character's or staff member's portrait, the cover of a recommendation, as it is | `https://s4.anilist.co/<path>`; a path with `..` or a backslash is refused |
+| `episode-thumb/<file id>/<width>` | A frame of a local episode, 320 or 640 px wide | Made by `ffmpeg` from the file, about two and a half minutes in |
 
-- The address is written in one place, `src/api/images.ts`.
-- A picture is fetched once, at most 8 MB, and kept in `<cache>/images/`. The cache is
-  held under `storage.image_cache_mb` (500 MB by default).
+- The addresses are written in one place, `src/api/images.ts`, and drawn by one component,
+  `src/components/Picture.tsx`. It offers all widths of a picture and says how wide its box
+  is, and the WebView asks for the one that fits.
+- A picture is fetched once, at most 8 MiB, in the largest size AniList has. The narrower
+  ones are made from that file when they are first asked for, as JPEG, four at a time and
+  away from the threads that answer commands
+  ([G86](17-decisions.md)). One that is not wider than what is asked for, has see-through
+  parts or cannot be decoded (AVIF) is answered as it is.
+- Every file lies in `<cache>/images/` and counts towards `storage.image_cache_mb` (500 MiB
+  by default), portraits, frames and the narrower ones too
+  ([07](07-data-and-storage.md#caches-and-their-limits)).
+- An answer may be kept for a year (`max-age=31536000, immutable`). The WebView keeps it in
+  memory and asks once for each address while the app runs
+  ([S25](appendix-b-open-spikes.md#s25-caching-of-moonreel-img)), so a cover that AniList
+  has changed is seen from the next start on.
 - A picture that cannot be had is a 404: the page shows its placeholder, and the next
   visit tries again.
-- A frame thumbnail is made on first use and kept in `<cache>/images/ep-thumbs/`. At most
-  three are made at a time, each with 15 s to finish. The video is only read. Without
-  `ffmpeg` there is no thumbnail, and nothing else is missing.
+- At most three frames are made at a time, each with 15 s to finish. The video is only
+  read. Without `ffmpeg` there is no thumbnail, and nothing else is missing.
 
 ## Security model
 
@@ -358,6 +368,9 @@ path segment, credentials in a URL go, and the home folder becomes `~`. Search t
 show titles are written at `debug` only. The diagnostics bundle is scrubbed once more,
 because it is meant to be attached to a public report
 ([10](10-errors-and-recovery.md#logs)).
+
+Three lines at `info` say how the start went, each with the milliseconds since the program
+began: the database is open, the first command is answered, the window is shown.
 
 ## Core types (`crates/common`)
 

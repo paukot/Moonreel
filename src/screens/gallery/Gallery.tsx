@@ -501,18 +501,18 @@ export function Gallery() {
 
       {(['default', 'large'] as const).map((cardSize) => (
         <Section key={cardSize} name={`Poster card ${cardSize}`}>
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={art} />
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={art} progress={0.6} />
+          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={{ src: art }} />
+          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={{ src: art }} progress={0.6} />
           <PosterCard
             size={cardSize}
             title={data.title}
-            image={art}
+            image={{ src: art }}
             badge={{ icon: <Info className="size-4" />, label: data.badge }}
           />
           <PosterCard
             size={cardSize}
             title={data.title}
-            image={art}
+            image={{ src: art }}
             badge={{
               icon: <Info className="size-4" />,
               label: data.badge,
@@ -525,8 +525,8 @@ export function Gallery() {
       ))}
 
       <Section name="Wide card">
-        <WideCard title={data.title} facts={data.facts} image={art} onClick={() => {}} />
-        <WideCard title={data.title} facts={data.facts} image={art} progress={0.6} onClick={() => {}} />
+        <WideCard title={data.title} facts={data.facts} image={{ src: art }} onClick={() => {}} />
+        <WideCard title={data.title} facts={data.facts} image={{ src: art }} progress={0.6} onClick={() => {}} />
         <WideCard title={data.title} facts={data.facts} onClick={() => {}} />
         <WideCardSkeleton />
       </Section>
@@ -534,7 +534,7 @@ export function Gallery() {
       <Section name="Rail">
         <div className="flex w-full min-w-0 flex-col gap-6">
           <Rail id="gallery" title={data.title} to="/dev/gallery" items={RAIL} keyOf={String}>
-            {() => <PosterCard title={data.title} facts={data.facts} image={art} />}
+            {() => <PosterCard title={data.title} facts={data.facts} image={{ src: art }} />}
           </Rail>
           <Rail id="gallery-empty" title={data.short} items={[]} keyOf={String} empty={data.sentence}>
             {() => null}

@@ -8,7 +8,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { commands } from '../../api/commands';
 import { ASKED_ANEW } from '../../app/lifetimes';
-import { coverUrl } from '../../api/images';
+import { coverOf } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { focusSearch } from '../../app/search';
 import { LoadError } from '../../components/LoadError';
@@ -164,7 +164,7 @@ function Grid({ shows }: { shows: ShowInfo[] }) {
             title={title}
             lang={titleLang(title)}
             facts={cardFacts(info)}
-            image={info.poster ? coverUrl(info.anilist_id, 'large') : undefined}
+            image={info.poster ? coverOf(info.anilist_id) : undefined}
             color={info.cover_color ?? undefined}
             badge={
               local && local.availability.has_files

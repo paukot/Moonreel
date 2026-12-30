@@ -10,13 +10,14 @@ import type { ShowInfo } from '../api/bindings/ShowInfo';
 import type { WantedShow } from '../api/bindings/WantedShow';
 import { commands } from '../api/commands';
 import { ASKED_ANEW } from '../app/lifetimes';
-import { coverUrl } from '../api/images';
+import { coverOf, type PictureSource } from '../api/images';
 import { toIpcError } from '../api/ipc';
 import { errorText } from '../app/errorText';
 import { useSettings } from '../app/queries';
 import { cardFacts, showTitle, titleLang } from '../features/show/facts';
 import { useRematch } from '../features/show/useRematch';
 import { Facts } from './Facts';
+import { Picture } from './Picture';
 import { LoadError } from './LoadError';
 import { Button } from './ui/Button';
 import { Dialog, DialogClose } from './ui/Dialog';
@@ -32,7 +33,7 @@ interface Choice {
   value: string;
   title: string;
   facts?: readonly string[];
-  image?: string;
+  image?: PictureSource | null;
   current: boolean;
   pick: Rematch;
 }
@@ -269,7 +270,7 @@ function Choices({
         value: choice.value,
         label: (
           <span className="flex min-w-0 items-center gap-3 py-1">
-            {choice.image !== undefined && <Thumb src={choice.image} />}
+            {choice.image !== undefined && <Thumb image={choice.image} />}
             <span className="min-w-0">
               <span lang={titleLang(choice.title)} className="block">
                 {choice.title}
@@ -289,11 +290,13 @@ function Choices({
 }
 
 /** A small poster beside a choice, which its title names. */
-function Thumb({ src }: { src: string }) {
+function Thumb({ image }: { image: PictureSource | null }) {
   const [failed, setFailed] = useState(false);
   return (
     <span aria-hidden="true" className="h-15 w-10 shrink-0 overflow-hidden rounded-sm bg-surface-3">
-      {src && !failed && <img src={src} alt="" className="size-full object-cover" onError={() => setFailed(true)} />}
+      {image && !failed && (
+        <Picture image={image} width={{ base: 10 }} className="size-full" onFail={() => setFailed(true)} />
+      )}
     </span>
   );
 }
@@ -334,7 +337,7 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
     value: String(info.anilist_id),
     title: title(info),
     facts: cardFacts(info),
-    image: info.poster ? coverUrl(info.anilist_id, 'large') : '',
+    image: info.poster ? coverOf(info.anilist_id) : null,
     current: 'anilist' in show && info.anilist_id === show.anilist,
     pick: { anilist: info.anilist_id },
   }));

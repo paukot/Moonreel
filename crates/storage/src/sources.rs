@@ -347,16 +347,6 @@ impl Database {
         Ok(query.fetch_optional(self.reader()).await?)
     }
 
-    /// The title a show is searched by when its source has given none.
-    pub async fn show_title(&self, id: AnilistId) -> Result<Option<String>, StorageError> {
-        let title: Option<Option<String>> =
-            sqlx::query_scalar("SELECT title_romaji FROM shows WHERE anilist_id = ?")
-                .bind(id.0)
-                .fetch_optional(self.reader())
-                .await?;
-        Ok(title.flatten())
-    }
-
     /// Gives every fallback result without an AniList ID its local ID, in the same order. The
     /// same result of the same search keeps the one it had.
     pub async fn remember_unmatched(

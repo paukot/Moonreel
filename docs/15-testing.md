@@ -103,7 +103,9 @@ HTTP is answered by a mock server on the same machine (`wiremock`).
   each kind of answer.
 - **The rate limiter**, on a paused clock, as [08](08-metadata-and-trackers.md#rate-limit)
   has it.
-- **Caches:** shows, the lists of Home, pictures, and their lifetimes.
+- **Caches:** shows, the lists of Home, pictures and the narrower ones made of them, and
+  their lifetimes.
+- **What a list costs** (`queries_test.rs`): 200 shows take as many queries as two.
 - **Lists and search results**, and **which show a file is**
   ([08](08-metadata-and-trackers.md#which-show-a-file-is)).
 - **AniSkip client:** found, not found, an error, a time-out; nothing asked while the

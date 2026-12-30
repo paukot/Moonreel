@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LocalMediaFile } from '../../api/bindings/LocalMediaFile';
+import type { PictureSource } from '../../api/images';
 import { commands } from '../../api/commands';
 import { uncovered } from '../../components/uncovered';
 import { EpisodeRow } from '../../components/EpisodeRow';
@@ -53,7 +54,7 @@ export function EpisodesSection({
   status: ReactNode;
   episodes: EpisodeNumber[] | undefined;
   /** Optional map of episode number to 16:9 frame preview URL. */
-  thumbnails?: ReadonlyMap<EpisodeNumber, string>;
+  thumbnails?: ReadonlyMap<EpisodeNumber, PictureSource>;
   /** Optional map of episode number to AniList/Kitsu title & synopsis. */
   episodeDetails?: ReadonlyMap<EpisodeNumber, { title?: string | null; synopsis?: string | null }>;
   /** Optional map of episode number to all local files (for variants & Reveal in Folder). */
@@ -272,7 +273,7 @@ function List({
 }: Actions & {
   show: string;
   episodes: EpisodeNumber[];
-  thumbnails?: ReadonlyMap<EpisodeNumber, string>;
+  thumbnails?: ReadonlyMap<EpisodeNumber, PictureSource>;
   episodeDetails?: ReadonlyMap<EpisodeNumber, { title?: string | null; synopsis?: string | null }>;
   filesByEpisode?: ReadonlyMap<EpisodeNumber, readonly LocalMediaFile[]>;
   saved: readonly CatalogEpisode[];

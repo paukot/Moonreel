@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useState, type ReactNode } from 'react';
+import type { PictureSource } from '../../api/images';
 import { BehindBar } from '../../components/BehindBar';
+import { Picture } from '../../components/Picture';
 import { cn } from '../../components/ui/cn';
 
 /**
@@ -18,8 +20,8 @@ export function Header({
   synopsis,
 }: {
   art?: string;
-  banner?: string;
-  poster?: string;
+  banner?: PictureSource;
+  poster?: PictureSource;
   /** AniList's colour of the poster, behind it while it loads. */
   color?: string;
   /** Told whether a picture is behind them, as are the actions. */
@@ -30,7 +32,7 @@ export function Header({
   // The addresses that failed, so that a new one is tried and no old one again.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const fail = (address: string) => setFailed((before) => new Set(before).add(address));
-  const usable = (address: string | undefined) => (address && !failed.has(address) ? address : undefined);
+  const usable = (image: PictureSource | undefined) => (image && !failed.has(image.src) ? image : undefined);
   const wide = usable(banner);
   const shown = usable(poster);
 
@@ -41,7 +43,7 @@ export function Header({
           aria-hidden="true"
           className="relative -mx-(--page-padding) -mt-(--page-top) h-52 overflow-hidden bg-surface-2 sm:h-64 xl:h-80 2xl:h-96"
         >
-          <img src={wide} alt="" className="size-full object-cover" onError={() => fail(wide)} />
+          <Picture image={wide} width="window" className="size-full" onFail={() => fail(wide.src)} />
           <div className="absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-canvas via-canvas/55 to-transparent" />
           <BehindBar />
         </div>
@@ -64,7 +66,13 @@ export function Header({
             style={shown ? { backgroundColor: color } : undefined}
           >
             {shown ? (
-              <img src={shown} alt="" className="size-full object-cover" onError={() => fail(shown)} />
+              <Picture
+                image={shown}
+                // From `lg` on it fills its column of the grid.
+                width={{ base: 37, sm: 44, lg: 56, xl: 62, '2xl': 70 }}
+                className="size-full"
+                onFail={() => fail(shown.src)}
+              />
             ) : (
               art && <span className="line-clamp-4 p-3 text-center text-label wrap-anywhere">{art}</span>
             )}

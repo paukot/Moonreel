@@ -312,20 +312,17 @@ pub async fn local_availability(
     crate::error::guarded(async {
         let db = state.database()?;
         let map = db.local_availability_map().await?;
-        let mut out = Vec::with_capacity(map.len());
-        for (anilist_id, availability) in map {
-            let info = db
-                .show(anilist_id)
-                .await
-                .ok()
-                .flatten()
-                .map(|stored| ShowInfo::from(stored.data));
-            out.push(LocalShowSummary {
+        let ids: Vec<AnilistId> = map.keys().copied().collect();
+        let mut known = db.known_shows(&ids).await?;
+        let summaries = map.into_iter().map(|(anilist_id, availability)| {
+            let stored = known.remove(&anilist_id).and_then(|show| show.stored);
+            LocalShowSummary {
                 anilist_id,
                 availability,
-                info,
-            });
-        }
+                info: stored.map(|stored| stored.data.into()),
+            }
+        });
+        let mut out: Vec<LocalShowSummary> = summaries.collect();
         out.sort_by_key(|entry| entry.anilist_id);
         Ok(out)
     })

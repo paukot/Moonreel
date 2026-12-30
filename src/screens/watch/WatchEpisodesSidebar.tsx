@@ -5,7 +5,8 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowUpDown, Check, LayoutGrid, List } from 'lucide-react';
 import { memo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { episodeThumbUrl } from '../../api/images';
+import { frameOf, type PictureSource } from '../../api/images';
+import { Picture } from '../../components/Picture';
 import { cn } from '../../components/ui/cn';
 import { IconButton } from '../../components/ui/IconButton';
 import { sendPlayer } from '../../features/player/play';
@@ -23,28 +24,25 @@ export interface WatchEpisodeEntry {
   watched: boolean;
 }
 
-function safeThumb(fileId: number): string | null {
+function safeThumb(fileId: number): PictureSource | null {
   try {
-    return episodeThumbUrl(fileId);
+    return frameOf(fileId);
   } catch {
     return null;
   }
 }
 
-function EpisodeThumb({ fileId, fallback }: { fileId: number; fallback: string | null }) {
+function EpisodeThumb({ fileId, fallback }: { fileId: number; fallback: PictureSource | null }) {
   const [failed, setFailed] = useState(false);
-  const src = failed ? fallback : (safeThumb(fileId) ?? fallback);
-  if (!src) return null;
+  const image = failed ? fallback : (safeThumb(fileId) ?? fallback);
+  if (!image) return null;
   return (
-    <img
-      src={src}
-      alt=""
-      aria-hidden="true"
-      loading="lazy"
-      onError={() => {
-        if (!failed) setFailed(true);
-      }}
-      className="size-full object-cover"
+    <Picture
+      image={image}
+      width={{ base: 28, '2xl': 36, wide: 42 }}
+      lazy
+      onFail={() => setFailed(true)}
+      className="size-full"
     />
   );
 }
@@ -60,7 +58,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
 }: {
   episodes: readonly WatchEpisodeEntry[];
   currentEpisode: string;
-  fallbackThumb: string | null;
+  fallbackThumb: PictureSource | null;
   reversed: boolean;
   gridView: boolean;
   onToggleReversed: () => void;
@@ -135,7 +133,7 @@ function EpisodeListItem({
 }: {
   ep: WatchEpisodeEntry;
   current: boolean;
-  fallbackThumb: string | null;
+  fallbackThumb: PictureSource | null;
 }) {
   const { t } = useTranslation('player');
   return (
@@ -182,7 +180,7 @@ function EpisodeListView({
 }: {
   episodes: readonly WatchEpisodeEntry[];
   currentEpisode: string;
-  fallbackThumb: string | null;
+  fallbackThumb: PictureSource | null;
 }) {
   if (episodes.length <= VIRTUALIZE_THRESHOLD) {
     return (
@@ -207,7 +205,7 @@ function VirtualizedEpisodeListView({
 }: {
   episodes: readonly WatchEpisodeEntry[];
   currentEpisode: string;
-  fallbackThumb: string | null;
+  fallbackThumb: PictureSource | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
 

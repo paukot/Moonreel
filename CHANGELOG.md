@@ -24,9 +24,14 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 - Settings has a page for updates, and the Players page chooses the default player.
 - The app starts with less to load: each page is loaded when you open it, or when you point at
   its link. Long rows and grids do less work while you scroll.
+- Pictures are loaded in the size they are shown at, and fade in once they are there. Home, the
+  library and the watchlist open faster with many shows.
+- The limit on the picture cache also counts portraits and the frames of your episodes. Clearing the
+  cache removes them too.
 
 ### Fixed
 
+- The frame of an episode is made again after its file has been replaced.
 - Syncing no longer overwrites a list on AniList or MyAnimeList: both lists are read before
   anything is written, and a list that did not change sends nothing.
 - Rewatch counts are no longer reset, scores are no longer cleared while their sync is off, and

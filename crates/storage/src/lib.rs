@@ -49,8 +49,8 @@ pub use progress::{
 pub use recovery::{Backup, newest_backup, restore_backup, start_fresh};
 pub use replace::{make_beside, put_in_place, remove_beside, write_replacing};
 pub use shows::{
-    CharacterEntry, EpisodeMetadata, EpisodeTitle, Picture, Recommendation, Relation, ShowData,
-    ShowDetailExtra, ShowTag, StaffEntry, StoredShow, TrailerInfo,
+    CharacterEntry, EpisodeMetadata, EpisodeTitle, KnownShow, Picture, Recommendation, Relation,
+    ShowData, ShowDetailExtra, ShowTag, StaffEntry, StoredShow, TrailerInfo,
 };
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};

@@ -2,6 +2,8 @@
 import { Check } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { PictureSource } from '../api/images';
+import { Picture } from './Picture';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
 import { Tooltip } from './ui/Tooltip';
@@ -14,7 +16,7 @@ export interface EpisodeRowProps {
   /** Optional 1-2 line episode synopsis from Kitsu. */
   synopsis?: string;
   /** Optional 16:9 episode frame preview image URL. */
-  thumbnail?: string;
+  thumbnail?: PictureSource;
   /** Such as "12:04 of 23:40". */
   facts?: string;
   watched?: boolean;
@@ -76,12 +78,12 @@ export function EpisodeRow({
             aria-hidden="true"
             className="relative block h-11 w-20 shrink-0 overflow-hidden rounded-sm bg-surface-3 2xl:h-15 2xl:w-27"
           >
-            <img
-              src={thumbnail}
-              alt=""
-              loading="lazy"
-              className="size-full object-cover"
-              onError={() => setThumbFailed(true)}
+            <Picture
+              image={thumbnail}
+              width={{ base: 20, '2xl': 27 }}
+              lazy
+              className="size-full"
+              onFail={() => setThumbFailed(true)}
             />
           </span>
         )}

@@ -34,7 +34,7 @@ need a Steam Deck or a graphics card that the build machine does not have.
 | [S21](#s21-small-api-facts) | AniSkip response shape; AniList token lifetime | The token lifetime is open | Stage D | Low |
 | [S23](#s23-end-to-end-driver) | Can the built app be driven end to end in CI? | Passed on a desktop; no flow can start today | Stage E | Low |
 | [S24](#s24-a-floating-bar-and-artwork) | Does a bar floating over the content leave focus clear, and does a picture behind a long grid scroll evenly? | Closed | | Medium |
-| [S25](#s25-caching-of-moonreel-img) | Does WebKitGTK cache a custom scheme's answers when told to? | Open | [Stage B](16-roadmap.md#stage-b-foundations) | Medium |
+| [S25](#s25-caching-of-moonreel-img) | Does WebKitGTK cache a custom scheme's answers when told to? | Closed | [Stage B](16-roadmap.md#stage-b-foundations) | Medium |
 | [S26](#s26-the-redirect-myanimelist-accepts) | Which redirect does MyAnimeList accept? | Open | Stage D | Medium |
 | [S27](#s27-view-transitions-in-the-linux-webview) | Does WebKitGTK run same-document view transitions smoothly on a Steam Deck? | Open | Stage E | Low |
 
@@ -464,6 +464,21 @@ going to another route and back, and after a reload.
 **If it asks again each time:** the host answers from memory for what was served lately,
 and the cost of one such answer is measured and given a limit
 ([15](15-testing.md#performance-checks)).
+
+**Result (2026-12-30): closed.** Passed. The host needs no memory of its own.
+
+WebKitGTK 2.54.6, in a small program that answers a scheme of its own and counts what it is
+asked for.
+
+| Shown again | Asked again |
+|---|---|
+| On the same page: while the first is still seen, after it was taken away, after 400 and after 3,000 other pictures | No, whatever the header says, none included |
+| After a reload of the page | Yes, all but the last one, also with `max-age` |
+| After going to another document | With `no-cache` yes, with `max-age` or without a header no |
+
+The routes of Moonreel are one document, so an address is asked for once while the app runs.
+What is kept is in memory only: the answers of a custom scheme are not written to disk, and
+the next start asks again. Not run on a Steam Deck.
 
 ## S26. The redirect MyAnimeList accepts
 

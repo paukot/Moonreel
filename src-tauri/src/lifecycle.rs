@@ -9,6 +9,7 @@ use tokio::sync::watch;
 
 use crate::background::{Background, Input, Step};
 use crate::restart::ThisProgram;
+use crate::start::StartClock;
 use crate::state::AppState;
 
 /// Tells [`Background`](crate::background::Background) what has happened, and does what follows.
@@ -158,6 +159,7 @@ pub fn page_is_drawn(app: &AppHandle) {
     {
         // Fails only if the window is already gone.
         let _ = window.show();
+        app.state::<StartClock>().window_is_shown();
     }
 }
 

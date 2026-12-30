@@ -105,9 +105,7 @@ pub async fn show(
             let cached = catalog.show(id).await?;
             let settings = state.settings();
             let source = database.latest_source(id).await?;
-            let title = catalog
-                .title(id, cached.info.as_ref(), source.as_ref())
-                .await?;
+            let title = catalog.stored_title(id).await?;
             let threshold = settings.watched_threshold;
             let episodes = database
                 .show_progress(id)

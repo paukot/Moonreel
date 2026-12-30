@@ -3,8 +3,6 @@
 //! The watchlist and the history, each row with what names its show. Both come from this
 //! computer alone and ask nobody.
 
-use std::collections::HashMap;
-
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::{HistoryCursor, LibraryCounts, LibraryEntry, LibraryStatus};
@@ -96,11 +94,12 @@ impl Catalog {
         let rows = self.database.library_list(status).await?;
         let ids: Vec<AnilistId> = rows.entries.iter().map(|row| row.anilist_id).collect();
         let up = self.database.up_next(&ids, unix_now()).await?;
-        let mut entries = Vec::new();
-        for (row, up) in rows.entries.into_iter().zip(up) {
+        let shows = self.home_shows(&ids).await?;
+        let entries = rows.entries.into_iter().zip(up).zip(shows);
+        let entries = entries.map(|((row, up), show)| {
             let next = up.next.filter(|next| next.listed);
-            entries.push(LibraryItem {
-                show: self.home_show(row.anilist_id).await?,
+            LibraryItem {
+                show,
                 added_at: row.entry.created_at,
                 last_watched_at: row.last_watched_at,
                 started: next.as_ref().is_some_and(|next| next.seconds > 0.0),
@@ -108,11 +107,11 @@ impl Catalog {
                 mode: up.mode,
                 new: up.new,
                 entry: row.entry.into(),
-            });
-        }
+            }
+        });
         Ok(LibraryList {
             counts: rows.counts,
-            entries,
+            entries: entries.collect(),
         })
     }
 
@@ -130,28 +129,20 @@ impl Catalog {
         let more = rows.len() > limit as usize;
         rows.truncate(limit as usize);
         let next = more.then(|| rows.last().map(|row| row.cursor())).flatten();
-        // A page is often of few shows.
-        let mut shows: HashMap<AnilistId, HomeShow> = HashMap::new();
-        let mut items = Vec::new();
-        for row in rows {
-            let show = match shows.get(&row.anilist_id) {
-                Some(show) => show.clone(),
-                None => {
-                    let show = self.home_show(row.anilist_id).await?;
-                    shows.insert(row.anilist_id, show.clone());
-                    show
-                }
-            };
-            items.push(HistoryItem {
-                id: row.id,
-                show,
-                episode: row.episode,
-                started_at: row.started_at,
-                seconds_watched: row.seconds_watched,
-                backend: row.backend,
-                mode: row.mode,
-            });
-        }
-        Ok(HistoryPage { items, next })
+        let ids: Vec<AnilistId> = rows.iter().map(|row| row.anilist_id).collect();
+        let shows = self.home_shows(&ids).await?;
+        let items = rows.into_iter().zip(shows).map(|(row, show)| HistoryItem {
+            id: row.id,
+            show,
+            episode: row.episode,
+            started_at: row.started_at,
+            seconds_watched: row.seconds_watched,
+            backend: row.backend,
+            mode: row.mode,
+        });
+        Ok(HistoryPage {
+            items: items.collect(),
+            next,
+        })
     }
 }

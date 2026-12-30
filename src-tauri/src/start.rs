@@ -3,7 +3,8 @@
 //! for it. Moonreel itself contacts nobody before the notice is accepted.
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::Once;
+use std::time::{Duration, Instant};
 
 use moonreel_common::time::unix_now;
 use moonreel_library::watcher::{DEFAULT_DEBOUNCE, LibraryWatcher};
@@ -20,6 +21,47 @@ use crate::updater;
 /// How often the wall clock is read for the end of `debug`: a timer does not count the time the
 /// computer slept.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
+
+/// Writes into the log when each step of the start was reached, in milliseconds since the
+/// program began. Each once: a page that is loaded again starts nothing.
+#[derive(Debug)]
+pub struct StartClock {
+    began: Instant,
+    database: Once,
+    answer: Once,
+    window: Once,
+}
+
+impl StartClock {
+    pub fn begin() -> Self {
+        Self {
+            began: Instant::now(),
+            database: Once::new(),
+            answer: Once::new(),
+            window: Once::new(),
+        }
+    }
+
+    pub fn database_is_open(&self) {
+        self.reached(&self.database, "the database is open");
+    }
+
+    /// `app_bootstrap`, which the page asks first.
+    pub fn first_command_is_answered(&self) {
+        self.reached(&self.answer, "the first command is answered");
+    }
+
+    pub fn window_is_shown(&self) {
+        self.reached(&self.window, "the window is shown");
+    }
+
+    fn reached(&self, step: &Once, what: &str) {
+        step.call_once(|| {
+            let ms = u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX);
+            tracing::info!(ms, "start: {what}");
+        });
+    }
+}
 
 /// `described`: the lists show something else, because AniList has described shows of theirs.
 pub fn go_on(state: &AppState, described: impl Fn() + Send + 'static) {

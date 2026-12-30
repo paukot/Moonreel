@@ -22,7 +22,7 @@ import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LocalMediaFile } from '../../api/bindings/LocalMediaFile';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
-import { bannerUrl, coverUrl, episodeThumbUrl } from '../../api/images';
+import { bannerOf, coverOf, frameOf, type PictureSource } from '../../api/images';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useBackends, useSettings } from '../../app/queries';
@@ -198,13 +198,13 @@ function Show({ show }: { show: WantedShow }) {
       )
     : [];
   const episodeThumbnails = useMemo(() => {
-    const map = new Map<EpisodeNumber, string>();
+    const map = new Map<EpisodeNumber, PictureSource>();
     for (const file of localFiles.data ?? []) {
       if (file.kind === 'extra') continue;
       const ep = file.episode ?? (file.kind === 'movie' ? '1' : null);
       if (ep && !map.has(ep)) {
         try {
-          map.set(ep, episodeThumbUrl(file.id));
+          map.set(ep, frameOf(file.id));
         } catch {
           // Image protocol may be unavailable in non-Tauri test environments.
         }
@@ -256,8 +256,8 @@ function Show({ show }: { show: WantedShow }) {
       ) : (
         <Header
           art={title}
-          banner={info?.banner ? bannerUrl(info.anilist_id) : undefined}
-          poster={info?.poster ? coverUrl(info.anilist_id, 'extra_large') : undefined}
+          banner={info?.banner ? bannerOf(info.anilist_id) : undefined}
+          poster={info?.poster ? coverOf(info.anilist_id) : undefined}
           color={info?.cover_color ?? undefined}
           synopsis={info?.synopsis ? <Synopsis text={info.synopsis} /> : undefined}
           words={(onPicture) => (

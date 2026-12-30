@@ -482,3 +482,31 @@ async fn what_the_engine_and_the_downloads_kept_goes_and_the_rest_stays() {
         assert_eq!(db.number(sql).await, count, "{sql}");
     }
 }
+
+#[tokio::test]
+async fn a_show_keeps_its_largest_cover_under_the_one_name() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..14]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO images (key, url, file, bytes, fetched_at, last_used_at) VALUES
+           ('cover:7:large', 'https://cdn/l', 'aa/l', 1, 5, 5),
+           ('cover:7:extra_large', 'https://cdn/x', 'aa/x', 2, 5, 6),
+           ('banner:7', 'https://cdn/b', 'aa/b', 3, 5, 7)",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..15]).await.unwrap();
+
+    for (sql, count) in [
+        ("SELECT count(*) FROM images", 2),
+        (
+            "SELECT count(*) FROM images WHERE key = 'cover:7' AND file = 'aa/x'",
+            1,
+        ),
+        ("SELECT count(*) FROM images WHERE key = 'banner:7'", 1),
+    ] {
+        assert_eq!(db.number(sql).await, count, "{sql}");
+    }
+}

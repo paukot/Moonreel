@@ -9,6 +9,7 @@ import type { ContinueCard } from '../../api/bindings/ContinueCard';
 import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } from '../../api/mocks/catalog';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { commands } from '../../api/commands';
+import { COMMAND_NAMES } from '../../api/commands.generated';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 import { pressAndFail, unreadable } from '../../test/retry';
@@ -52,6 +53,19 @@ it('has one show at the top and four rails: what is being watched, the season, w
   expect(cards(await rail('From your watchlist'))).toHaveLength(1);
   expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
   await expectAccessible();
+});
+
+it('shows what is on this computer after three answers of the host, whatever else it is still at', async () => {
+  const needed = ['app_bootstrap', 'settings_get_all'];
+  const never = () => new Promise(() => {});
+  const others = COMMAND_NAMES.filter((name) => !needed.includes(name)).map((name) => [name, never]);
+  const local = ({ part }: Record<string, unknown>) =>
+    part === 'local' ? { continue_watching: continueFixture(), planned: [homeShowFixture(3)] } : never();
+
+  open(undefined, { ...Object.fromEntries(others), catalog_home: local });
+
+  expect(await featured('The Lantern Keeper')).toBeTruthy();
+  expect(await rail('Continue watching')).toBeTruthy();
 });
 
 it('plays the episode of a show where it was left, and opens the page of one that waits', async () => {

@@ -133,16 +133,16 @@ lifetime. A list answer never makes a show page look fresh.
 
 ### Images
 
-`coverImage.extraLarge` is used on show pages, `large` on cards, `color` as the
-placeholder background while loading. Images are fetched by Rust, cached, and served to
-the page through `moonreel-img://` ([03](03-architecture.md#images)).
+`coverImage.extraLarge` is fetched, and `large` only for a show without one. `color` is the
+placeholder background while loading. Images are fetched by Rust, cached, made narrower, and
+served to the page through `moonreel-img://` ([03](03-architecture.md#images)).
 
 | Route | Serves |
 |---|---|
-| `cover/<id>/large`, `cover/<id>/extra_large` | The show's cover |
-| `banner/<id>` | The show's banner |
+| `cover/<id>/<width>` | The show's cover |
+| `banner/<id>/<width>` | The show's banner |
 | `anilist-asset/<path>` | A picture of a character, a member of staff or a recommended show, from `s4.anilist.co` |
-| `episode-thumb/<file id>` | One frame of a local video file, cut by `ffmpeg` where it is installed |
+| `episode-thumb/<file id>/<width>` | One frame of a local video file, cut by `ffmpeg` where it is installed |
 
 A picture is downloaded once, within 30 s, and kept only when it is at most 8 MiB and its
 content is JPEG, PNG, GIF, WebP or AVIF. A picture that fails is a 404 to the page, which

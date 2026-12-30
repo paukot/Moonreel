@@ -9,7 +9,8 @@ import type { CharacterEntry } from '../../api/bindings/CharacterEntry';
 import type { Recommendation } from '../../api/bindings/Recommendation';
 import type { StaffEntry } from '../../api/bindings/StaffEntry';
 import type { TitleLanguage } from '../../api/bindings/TitleLanguage';
-import { anilistAssetUrl, coverUrl } from '../../api/images';
+import { anilistPicture, coverOf, type PictureSource } from '../../api/images';
+import { Picture } from '../../components/Picture';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
@@ -24,7 +25,7 @@ const ROLES = {
 
 function Avatar({ url, className }: { url: string | null | undefined; className?: string }) {
   const [failed, setFailed] = useState(false);
-  const src = failed ? undefined : anilistAssetUrl(url);
+  const image = failed ? undefined : anilistPicture(url);
   return (
     <span
       aria-hidden="true"
@@ -32,8 +33,8 @@ function Avatar({ url, className }: { url: string | null | undefined; className?
         className ?? 'flex h-20 w-15 shrink-0 items-center justify-center overflow-hidden bg-surface-3 text-text-muted'
       }
     >
-      {src ? (
-        <img src={src} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailed(true)} />
+      {image ? (
+        <Picture image={image} width={{ base: 15 }} lazy className="size-full" onFail={() => setFailed(true)} />
       ) : (
         <User className="size-5 opacity-50" />
       )}
@@ -124,14 +125,14 @@ export function ShowStaff({ staff }: { staff: readonly StaffEntry[] }) {
 
 function RecPoster({ rec }: { rec: Recommendation }) {
   const [failed, setFailed] = useState(false);
-  let src: string | undefined;
+  let image: PictureSource | undefined;
   if (!failed) {
-    src = anilistAssetUrl(rec.cover_url);
-    if (!src) {
+    image = anilistPicture(rec.cover_url);
+    if (!image) {
       try {
-        src = coverUrl(rec.anilist_id, 'large');
+        image = coverOf(rec.anilist_id);
       } catch {
-        src = undefined;
+        image = undefined;
       }
     }
   }
@@ -141,8 +142,8 @@ function RecPoster({ rec }: { rec: Recommendation }) {
       className="relative block aspect-2/3 w-full overflow-hidden rounded-lg bg-surface-3"
       style={rec.cover_color ? { backgroundColor: rec.cover_color } : undefined}
     >
-      {src && (
-        <img src={src} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailed(true)} />
+      {image && (
+        <Picture image={image} width={{ base: 60 }} lazy className="size-full" onFail={() => setFailed(true)} />
       )}
     </span>
   );

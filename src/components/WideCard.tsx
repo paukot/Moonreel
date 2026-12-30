@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { PictureSource } from '../api/images';
+import { Picture } from './Picture';
 import { ProgressBar } from './ui/ProgressBar';
 import { Skeleton } from './ui/Skeleton';
 import { Tooltip } from './ui/Tooltip';
@@ -21,7 +23,7 @@ export function WideCard({
   lang?: string;
   /** The line below it, such as "Episode 7, 12 min left". */
   facts: string;
-  image?: string;
+  image?: PictureSource;
   /** AniList's colour of the poster, behind it while it loads. */
   color?: string;
   /** How far the episode was watched, from 0 to 1. */
@@ -32,7 +34,7 @@ export function WideCard({
   const id = useId();
   // Which address failed, so that a new one is tried again.
   const [failed, setFailed] = useState<string>();
-  const shown = image === failed ? undefined : image;
+  const shown = image?.src === failed ? undefined : image;
 
   return (
     <Tooltip label={title}>
@@ -51,11 +53,11 @@ export function WideCard({
           style={shown ? { backgroundColor: color } : undefined}
         >
           {shown && (
-            <img
-              src={shown}
-              alt=""
-              className="absolute inset-0 size-full object-cover"
-              onError={() => setFailed(shown)}
+            <Picture
+              image={shown}
+              width={{ base: 20, '2xl': 24 }}
+              className="absolute inset-0 size-full"
+              onFail={() => setFailed(shown.src)}
             />
           )}
         </span>

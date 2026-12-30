@@ -18,6 +18,8 @@ gio = "0.22"
 glib = "0.22"
 gtk = "0.19"
 hex = "0.4"
+# Makes posters and frames narrower. Only the kinds of picture that are taken, and no encoder but JPEG's.
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 insta = "1.49"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 # OS Secret Service keychain for tracker OAuth tokens (pure Rust crypto + zbus, no openssl/libdbus).

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { PictureSource } from '../api/images';
 import { CARD } from './card';
 import { Facts } from './Facts';
+import { Picture, type PictureWidth } from './Picture';
 import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
@@ -20,6 +22,11 @@ const widths = {
   default: 'w-37 xl:w-44 2xl:w-52 min-[2000px]:w-58 controller:w-46 controller:2xl:w-56',
   large: 'w-46 xl:w-52 2xl:w-60 min-[2000px]:w-66',
 };
+/** The same. A controller's cards need no other picture, except in a window too small for a sofa. */
+const pictures: Record<keyof typeof widths, PictureWidth> = {
+  default: { base: 37, xl: 44, '2xl': 52, wide: 58 },
+  large: { base: 46, xl: 52, '2xl': 60, wide: 66 },
+};
 
 export interface PosterCardProps {
   /** The show's title: data, never translated. */
@@ -28,7 +35,7 @@ export interface PosterCardProps {
   lang?: string;
   /** The line below it: "Ep 7 in 2 days", or several facts, such as the format and the year. */
   facts?: string | readonly string[];
-  image?: string;
+  image?: PictureSource;
   /** AniList's colour of the poster, behind it while it loads. */
   color?: string;
   size?: keyof typeof widths;
@@ -62,7 +69,7 @@ export function PosterCard({
   const own = lang && i18n.language;
   // Which address failed, so that a new one is tried again.
   const [failed, setFailed] = useState<string>();
-  const shown = image === failed ? undefined : image;
+  const shown = image?.src === failed ? undefined : image;
   const described = [badge && `${id}-badge`, facts.length > 0 && `${id}-facts`].filter(Boolean).join(' ');
 
   const action = badge?.action;
@@ -90,12 +97,12 @@ export function PosterCard({
           style={shown ? { backgroundColor: color } : undefined}
         >
           {shown ? (
-            <img
-              src={shown}
+            <Picture
+              image={shown}
+              width={pictures[size]}
               alt={title}
-              // Its words are not drawn on the colour while it loads: they stand below.
-              className="size-full object-cover text-transparent"
-              onError={() => setFailed(shown)}
+              className="size-full"
+              onFail={() => setFailed(shown.src)}
             />
           ) : (
             // The title again, where the art should be: the card's name already says it.

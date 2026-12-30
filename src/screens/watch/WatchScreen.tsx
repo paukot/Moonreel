@@ -9,9 +9,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { commands } from '../../api/commands';
-import { bannerUrl, coverUrl } from '../../api/images';
+import { bannerOf, coverOf, type PictureSource } from '../../api/images';
 import { isFullscreen, setFullscreen, toggleFullscreen } from '../../api/window';
 import { settingsQuery, useSettings } from '../../app/queries';
+import { Picture } from '../../components/Picture';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
 import { ContextMenu } from '../../components/ui/ContextMenu';
@@ -45,7 +46,7 @@ const SKIP_LABEL = {
   recap: 'skip.recap',
 } as const;
 
-function safeImg(fn: () => string): string | null {
+function safeImg(fn: () => PictureSource): PictureSource | null {
   try {
     return fn();
   } catch {
@@ -315,8 +316,8 @@ export function WatchScreen() {
   const showChrome = controlsVisible || paused || snapshot.state !== 'playing';
   const skipKey = snapshot.skip_offer ? SKIP_LABEL[snapshot.skip_offer.kind] : null;
   const info = catalog.data?.info;
-  const poster = anilistId !== null ? safeImg(() => coverUrl(anilistId, 'large')) : null;
-  const thumb = anilistId !== null ? safeImg(() => bannerUrl(anilistId)) : null;
+  const poster = anilistId !== null ? safeImg(() => coverOf(anilistId)) : null;
+  const thumb = anilistId !== null ? safeImg(() => bannerOf(anilistId)) : null;
   const facts = info ? cardFacts(info).join(' · ') : '';
 
   const stageOverlay = (
@@ -545,11 +546,9 @@ export function WatchScreen() {
             className={cn('flex flex-wrap items-start gap-4 rounded-xl border border-border/70 bg-surface-2 p-4', dim)}
           >
             {poster && (
-              <img
-                src={poster}
-                alt={snapshot.title}
-                className="h-24 w-16 shrink-0 rounded-lg bg-surface-3 object-cover 2xl:h-30 2xl:w-20"
-              />
+              <span className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-3 2xl:h-30 2xl:w-20">
+                <Picture image={poster} width={{ base: 16, '2xl': 20 }} alt={snapshot.title} className="size-full" />
+              </span>
             )}
             <div className="flex min-w-48 flex-1 flex-col gap-1">
               <h2 className="text-title text-text">

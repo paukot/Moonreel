@@ -45,12 +45,14 @@ use crate::folders::Folders;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::restart::ThisProgram;
+use crate::start::StartClock;
 use crate::state::{AppState, Places};
 
 /// Longer than a slow machine needs to draw the first screen.
 const GO_ON_AFTER: Duration = Duration::from_secs(5);
 
 pub fn run() -> tauri::Result<()> {
+    let clock = StartClock::begin();
     let builder = tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
         .plugin(tauri_plugin_single_instance::init(|app, args, _folder| {
@@ -161,7 +163,7 @@ pub fn run() -> tauri::Result<()> {
             }
         })
         .on_window_event(lifecycle::on_window_event)
-        .setup(|app| Ok(start(app)?))
+        .setup(|app| Ok(start(app, clock)?))
         .build(tauri::generate_context!())?;
     let ended = Arc::new(OnceLock::new());
     let at_exit = ended.clone();
@@ -214,7 +216,7 @@ fn go_on_if_the_page_does_not_report(window: Window) {
 /// The start-up order of docs/03-architecture.md: storage, settings, the catalog, the player,
 /// then the window. An error returned here ends the app without a window, so a storage failure
 /// is kept in the state for the page to show.
-fn start(app: &mut App) -> tauri::Result<()> {
+fn start(app: &mut App, clock: StartClock) -> tauri::Result<()> {
     let overrides = overrides::read(|name| std::env::var_os(name));
     // Before anything could put another file in its place.
     let this_program = ThisProgram::read(&overrides);
@@ -263,12 +265,14 @@ fn start(app: &mut App) -> tauri::Result<()> {
         version,
         logging,
     ));
+    clock.database_is_open();
     state.start_catalog(paths.images(), &overrides);
     state.start_updater(&overrides);
     let told = tauri::async_runtime::block_on(state.start_services(places));
     app.manage(state);
     app.manage(folders);
     app.manage(this_program);
+    app.manage(clock);
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         start::keep_debug_bounded(&handle.state::<AppState>()).await;

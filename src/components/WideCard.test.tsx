@@ -11,7 +11,7 @@ const card = () => screen.getByRole('button', { name: TITLE });
 it('is one button, named by the title and described by the facts', async () => {
   const onClick = vi.fn();
   const user = userEvent.setup();
-  render(<WideCard title={TITLE} facts="Episode 7" image="/art.svg" progress={0.5} onClick={onClick} />);
+  render(<WideCard title={TITLE} facts="Episode 7" image={{ src: '/art.svg' }} progress={0.5} onClick={onClick} />);
 
   await user.tab();
   await user.keyboard('{Enter}');
@@ -25,12 +25,12 @@ it('is one button, named by the title and described by the facts', async () => {
 
 it('leaves out a poster that fails, and tries a new one', () => {
   const { container, rerender } = render(
-    <WideCard title={TITLE} facts="Episode 7" image="/gone.jpg" onClick={vi.fn()} />,
+    <WideCard title={TITLE} facts="Episode 7" image={{ src: '/gone.jpg' }} onClick={vi.fn()} />,
   );
   fireEvent.error(container.querySelector('img')!);
   expect(container.querySelector('img')).toBeNull();
 
-  rerender(<WideCard title={TITLE} facts="Episode 7" image="/art.svg" onClick={vi.fn()} />);
+  rerender(<WideCard title={TITLE} facts="Episode 7" image={{ src: '/art.svg' }} onClick={vi.fn()} />);
   expect(container.querySelector('img')?.getAttribute('src')).toBe('/art.svg');
 });
 

@@ -307,6 +307,7 @@ goes in the change that builds it. A missing number is in the
 | G83 | The interface gets no library for animation, charts, carousels or dragging. Bars and heat maps are plain elements. A new crate has to pass the checks for a new dependency | Each would add to what is loaded at every start, for something the platform can do. It also keeps G44 | 19 |
 | G84 | The documents describe the app as it is, and change in the same commit as the code. What is still to come stands in the roadmap, as `planned` in the feature list, and as *Planned* in this table and in `DESIGN.md`, and nowhere else. `DESIGN.md` is among them since 2026-12-30: the look of a component is settled there before it is built | A document that is known to be wrong is worse than a missing one, and a promise that reads like a fact is wrong | 01, 16, DESIGN.md |
 | G85 | Limits on the size of what is built are checked in CI. *Planned.* Limits on time and memory are measured by a script and written down for each release | A shared CI machine cannot time a frame honestly | 15, 19 |
+| G86 | One original of each picture is kept, the largest AniList has, and the host makes the narrower ones from it with the `image` crate, as JPEG | Decoding a poster of 460 px for a card of 148 px costs time and memory on every card. AniList's own smaller cover is a second download and still not the size of the card. WebP would be smaller, and the crate writes it without loss only | 03, 07, 19 |
 
 ## Retired design decisions
 

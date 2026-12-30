@@ -26,9 +26,8 @@ Paths come from Tauri's path API with the bundle identifier `dev.moonreel.client
   logs/moonreel.log.<date>       one file per day, the newest seven kept
   WebKitCache/, storage/, …      what the WebView keeps for itself
 <cache>/
-  images/<2 hex>/<sha256>        covers and banners, named by the hash of their address
-  images/assets/<sha256>         character, staff and recommendation pictures
-  images/ep-thumbs/<file id>.jpg one frame of a local video file
+  images/<2 hex>/<sha256>        pictures of AniList, frames of local videos, and the narrower
+                                 ones made of them
   moonreel-scratch/              working folder for the version checks of players
   sockets/                       player sockets, only where there is no runtime folder
 ```
@@ -116,13 +115,15 @@ data".
 
 ## Schema
 
-The schema as the 14 migrations leave it: 20 tables. Columns that a later migration
+The schema as the 15 migrations leave it: 20 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only two foreign keys
 exist, both in the local library; no table refers to `shows`.
 
 Migration 14 dropped five tables of version 0.1: `engine_packs`, `engine_manifest`,
 `engine_health`, `downloads` and `download_files`. It touches no file on disk.
+Migration 15 added three indexes for the lists, and gave each show one cover in `images`
+where there were two.
 
 ### Catalog
 
@@ -156,6 +157,7 @@ CREATE TABLE shows (
   detail_extra_json TEXT                           -- JSON object, see below
 );
 CREATE INDEX shows_mal ON shows(mal_id);
+CREATE INDEX shows_flagged ON shows(anilist_id) WHERE is_adult;
 
 -- Episode titles, synopses and air dates from Kitsu.
 CREATE TABLE episode_metadata (
@@ -168,9 +170,9 @@ CREATE TABLE episode_metadata (
   PRIMARY KEY (anilist_id, episode_number)
 );
 
--- Bookkeeping of the cover and banner files in the image cache.
+-- Bookkeeping of the files in the image cache.
 CREATE TABLE images (
-  key          TEXT PRIMARY KEY,                   -- 'cover:<id>:large', 'cover:<id>:extra_large', 'banner:<id>'
+  key          TEXT PRIMARY KEY,                   -- 'cover:<id>', 'banner:<id>', 'asset:<sha256>', 'frame:<file id>'; one made of it ends in ':<width>'
   url          TEXT NOT NULL,
   file         TEXT NOT NULL,                      -- relative path in the image cache, with '/'
   bytes        INTEGER NOT NULL,
@@ -223,6 +225,7 @@ CREATE TABLE watch_progress (
   PRIMARY KEY (anilist_id, episode)
 );
 CREATE INDEX watch_progress_recent ON watch_progress(updated_at DESC);
+CREATE INDEX watch_progress_show ON watch_progress(anilist_id, updated_at);
 
 -- One row per sitting, written when the sitting ends.
 CREATE TABLE history_events (
@@ -250,6 +253,7 @@ CREATE TABLE library_entries (
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL                    -- last change made here; drives sync
 );
+CREATE INDEX library_entries_status ON library_entries(status);
 
 -- Shows the user removed from Continue watching.
 CREATE TABLE continue_hidden (
@@ -603,13 +607,12 @@ A stored time that lies in the future counts as old: the clock was changed.
 | Home lists | `catalog.home_cache` in `settings` (the show IDs of each list and when it was fetched), `shows` | 1 h (trending), 6 h (season); a new season is out of date at once | |
 | Episode titles, synopses, air dates | `episode_metadata` | 7 days, by the oldest row of the show | All rows of a show are replaced together |
 | Skip times | `skip_times` | 30 days when segments were found, 1 day when none | |
-| Covers and banners | `images` and `<cache>/images/` | No expiry; a picture is used while its address is the show's current one | `storage.image_cache_mb` (in MiB, default 500): when a new picture goes over it, the least recently used go. No single picture over 8 MiB. At start, files that no row names are deleted |
-| Character, staff and recommendation pictures | `<cache>/images/assets/` | No expiry | None. No picture over 8 MiB |
-| Frames of local videos | `<cache>/images/ep-thumbs/` | No expiry; not made again when the file changes | None |
+| Pictures: covers, banners, portraits, frames of local videos, and the narrower ones made of them | `images` and `<cache>/images/` | No expiry; a cover or banner is used while its address is the show's current one, a frame while the file has its size and time of change | `storage.image_cache_mb` (in MiB, default 500): when a new picture goes over it, the least recently used go. No single picture over 8 MiB. At start, files that no row names are deleted |
 
-- The two folders `assets/` and `ep-thumbs/` have no rows in `images`. The limit, the
-  sweep at start and "Clear image cache" pass over them; only "Delete all data" removes
-  them.
+- A narrower picture goes with the one it was made of when that one is replaced, and on its
+  own when it was not used for the longest time.
+- Version 0.1 kept portraits in `images/assets/` and frames in `images/ep-thumbs/`, without
+  rows. The sweep at start removes them.
 - A stale answer stays in use while the service cannot be reached: the show page, the Home
   lists and the episode titles show what is stored, however old. Skip times are the
   exception: a stored answer past its lifetime is not used.
@@ -715,7 +718,7 @@ README.
 
 | Action | Removes | Stays |
 |---|---|---|
-| Clear image cache (`app_reset`, `image_cache`) | Every `images` row and its file | `images/assets/`, `images/ep-thumbs/` |
+| Clear image cache (`app_reset`, `image_cache`) | Every `images` row and its file | |
 | Clear metadata cache (`app_reset`, `metadata_cache`) | `shows` rows that the watchlist, positions and history do not name, whatever their age; `catalog.home_cache`; `skip_times` | Stubs, `episode_metadata`, pictures, recent searches, the local library, the tracker tables, the leftover tables of version 0.1 |
 | Reset all settings (`settings_reset`) | Every key the page may set, those without a control among them | Internal keys, so the setup does not come back; the two keys only the host sets |
 | Delete all Moonreel data (`app_reset`, `everything`) | The data, cache and log folders, the window-state file and the configuration folder once empty, the players' sockets and their folder once empty | The user's media folders, files the user saved through a dialog, keychain entries, folders of another identifier, the program |
@@ -749,12 +752,12 @@ The guard (`moonreel_storage::DeleteAll`):
    | Folder | What goes |
    |---|---|
    | Data | The files whose name starts with `moonreel.db`; what version 0.1 left in `engine/` and `tools/`, known by its records; in `logs`, the log files, whose names start with `moonreel.log.` |
-   | Cache | In `images`, the files named by the hash of an address and what is left of one being written; the sockets; `moonreel-scratch` |
+   | Cache | In `images`, the files named by a hash, what is left of one being written, and what version 0.1 left in `assets/` and `ep-thumbs/`; the sockets; `moonreel-scratch` |
    | Logs, where the system has a place of its own for them | The log files |
    | Sockets | The sockets that have the name of a player's, and then the folder if empty |
 
-   `tracker-tokens.json`, `images/assets/` and `images/ep-thumbs/` have no shape in this
-   list, so they stay in a data or cache folder that is a link.
+   `tracker-tokens.json` has no shape in this list, so it stays in a data folder that is a
+   link.
 
 The start and "Clear image cache" delete pictures by the same shape, in every folder: a
 picture goes only if it is named as Moonreel names one (`moonreel_common::picture`).

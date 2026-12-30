@@ -8,7 +8,7 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
 use moonreel_storage::{
-    CachedImage, Database, LibraryStatus, Picture, Position, Relation, ShowData,
+    CachedImage, Database, KnownShow, LibraryStatus, Picture, Position, Relation, ShowData,
 };
 use tempfile::TempDir;
 
@@ -114,11 +114,7 @@ async fn a_show_comes_back_as_it_was_kept() {
     let stored = database.show(SHOW).await.unwrap().unwrap();
     assert_eq!(stored.data, show(SHOW));
     assert_eq!((stored.fetched_at, stored.detail), (100, true));
-    for (picture, url) in [
-        (Picture::Cover, "large"),
-        (Picture::CoverExtraLarge, "extra"),
-        (Picture::Banner, "banner"),
-    ] {
+    for (picture, url) in [(Picture::Cover, "extra"), (Picture::Banner, "banner")] {
         assert_eq!(
             database
                 .picture_url(SHOW, picture)
@@ -128,6 +124,14 @@ async fn a_show_comes_back_as_it_was_kept() {
             Some(url)
         );
     }
+
+    let smaller = ShowData {
+        cover_url_extra_large: None,
+        ..show(SHOW)
+    };
+    database.put_show(&smaller, 200).await.unwrap();
+    let cover = database.picture_url(SHOW, Picture::Cover).await.unwrap();
+    assert_eq!(cover.as_deref(), Some("large"));
 }
 
 #[tokio::test]
@@ -167,8 +171,9 @@ async fn anilist_replaces_a_stub_and_a_later_search_leaves_it() {
         .unwrap();
     // A stub is no show of AniList's yet.
     assert_eq!(database.show(SHOW).await.unwrap(), None);
-    let title = database.show_title(SHOW).await.unwrap();
-    assert_eq!(title.as_deref(), Some("Title of the source"));
+    let known = &database.known_shows(&[SHOW]).await.unwrap()[&SHOW];
+    assert_eq!(known.stored, None);
+    assert_eq!(known.name.as_deref(), Some("Title of the source"));
 
     database
         .put_listed_shows(&[listed(SHOW)], 100)
@@ -224,7 +229,8 @@ async fn old_rows_go_except_stubs_and_shows_of_the_user() {
     for id in [watched, fresh, listed] {
         assert!(database.show(id).await.unwrap().is_some(), "{id:?}");
     }
-    assert!(database.show_title(stub).await.unwrap().is_some());
+    let known = database.known_shows(&[stub]).await.unwrap();
+    assert!(known[&stub].name.is_some());
 }
 
 #[tokio::test]
@@ -233,7 +239,8 @@ async fn a_flagged_show_that_nothing_names_keeps_its_flag_until_it_is_old() {
     // No list loses a show that none had.
     assert!(!database.forget_flagged(SHOW, 100).await.unwrap());
     assert!(database.is_flagged(SHOW).await.unwrap());
-    assert_eq!(database.show_title(SHOW).await.unwrap(), None);
+    let known = database.known_shows(&[SHOW]).await.unwrap();
+    assert_eq!(known[&SHOW], KnownShow::default());
     // The source names it later, and nothing of the user's does yet.
     let found = SourceShow {
         source_ref: SourceRef {

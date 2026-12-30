@@ -10,8 +10,9 @@ import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { ContinueCard } from '../../api/bindings/ContinueCard';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { commands } from '../../api/commands';
-import { bannerUrl, coverUrl } from '../../api/images';
+import { bannerOf, coverOf, type PictureSource } from '../../api/images';
 import { ArtBackdrop } from '../../components/ArtBackdrop';
+import { Picture } from '../../components/Picture';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../components/ui/cn';
@@ -164,15 +165,15 @@ function Spotlight({
   // The addresses that failed, so that a new one is tried and no old one again.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const fail = (address: string) => setFailed((before) => new Set(before).add(address));
-  const usable = (address: string | false | undefined) => (address && !failed.has(address) ? address : undefined);
-  const banner = usable(info?.banner && bannerUrl(id));
-  const poster = usable(info?.poster && coverUrl(id, 'large'));
+  const usable = (image: PictureSource) => (failed.has(image.src) ? undefined : image);
+  const banner = info?.banner ? usable(bannerOf(id)) : undefined;
+  const poster = info?.poster ? usable(coverOf(id)) : undefined;
   const story = info?.synopsis && opening(info.synopsis);
 
   return (
     <section aria-labelledby={heading}>
       <ContextMenu menu={menu} subject={id}>
-        <ArtBackdrop image={banner} onFail={() => banner && fail(banner)}>
+        <ArtBackdrop image={banner} onFail={() => banner && fail(banner.src)}>
           <div className={BOX}>
             <div className={ROW}>
               <div className={cn(WORDS, 'wrap-anywhere')}>
@@ -227,7 +228,7 @@ function Spotlight({
                   className={cn(POSTER, 'overflow-hidden rounded-lg bg-surface-3')}
                   style={{ backgroundColor: info?.cover_color ?? undefined }}
                 >
-                  <img src={poster} alt="" className="size-full object-cover" onError={() => fail(poster)} />
+                  <Picture image={poster} width={{ base: 36 }} className="size-full" onFail={() => fail(poster.src)} />
                 </div>
               )}
             </div>

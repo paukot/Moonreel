@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 jiff.workspace = true
 hex.workspace = true
+image.workspace = true
 moonreel-common = { path = "../common" }
 moonreel-storage = { path = "../storage" }
 serde.workspace = true

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { ReactNode } from 'react';
+import type { PictureSource } from '../api/images';
 import { BehindBar } from './BehindBar';
+import { Picture } from './Picture';
 import { cn } from './ui/cn';
 
 /**
@@ -15,7 +17,7 @@ export function ArtBackdrop({
   onFail,
   children,
 }: {
-  image?: string;
+  image?: PictureSource;
   /** The picture cannot be shown. */
   onFail: () => void;
   children: ReactNode;
@@ -32,11 +34,12 @@ export function ArtBackdrop({
               display scale of 125 %. So the picture and the wash end where the lower fade is all
               canvas, and the wash is one element: at its full strength as far as text can reach, and
               only then thinner. */}
-          <img
-            src={image}
-            alt=""
-            className="absolute inset-x-0 top-0 h-[calc(100%-(--spacing(0.5)))] w-full object-cover"
-            onError={onFail}
+          <Picture
+            image={image}
+            width="window"
+            first
+            className="absolute inset-x-0 top-0 h-[calc(100%-(--spacing(0.5)))] w-full"
+            onFail={onFail}
           />
           <div className="absolute start-0 top-0 bottom-0.5 box-content w-full max-w-168 bg-linear-to-r from-wash from-[calc(100%-(--spacing(80)))] to-transparent ps-(--page-padding) pe-80" />
           <div className="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-canvas from-8% to-transparent" />

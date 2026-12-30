@@ -13,6 +13,7 @@ mod kitsu;
 mod lists;
 mod results;
 mod shows;
+mod shrink;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -34,7 +35,7 @@ pub use anilist::{DiscoverQuery, DiscoverShows};
 pub use error::CatalogError;
 pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
 pub use identity::{Moves, Rematch};
-pub use images::{Image, ImageRoute};
+pub use images::{FrameRoute, Image, ImageRoute};
 pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState};
 pub use shows::{CachedShow, ShowInfo, display_title};
 
@@ -108,6 +109,17 @@ impl Catalog {
     /// A poster or banner, from the cache or fetched into it.
     pub async fn image(&self, route: ImageRoute) -> Result<Image, CatalogError> {
         self.images.get(route).await
+    }
+
+    /// A frame of a local video, from the cache or taken with `make`. `version` tells one content
+    /// of the file from another.
+    pub async fn frame(
+        &self,
+        route: FrameRoute,
+        version: &str,
+        make: impl Future<Output = Option<Vec<u8>>>,
+    ) -> Result<Image, CatalogError> {
+        self.images.frame(route, version, make).await
     }
 
     /// The poster of a show as a file, for what cannot be handed its bytes. None when there is

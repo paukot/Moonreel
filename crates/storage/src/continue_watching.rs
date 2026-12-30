@@ -3,13 +3,14 @@
 //! Continue watching: worked out from what was watched, never stored
 //! (docs/07-data-and-storage.md, Rules the schema cannot express).
 
+use std::collections::HashMap;
+
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use serde::Serialize;
 use sqlx::{FromRow, SqliteConnection};
 use ts_rs::TS;
 
-use crate::library::entry;
-use crate::shows::not_flagged;
+use crate::shows::{id_list, not_flagged};
 use crate::sources::mode_named;
 use crate::{Database, StorageError};
 
@@ -68,8 +69,18 @@ struct Show {
     next_airing_at: Option<i64>,
 }
 
+/// A show on a list, with what its list entry has counted.
+#[derive(FromRow)]
+struct Listed {
+    #[sqlx(flatten)]
+    show: Show,
+    counted: u32,
+}
+
 #[derive(FromRow)]
 struct Row {
+    #[sqlx(try_from = "u32")]
+    anilist_id: AnilistId,
     episode: String,
     episode_sort: f64,
     position_s: f64,
@@ -78,6 +89,24 @@ struct Row {
     watched_at: Option<i64>,
     mode: Option<String>,
     updated_at: i64,
+}
+
+/// A list of episodes a source gave.
+#[derive(FromRow)]
+struct SourceList {
+    #[sqlx(try_from = "u32")]
+    anilist_id: AnilistId,
+    mode: String,
+    episodes: String,
+}
+
+/// What is kept of the episodes of some shows. Read for all of them at once, so that a long
+/// list costs as many queries as a short one.
+struct Episodes {
+    /// The newest first.
+    rows: HashMap<AnilistId, Vec<Row>>,
+    /// The newest first.
+    lists: HashMap<AnilistId, Vec<SourceList>>,
 }
 
 impl Database {
@@ -109,15 +138,18 @@ impl Database {
         .fetch_all(&mut *reader)
         .await?;
 
+        let ids: Vec<AnilistId> = shows.iter().map(|show| show.anilist_id).collect();
+        let episodes = Episodes::of(&mut reader, &ids).await?;
+
         let mut found = Vec::new();
         for show in shows {
-            let rows = rows_of(&mut reader, show.anilist_id).await?;
+            let rows = episodes.rows(show.anilist_id);
             // Nothing of it was watched, only opened.
-            if last_watched(&rows).is_none() && started(&rows, None).is_none() {
+            if last_watched(rows).is_none() && started(rows, None).is_none() {
                 continue;
             }
-            let standing = standing(&mut reader, &show, &rows, now).await?;
-            if standing.next.is_none() && is_over(&show, &rows) {
+            let standing = standing(&show, &episodes, now);
+            if standing.next.is_none() && is_over(&show, rows) {
                 continue;
             }
             found.push(standing);
@@ -132,46 +164,39 @@ impl Database {
     /// that one begins after what its list entry has counted.
     pub async fn up_next(&self, ids: &[AnilistId], now: i64) -> Result<Vec<UpNext>, StorageError> {
         let mut reader = self.reader().begin().await?;
-        let mut found = Vec::new();
-        for &id in ids {
-            let show: Option<Show> = sqlx::query_as(
-                "SELECT anilist_id, coalesce(status = 'FINISHED', 0) AS is_finished,
-                        episodes_total, next_airing_episode, next_airing_at
-                 FROM shows WHERE anilist_id = ?",
-            )
-            .bind(id.0)
-            .fetch_optional(&mut *reader)
-            .await?;
-            let show = show.unwrap_or(Show {
-                anilist_id: id,
-                is_finished: false,
-                episodes_total: None,
-                next_airing_episode: None,
-                next_airing_at: None,
-            });
-            let rows = rows_of(&mut reader, id).await?;
-            let up = if last_watched(&rows).is_some() || started(&rows, None).is_some() {
-                let standing = standing(&mut reader, &show, &rows, now).await?;
+        let shows: Vec<Listed> = sqlx::query_as(
+            "SELECT j.value AS anilist_id, coalesce(s.status = 'FINISHED', 0) AS is_finished,
+                    s.episodes_total, s.next_airing_episode, s.next_airing_at,
+                    coalesce(l.progress, 0) AS counted
+             FROM json_each(?) AS j
+             LEFT JOIN shows AS s ON s.anilist_id = j.value
+             LEFT JOIN library_entries AS l ON l.anilist_id = j.value
+             ORDER BY j.key",
+        )
+        .bind(id_list(ids))
+        .fetch_all(&mut *reader)
+        .await?;
+        let episodes = Episodes::of(&mut reader, ids).await?;
+        let found = shows.iter().map(|Listed { show, counted }| {
+            let rows = episodes.rows(show.anilist_id);
+            if last_watched(rows).is_some() || started(rows, None).is_some() {
+                let standing = standing(show, &episodes, now);
                 UpNext {
-                    anilist_id: id,
+                    anilist_id: show.anilist_id,
                     next: standing.next,
                     mode: standing.mode,
                     new: standing.new,
                 }
             } else {
-                let counted = entry(&mut reader, id)
-                    .await?
-                    .map_or(0, |entry| entry.progress);
                 UpNext {
-                    anilist_id: id,
-                    next: unwatched_from(&mut reader, &show, counted, now).await?,
+                    anilist_id: show.anilist_id,
+                    next: unwatched_from(show, &episodes, *counted, now),
                     mode: None,
                     new: false,
                 }
-            };
-            found.push(up);
-        }
-        Ok(found)
+            }
+        });
+        Ok(found.collect())
     }
 
     /// Takes a show out of Continue watching until it is watched again.
@@ -188,27 +213,57 @@ impl Database {
     }
 }
 
-async fn rows_of(
-    connection: &mut SqliteConnection,
-    id: AnilistId,
-) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT episode, episode_sort, position_s, duration_s, watched, watched_at, mode,
-                updated_at
-         FROM watch_progress WHERE anilist_id = ? ORDER BY updated_at DESC",
-    )
-    .bind(id.0)
-    .fetch_all(connection)
-    .await
+impl Episodes {
+    async fn of(connection: &mut SqliteConnection, ids: &[AnilistId]) -> Result<Self, sqlx::Error> {
+        let ids = id_list(ids);
+        let of_shows: Vec<Row> = sqlx::query_as(
+            "SELECT anilist_id, episode, episode_sort, position_s, duration_s, watched,
+                    watched_at, mode, updated_at
+             FROM watch_progress WHERE anilist_id IN (SELECT value FROM json_each(?))
+             ORDER BY anilist_id, updated_at DESC",
+        )
+        .bind(&ids)
+        .fetch_all(&mut *connection)
+        .await?;
+        let of_sources: Vec<SourceList> = sqlx::query_as(
+            "SELECT anilist_id, mode, episodes FROM source_episodes
+             WHERE anilist_id IN (SELECT value FROM json_each(?))
+             ORDER BY anilist_id, fetched_at DESC",
+        )
+        .bind(&ids)
+        .fetch_all(connection)
+        .await?;
+        let mut rows: HashMap<AnilistId, Vec<Row>> = HashMap::new();
+        for row in of_shows {
+            rows.entry(row.anilist_id).or_default().push(row);
+        }
+        let mut lists: HashMap<AnilistId, Vec<SourceList>> = HashMap::new();
+        for list in of_sources {
+            lists.entry(list.anilist_id).or_default().push(list);
+        }
+        Ok(Self { rows, lists })
+    }
+
+    fn rows(&self, id: AnilistId) -> &[Row] {
+        self.rows.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    /// The source's list for the mode that was watched, or else the newest one of the show.
+    fn listed(&self, id: AnilistId, mode: Option<&str>) -> Vec<EpisodeNumber> {
+        let lists = self.lists.get(&id).map_or(&[][..], Vec::as_slice);
+        let of_mode = |list: &&SourceList| list.mode == "any" || Some(&*list.mode) == mode;
+        lists
+            .iter()
+            .find(of_mode)
+            .or(lists.first())
+            .and_then(|list| serde_json::from_str(&list.episodes).ok())
+            .unwrap_or_default()
+    }
 }
 
-/// Where a show with a watched or a started episode stands. `rows` has the newest first.
-async fn standing(
-    connection: &mut SqliteConnection,
-    show: &Show,
-    rows: &[Row],
-    now: i64,
-) -> Result<ContinueShow, sqlx::Error> {
+/// Where a show with a watched or a started episode stands.
+fn standing(show: &Show, episodes: &Episodes, now: i64) -> ContinueShow {
+    let rows = episodes.rows(show.anilist_id);
     let last = last_watched(rows);
     let watched_in = match last {
         Some(last) => mode(last, rows),
@@ -227,7 +282,7 @@ async fn standing(
         }),
         (None, None) => None,
         (None, Some(last)) => {
-            let list = episode_list(connection, show.anilist_id, watched_in).await?;
+            let list = episodes.listed(show.anilist_id, watched_in);
             match after(&list, last, rows) {
                 Some(episode) => Some(unstarted(episode, true)),
                 // The stored list may be older than what has aired since.
@@ -249,36 +304,36 @@ async fn standing(
             Some(aired > watched_at && aired <= now)
         })
         .unwrap_or(false);
-    Ok(ContinueShow {
+    ContinueShow {
         anilist_id: show.anilist_id,
         next,
         mode: played_in.and_then(mode_named),
         new,
         awaited,
-    })
+    }
 }
 
 /// The first episode of a show of which no mark and no position is kept, after `counted` of
 /// them: the list of the source says it, or AniList that the next number is out.
-async fn unwatched_from(
-    connection: &mut SqliteConnection,
+fn unwatched_from(
     show: &Show,
+    episodes: &Episodes,
     counted: u32,
     now: i64,
-) -> Result<Option<ContinueEpisode>, sqlx::Error> {
-    let list = episode_list(connection, show.anilist_id, None).await?;
-    let listed = list
+) -> Option<ContinueEpisode> {
+    let listed = episodes
+        .listed(show.anilist_id, None)
         .into_iter()
         // A list may begin below 1, which a show nothing was watched of still begins with.
         .find(|episode| counted == 0 || episode.sort_value() > f64::from(counted));
-    Ok(match listed {
+    match listed {
         Some(episode) => Some(unstarted(episode, true)),
         None => {
             let number = counted.saturating_add(1);
             show.is_out(number, now)
                 .then(|| unstarted(EpisodeNumber(number.to_string()), false))
         }
-    })
+    }
 }
 
 fn unstarted(episode: EpisodeNumber, listed: bool) -> ContinueEpisode {
@@ -318,25 +373,6 @@ fn started<'a>(rows: &'a [Row], last: Option<&Row>) -> Option<&'a Row> {
                 row.episode_sort > last.episode_sort || Some(row.updated_at) > last.watched_at
             })
     })
-}
-
-/// The source's list for the mode that was watched, or else the newest one of the show.
-async fn episode_list(
-    connection: &mut SqliteConnection,
-    id: AnilistId,
-    mode: Option<&str>,
-) -> Result<Vec<EpisodeNumber>, sqlx::Error> {
-    let list: Option<String> = sqlx::query_scalar(
-        "SELECT episodes FROM source_episodes WHERE anilist_id = ?
-         ORDER BY mode IN ('any', coalesce(?, 'any')) DESC, fetched_at DESC LIMIT 1",
-    )
-    .bind(id.0)
-    .bind(mode)
-    .fetch_optional(connection)
-    .await?;
-    Ok(list
-        .and_then(|list| serde_json::from_str(&list).ok())
-        .unwrap_or_default())
 }
 
 /// The first episode after the last watched one that is not watched itself.

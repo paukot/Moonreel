@@ -24,6 +24,7 @@ use crate::licences::{self, Licences};
 use crate::lifecycle;
 use crate::logging::{self, LogEntry};
 use crate::reset::{self, ResetScope};
+use crate::start::StartClock;
 use crate::state::AppState;
 
 /// A page stuck in a loop must not fill the disk with one message.
@@ -74,8 +75,13 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
 }
 
 #[tauri::command]
-pub async fn app_bootstrap(state: State<'_, AppState>) -> Result<Bootstrap, CommandError> {
-    guarded(async { Ok(bootstrap(&state)) }).await
+pub async fn app_bootstrap(
+    state: State<'_, AppState>,
+    clock: State<'_, StartClock>,
+) -> Result<Bootstrap, CommandError> {
+    let answer = guarded(async { Ok(bootstrap(&state)) }).await;
+    clock.first_command_is_answered();
+    answer
 }
 
 #[tauri::command]

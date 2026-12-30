@@ -5,7 +5,7 @@ import { Ellipsis, Info, Play, Star, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
-import { coverUrl } from '../../api/images';
+import { coverOf } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { PosterCard } from '../../components/PosterCard';
 import { IconButton } from '../../components/ui/IconButton';
@@ -92,7 +92,7 @@ export function EntryCard({ item }: Pick<EntryProps, 'item'>) {
       title={item.title}
       lang={titleLang(item.title)}
       facts={news ? [count, news] : [count]}
-      image={info?.poster ? coverUrl(id, 'large') : undefined}
+      image={info?.poster ? coverOf(id) : undefined}
       color={info?.cover_color ?? undefined}
       progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
       onClick={() => void navigate(showPath({ anilist: id }))}

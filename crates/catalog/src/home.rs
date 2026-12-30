@@ -10,12 +10,12 @@ use std::time::Duration;
 use jiff::ZonedDateTime;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{Airing, ShowData};
+use moonreel_storage::{Airing, KnownShow, ShowData};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::anilist::Priority;
-use crate::shows::older_than;
+use crate::shows::{display_title, older_than};
 use crate::{Catalog, CatalogError, ShowInfo};
 
 const HOME_KEY: &str = "catalog.home_cache";
@@ -135,39 +135,51 @@ impl Catalog {
     /// Asks nobody.
     pub async fn local_home(&self) -> Result<HomeLocal, CatalogError> {
         let days = self.settings.current().library_continue_days;
-        let mut continue_watching = Vec::new();
-        for show in self.database.continue_watching(days, unix_now()).await? {
-            let next = show.next;
-            continue_watching.push(ContinueCard {
-                show: self.home_show(show.anilist_id).await?,
+        let continued = self.database.continue_watching(days, unix_now()).await?;
+        let mut ids: Vec<AnilistId> = continued.iter().map(|show| show.anilist_id).collect();
+        ids.extend(self.database.planned_shows().await?);
+        let mut shows = self.home_shows(&ids).await?;
+        let planned = shows.split_off(continued.len());
+        let cards = continued.into_iter().zip(shows).map(|(card, show)| {
+            let next = card.next;
+            ContinueCard {
+                show,
                 position: next.as_ref().map_or(0.0, |next| next.seconds),
                 duration: next.as_ref().and_then(|next| next.duration),
                 listed: next.as_ref().is_some_and(|next| next.listed),
                 episode: next.map(|next| next.episode),
-                mode: show.mode,
-                new: show.new,
-                awaited: show.awaited,
-            });
-        }
-        let mut planned = Vec::new();
-        for id in self.database.planned_shows().await? {
-            planned.push(self.home_show(id).await?);
-        }
+                mode: card.mode,
+                new: card.new,
+                awaited: card.awaited,
+            }
+        });
         Ok(HomeLocal {
-            continue_watching,
+            continue_watching: cards.collect(),
             planned,
         })
     }
 
-    pub(crate) async fn home_show(&self, id: AnilistId) -> Result<HomeShow, CatalogError> {
-        let info = self.show(id).await?.info;
-        let source = self.database.latest_source(id).await?;
-        let title = self.title(id, info.as_ref(), source.as_ref()).await?;
-        Ok(HomeShow {
-            anilist_id: id,
-            title,
-            info,
-        })
+    /// These shows, in their order, each with what to call it: AniList's title in the chosen
+    /// language, else the one stored for it, else the source's.
+    pub(crate) async fn home_shows(
+        &self,
+        ids: &[AnilistId],
+    ) -> Result<Vec<HomeShow>, CatalogError> {
+        let language = self.settings.current().title_language;
+        let known = self.database.known_shows(ids).await?;
+        let shows = ids.iter().map(|id| {
+            let KnownShow { stored, name } = known.get(id).cloned().unwrap_or_default();
+            let title = stored
+                .as_ref()
+                .and_then(|stored| display_title(&stored.data, language))
+                .map(Into::into);
+            HomeShow {
+                anilist_id: *id,
+                title: title.or(name).unwrap_or_default(),
+                info: stored.map(|stored| stored.data.into()),
+            }
+        });
+        Ok(shows.collect())
     }
 
     /// Asks nobody.
@@ -242,13 +254,11 @@ impl Catalog {
         cached: Option<CachedList>,
         stale: bool,
     ) -> Result<HomeList, CatalogError> {
-        let mut shows = Vec::new();
-        for id in cached.iter().flat_map(|list| &list.ids) {
-            // A row that has been removed since leaves a gap in the list.
-            if let Some(stored) = self.database.show(AnilistId(*id)).await? {
-                shows.push(stored.data.into());
-            }
-        }
+        let ids = cached.iter().flat_map(|list| &list.ids);
+        let ids: Vec<AnilistId> = ids.copied().map(AnilistId).collect();
+        // A row that has been removed since leaves a gap in the list.
+        let shows = self.home_shows(&ids).await?;
+        let shows = shows.into_iter().filter_map(|show| show.info).collect();
         Ok(HomeList {
             shows,
             fetched_at: cached.map(|list| list.fetched_at),

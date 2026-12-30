@@ -6,20 +6,21 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Recommendation } from '../../api/bindings/Recommendation';
 import type { Relation } from '../../api/bindings/Relation';
-import { anilistAssetUrl, coverUrl } from '../../api/images';
+import { anilistPicture, coverOf, type PictureSource } from '../../api/images';
+import { Picture } from '../../components/Picture';
 import { Badge } from '../../components/ui/Badge';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 
 function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: string | null; color?: string | null }) {
   const [failed, setFailed] = useState(false);
-  let src: string | undefined;
+  let image: PictureSource | undefined;
   if (!failed) {
-    src = anilistAssetUrl(assetUrl);
-    if (!src) {
+    image = anilistPicture(assetUrl);
+    if (!image) {
       try {
-        src = coverUrl(anilistId, 'large');
+        image = coverOf(anilistId);
       } catch {
-        src = undefined;
+        image = undefined;
       }
     }
   }
@@ -29,8 +30,14 @@ function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: s
       className="block h-16 w-11 shrink-0 overflow-hidden rounded-md bg-surface-3 2xl:h-20 2xl:w-14"
       style={color ? { backgroundColor: color } : undefined}
     >
-      {src && (
-        <img src={src} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailed(true)} />
+      {image && (
+        <Picture
+          image={image}
+          width={{ base: 11, '2xl': 14 }}
+          lazy
+          className="size-full"
+          onFail={() => setFailed(true)}
+        />
       )}
     </span>
   );

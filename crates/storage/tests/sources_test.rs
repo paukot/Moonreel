@@ -79,7 +79,10 @@ fn fallback(query: &str, index: u32, title: &str) -> SourceShow {
 async fn a_search_never_replaces_what_anilist_gave() {
     let fixture = Fixture::new().await;
     let db = &fixture.database;
-    let title = async || db.show_title(SHOW).await.unwrap().unwrap();
+    let title = async || {
+        let known = db.known_shows(&[SHOW]).await.unwrap();
+        known[&SHOW].name.clone().unwrap()
+    };
 
     let mut found = bridge("t", "First");
     found.mal_id = Some(MalId(70));

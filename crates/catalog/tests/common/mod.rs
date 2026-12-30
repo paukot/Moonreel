@@ -53,8 +53,13 @@ impl World {
 
     /// The catalog of a later run: what it keeps in memory is gone.
     pub fn restarted(&self) -> Catalog {
+        self.with(&self.database)
+    }
+
+    /// The same catalog over another connection to its database.
+    pub fn with(&self, database: &Database) -> Catalog {
         catalog(
-            &self.database,
+            database,
             &self.settings,
             &self.folder,
             *self.server.address(),

@@ -13,7 +13,7 @@ const card = () => screen.getByRole('button', { name: TITLE });
 it.each(['default', 'large'] as const)('is one button, named by the title: %s', async (size) => {
   const onClick = vi.fn();
   const user = userEvent.setup();
-  render(<PosterCard size={size} title={TITLE} facts="Ep 7" image="/art.svg" onClick={onClick} />);
+  render(<PosterCard size={size} title={TITLE} facts="Ep 7" image={{ src: '/art.svg' }} onClick={onClick} />);
 
   await user.tab();
   await user.keyboard('{Enter}');
@@ -44,7 +44,7 @@ it('keeps several facts apart, and says them with spaces between', () => {
 });
 
 it('has the colour of the poster behind it while it loads, and not where there is none', () => {
-  render(<PosterCard title={TITLE} image="/art.jpg" color="#2f4858" />);
+  render(<PosterCard title={TITLE} image={{ src: '/art.jpg' }} color="#2f4858" />);
   const art = screen.getByRole('img', { hidden: true });
   const behind = art.parentElement!;
   expect(behind.style.backgroundColor).toBe('rgb(47, 72, 88)');
@@ -57,7 +57,7 @@ it('shows the title where the art is missing or fails', async () => {
   const { rerender } = render(<PosterCard title={TITLE} />);
   expect(screen.getAllByText(TITLE)).toHaveLength(2);
 
-  rerender(<PosterCard title={TITLE} image="/gone.jpg" />);
+  rerender(<PosterCard title={TITLE} image={{ src: '/gone.jpg' }} />);
   fireEvent.error(screen.getByRole('img', { hidden: true }));
 
   expect(screen.queryByRole('img', { hidden: true })).toBeNull();
