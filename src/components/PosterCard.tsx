@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useId, useState, type ReactNode } from 'react';
+import { use, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { LibraryStatus } from '../api/bindings/LibraryStatus';
 import type { PictureSource } from '../api/images';
+import { LIST_STATUSES } from '../features/show/facts';
 import { CARD } from './card';
+import { CardPlace } from './cardRoom';
 import { Facts } from './Facts';
 import { Picture, type PictureWidth } from './Picture';
+import { STATUS_ICONS } from './statusIcons';
 import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
@@ -39,6 +43,12 @@ export interface PosterCardProps {
   /** AniList's colour of the poster, behind it while it loads. */
   color?: string;
   size?: keyof typeof widths;
+  /** AniList's score as it is written, such as "★ 8.1". Stands at the end of the facts. */
+  score?: string;
+  /** The list the show is on, as a mark in the corner of the poster. */
+  status?: LibraryStatus | null;
+  /** Its place in a list of the best. Only said: `RankCard` shows it. */
+  rank?: number;
   /** How far the episode was watched, from 0 to 1. */
   progress?: number;
   badge?: {
@@ -58,19 +68,28 @@ export function PosterCard({
   image,
   color,
   size = 'default',
+  score,
+  status,
+  rank,
   progress,
   badge,
   onClick,
 }: PosterCardProps) {
-  const { t, i18n } = useTranslation('a11y');
+  const { t, i18n } = useTranslation(['a11y', 'common']);
   const id = useId();
+  const place = use(CardPlace);
+  // A row or a grid says how wide its cards are. Any other list leaves it to them.
+  const width = place ? 'w-full' : widths[size];
   const facts = typeof said === 'string' ? [said] : (said ?? []);
   // The card is in the title's language; what the interface says on it is not.
   const own = lang && i18n.language;
   // Which address failed, so that a new one is tried again.
   const [failed, setFailed] = useState<string>();
   const shown = image?.src === failed ? undefined : image;
-  const described = [badge && `${id}-badge`, facts.length > 0 && `${id}-facts`].filter(Boolean).join(' ');
+  const says = facts.length > 0 || score !== undefined;
+  const described = [badge && `${id}-badge`, status && `${id}-status`, says && `${id}-facts`].filter(Boolean).join(' ');
+  const listed = status && t(LIST_STATUSES[status]);
+  const StatusIcon = status && STATUS_ICONS[status];
 
   const action = badge?.action;
   const mark = badge && (
@@ -79,19 +98,25 @@ export function PosterCard({
     </Badge>
   );
   const card = (
-    <Tooltip label={title}>
+    <Tooltip label={listed ? `${title}\n${listed}` : title}>
       <button
         type="button"
         onClick={onClick}
-        aria-labelledby={`${id}-title`}
+        tabIndex={place?.tabIndex}
+        aria-labelledby={rank === undefined ? `${id}-title` : `${id}-rank ${id}-title`}
         lang={lang}
         aria-describedby={described || undefined}
         className={cn(
           'group flex flex-col rounded-lg text-start text-text',
           'transition-[scale] duration-(--duration-base) ease-standard focus-visible:scale-(--focus-scale)',
-          widths[size],
+          width,
         )}
       >
+        {rank !== undefined && (
+          <span id={`${id}-rank`} lang={own} hidden>
+            {t('rank', { rank })}
+          </span>
+        )}
         <span
           className="relative block aspect-2/3 w-full overflow-hidden rounded-lg bg-surface-3"
           style={shown ? { backgroundColor: color } : undefined}
@@ -99,7 +124,7 @@ export function PosterCard({
           {shown ? (
             <Picture
               image={shown}
-              width={pictures[size]}
+              width={place?.width ?? pictures[size]}
               alt={title}
               className="size-full"
               onFail={() => setFailed(shown.src)}
@@ -110,9 +135,21 @@ export function PosterCard({
               <span className="line-clamp-4 text-center text-label wrap-anywhere">{title}</span>
             </span>
           )}
-          {badge && !action && (
-            <span id={`${id}-badge`} lang={own} className="absolute inset-x-2 top-2 flex">
-              {mark}
+          {((badge && !action) || StatusIcon) && (
+            <span lang={own} className="absolute inset-x-2 top-2 flex items-start gap-1">
+              {badge && !action && (
+                <span id={`${id}-badge`} className="flex min-w-0">
+                  {mark}
+                </span>
+              )}
+              {StatusIcon && (
+                <span className="ms-auto rounded-full bg-surface-4 p-1 text-text">
+                  <StatusIcon className="size-4" />
+                  <span id={`${id}-status`} className="sr-only">
+                    {listed}
+                  </span>
+                </span>
+              )}
             </span>
           )}
           {progress !== undefined && (
@@ -129,13 +166,15 @@ export function PosterCard({
           <span id={`${id}-title`} className="line-clamp-2 wrap-anywhere group-hover:underline">
             {title}
           </span>
-          {facts.length > 0 && (
+          {says && (
             <span
               id={`${id}-facts`}
               lang={own}
               className="flex flex-wrap text-caption text-text-muted *:max-w-full *:truncate"
             >
               <Facts facts={facts} />
+              {score !== undefined && ' '}
+              {score !== undefined && <span className="ms-auto text-text-secondary">{score}</span>}
             </span>
           )}
         </span>
@@ -144,14 +183,19 @@ export function PosterCard({
   );
   if (!action) return card;
   return (
-    <div className={cn('relative', widths[size])}>
+    <div className={cn('relative', width)}>
       {card}
       {/* After the card, so that the card is what the list gives the focus to. */}
       <button
         type="button"
         onClick={action.onClick}
+        tabIndex={place?.tabIndex}
         aria-label={action.name}
-        className="absolute inset-x-2 top-2 flex min-h-9 items-start rounded-full controller:min-h-12"
+        className={cn(
+          'absolute start-2 top-2 flex min-h-9 items-start rounded-full controller:min-h-12',
+          // The mark of the list stands in the other corner.
+          status ? 'end-10' : 'end-2',
+        )}
       >
         <span id={`${id}-badge`} lang={own} className="flex max-w-full">
           {mark}
@@ -163,7 +207,7 @@ export function PosterCard({
 
 export function PosterCardSkeleton({ size = 'default' }: { size?: keyof typeof widths }) {
   return (
-    <div className={widths[size]}>
+    <div className={use(CardPlace) ? 'w-full' : widths[size]}>
       <Skeleton className="aspect-2/3 w-full rounded-lg" />
       <div className={cn(WORDS, titles[size])}>
         <Skeleton className="h-4 w-full" />

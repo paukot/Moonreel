@@ -1,5 +1,8 @@
 {
   "a11y.main_navigation": "Name of the bar with the pages, read by screen readers.",
+  "a11y.rank": "Read by screen readers before the title of a show in a top 10.",
+  "show.more_info": "Opens a dialog with the most important things about a show.",
+  "show.open_page": "In that dialog: goes to the page of the show.",
   "a11y.watch_progress": "Name of the bar that shows how much of an episode was watched.",
   "common.search_placeholder": "Inside the empty search field.",
   "common.host.mpv.next_countdown": "Drawn over the video by the player. {{seconds}} counts down to 1, and {{key}} is the name of a key, such as ESC.",

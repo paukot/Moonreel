@@ -11,6 +11,31 @@ import { RemoveDialog } from './RemoveDialog';
 import { Button } from './ui/Button';
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from './ui/Menu';
 
+/** The lists a show can be on, as the entries of a menu. */
+export function ListStatuses({
+  status: current,
+  onStatus,
+}: {
+  /** Null for a show that is on none. */
+  status: LibraryStatus | null;
+  onStatus: (status: LibraryStatus) => void;
+}) {
+  const { t } = useTranslation(['show', 'common']);
+  return (
+    <MenuRadioGroup
+      aria-label={t('watchlist.status')}
+      value={current}
+      onValueChange={(next) => onStatus(next as LibraryStatus)}
+    >
+      {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((status) => (
+        <MenuRadioItem key={status} value={status}>
+          {t(LIST_STATUSES[status])}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  );
+}
+
 export function WatchlistButton({
   title,
   entry,
@@ -43,17 +68,7 @@ export function WatchlistButton({
           </Button>
         }
       >
-        <MenuRadioGroup
-          aria-label={t('watchlist.status')}
-          value={entry?.status ?? null}
-          onValueChange={(next) => onStatus(next as LibraryStatus)}
-        >
-          {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((status) => (
-            <MenuRadioItem key={status} value={status}>
-              {t(LIST_STATUSES[status])}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+        <ListStatuses status={entry?.status ?? null} onStatus={onStatus} />
         {entry && (
           <>
             {onScore && (

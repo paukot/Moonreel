@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { use } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { expectAccessible } from '../test/axe';
+import { CardPlace } from './cardRoom';
 import { ListSize } from './listSize';
 import { VirtualRows } from './VirtualRows';
 
@@ -237,4 +239,21 @@ it('leaves the focus alone once it has left the list', async () => {
   rerender(gridOf(without('Item 2')));
 
   expect(document.activeElement).toBe(document.body);
+});
+
+it('shares the width of a grid of cards among them, and tells each how wide it is', async () => {
+  const Wide = () => <p>{use(CardPlace)?.width}</p>;
+  render(
+    // Three cards and the two gaps between them.
+    <ListSize.Provider value={{ width: 3 * 200 + 2 * 16, height: 400 }}>
+      <main>
+        <VirtualRows label="Items" items={items} keyOf={(item) => item} rowHeight={300} gap={16} cards="poster">
+          {() => <Wide />}
+        </VirtualRows>
+      </main>
+    </ListSize.Provider>,
+  );
+
+  expect((drawn()[0]!.parentElement as HTMLElement).children).toHaveLength(3);
+  expect(drawn()[0]!.textContent).toBe('200');
 });

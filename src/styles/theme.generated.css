@@ -114,6 +114,8 @@
   --landscape-min: 15rem;
   --landscape-max: 25rem;
   --peek: 0.35;
+  --rank-poster: 0.6;
+  --preview-min: 18rem;
   --card-gap: 1rem;
   --rail-gap: 2rem;
   --rail-title-gap: 0.75rem;

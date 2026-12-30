@@ -20,6 +20,10 @@ export interface DialogProps {
    * whole.
    */
   clampTitle?: boolean;
+  /** The language of a title that is a name in another script than the page's. */
+  titleLang?: string;
+  /** A picture that fills the top of the dialog. The title stands on its wash. */
+  art?: ReactNode;
   children: ReactNode;
   /** Buttons, the primary one last. */
   actions: ReactNode;
@@ -37,7 +41,7 @@ export interface DialogProps {
 
 export function Dialog(props: DialogProps) {
   const { open, onOpenChange, trigger, title, children, actions, busy } = props;
-  const { staysOnOutsideClick, focusPrimary, returnFocus, long, clampTitle } = props;
+  const { staysOnOutsideClick, focusPrimary, returnFocus, long, clampTitle, titleLang, art } = props;
   const buttons = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   // WebKit does not focus a box because it scrolls, so the keyboard could not scroll the text.
@@ -47,9 +51,15 @@ export function Dialog(props: DialogProps) {
     observer.observe(text);
     return () => observer.disconnect();
   }, []);
-  const heading = (
-    <BaseDialog.Title className={cn('text-title', clampTitle && 'line-clamp-2 shrink-0')}>{title}</BaseDialog.Title>
+  const words = (
+    <BaseDialog.Title
+      lang={titleLang}
+      className={cn(art ? 'text-title-lg' : 'text-title', clampTitle && 'line-clamp-2 shrink-0')}
+    >
+      {title}
+    </BaseDialog.Title>
   );
+  const heading = clampTitle ? <Tooltip label={title}>{words}</Tooltip> : words;
   const body = {
     ref: watchOverflow,
     tabIndex: scrolls ? 0 : undefined,
@@ -81,7 +91,17 @@ export function Dialog(props: DialogProps) {
             long ? 'w-160' : 'w-120',
           )}
         >
-          {clampTitle ? <Tooltip label={title}>{heading}</Tooltip> : heading}
+          {art ? (
+            // The padding of the dialog is taken back, and is given to the wash.
+            <div className="relative -mx-6 -mt-6 flex h-1/3 max-h-56 min-h-32 shrink-0 items-end overflow-hidden rounded-t-xl">
+              {art}
+              <div className="relative w-full bg-linear-to-t from-wash from-60% to-transparent px-6 pt-12 pb-4 text-on-video">
+                {heading}
+              </div>
+            </div>
+          ) : (
+            heading
+          )}
           {long ? (
             <div {...body}>{children}</div>
           ) : (

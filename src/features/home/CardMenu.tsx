@@ -2,7 +2,7 @@
 // The secondary menu of a card on Home (docs/02, Home). It is mounted while the menu is open,
 // so the list a show is on is read only then.
 import { useQuery } from '@tanstack/react-query';
-import { Check, EyeOff, Info, Play } from 'lucide-react';
+import { Check, EyeOff, Info, PanelTop, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
@@ -28,16 +28,19 @@ export function CardMenu({
   show,
   episode,
   onPlay,
+  onMore,
   continuing,
 }: {
   show: AnilistId;
   /** The episode the card names, if it names one. */
   episode?: EpisodeNumber;
   onPlay?: () => void;
+  /** Opens the quick view, for a card that has one. */
+  onMore?: () => void;
   /** For a card of Continue watching, which can be taken off it. */
   continuing?: boolean;
 }) {
-  const { t } = useTranslation(['home', 'common']);
+  const { t } = useTranslation(['home', 'common', 'show']);
   const navigate = useNavigate();
   const wanted = { anilist: show };
   const status = useQuery(catalogQuery(wanted)).data?.library?.status;
@@ -50,9 +53,14 @@ export function CardMenu({
           {t('menu.play', { episode })}
         </MenuItem>
       )}
-      <MenuItem icon={<Info />} onClick={() => void navigate(showPath(wanted))}>
+      <MenuItem icon={onMore ? <PanelTop /> : <Info />} onClick={() => void navigate(showPath(wanted))}>
         {t('menu.open')}
       </MenuItem>
+      {onMore && (
+        <MenuItem icon={<Info />} onClick={onMore}>
+          {t('show:more_info')}
+        </MenuItem>
+      )}
       {episode && (
         <MenuItem icon={<Check />} onClick={() => actions.mark([episode], true)}>
           {t('menu.mark', { episode })}

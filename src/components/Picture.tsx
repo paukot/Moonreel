@@ -7,14 +7,15 @@ import { cn } from './ui/cn';
 const WINDOWS = { sm: '40rem', lg: '64rem', xl: '80rem', '2xl': '96rem', wide: '2000px' } as const;
 
 /**
- * How wide the picture stands: as wide as the window, or in steps of the spacing scale, the same as
- * in the classes of its box (`w-37 xl:w-44` is `{ base: 37, xl: 44 }`).
+ * How wide the picture stands: as wide as the window, so many pixels, or in steps of the spacing
+ * scale, the same as in the classes of its box (`w-37 xl:w-44` is `{ base: 37, xl: 44 }`).
  */
-export type PictureWidth = 'window' | ({ base: number } & Partial<Record<keyof typeof WINDOWS, number>>);
+export type PictureWidth = 'window' | number | ({ base: number } & Partial<Record<keyof typeof WINDOWS, number>>);
 
 /** The `sizes` of an `img`: the first condition that holds decides, so the widest window comes first. */
 function sizesOf(width: PictureWidth): string {
   if (width === 'window') return '100vw';
+  if (typeof width === 'number') return `${Math.ceil(width)}px`;
   // Boxes grow with the text (`ui.text_scale`), and a length in `sizes` does not: a `rem` is always 16 px there.
   const step = (Number.parseInt(document.documentElement.style.fontSize) || 100) / 400;
   const wider = (['wide', '2xl', 'xl', 'lg', 'sm'] as const).flatMap((window) => {

@@ -160,6 +160,8 @@ layout:
   landscape-min: 240px
   landscape-max: 400px
   peek: 0.35
+  rank-poster: 0.6
+  preview-min: 288px
   card-gap: 16px
   rail-gap: 32px
   rail-title-gap: 12px
@@ -429,7 +431,8 @@ Decision: this direction was chosen over two others
 
 What begins with *Planned.* is decided here and is on no screen yet;
 [docs/02](docs/02-screens-and-flows.md) says what the screens have today. The change that
-builds it removes the mark.
+brings it to a screen removes the mark. Until then a component may stand in the gallery of
+development builds alone.
 
 ## Overview
 
@@ -633,7 +636,7 @@ them. *Planned.* The number of cards in a row; until then see [below](#cards-in-
 
 ### Cards in rows and grids
 
-*Planned.* Until it is built, a poster card has a fixed width for each width of the window,
+*Planned.* On the screens a poster card still has a fixed width for each width of the window,
 from 148 px to 232 px, and a grid spreads what is left of its width over its gaps.
 
 - Cards share the width there is, and stand 16 px apart (`card-gap`), beside and below.
@@ -642,7 +645,10 @@ from 148 px to 232 px, and a grid spreads what is left of its width over its gap
   the row, and so on; where they would be narrower, one fewer.
 - **A row** shows whole cards and 0.35 of the next one (`peek`), so its width is shared by the
   count and 0.35. The cut card says that there is more, without an arrow. A row that has no
-  more cards than fit cuts none, and its cards keep the width they have in a full row.
+  more cards than fit cuts none, and its cards keep the width they have in a full row. Its
+  last page too begins with a whole card, so there may be room behind the last one.
+- **A row of rank cards** has the count of landscape cards. The poster has 0.6 of the width of
+  its card (`rank-poster`) and keeps the limits of a poster; the numeral has the rest.
 - **A grid** shows whole cards only, from edge to edge. The cards of a last, shorter row stand
   below those above and are no wider.
 - Controller mode keeps the counts: only the words below the cards grow.
@@ -693,8 +699,8 @@ from 148 px to 232 px, and a grid spreads what is left of its width over its gap
 
 They are used as `z-(--z-bar)`. Menus, popovers, tooltips, dialogs and drawers have no token:
 they are drawn after the app, in the order they were opened. A number on a dialog would put
-the menus it opens behind it. *Planned.* `rail`, `preview` and `toast` are used by nothing yet:
-toasts lie over the app as dialogs do.
+the menus it opens behind it. `preview` and `toast` are used by nothing yet:
+the preview and the toasts lie over the app as dialogs do.
 
 ## Elevation & Depth
 
@@ -753,7 +759,7 @@ wash looks soft and is not blur.
 | `duration-slow` (260 ms) | Dialogs, drawers, the mini player shrinking, route cross-fades |
 | `delay-preview` (400 ms) | *Planned.* How long the pointer rests on a card before its preview opens. A key opens it at once |
 | `duration-preview` (220 ms) | *Planned.* The preview growing out of its card |
-| `scale-preview` (1.35) | *Planned.* How much wider the preview is than its card. It starts at the size of the card |
+| `scale-preview` (1.35) | *Planned.* How much wider the preview is than its card. It starts at the size of the card, and is at least 288 px wide (`preview-min`), or its buttons and facts would have no room |
 | `duration-shimmer` (1600 ms) | One pass of the loading shimmer |
 | `easing-standard` | Things entering or moving |
 | `easing-exit` | Things leaving |
@@ -793,8 +799,9 @@ EpisodeRow and the like) in `src/components/`. All of them support: both themes,
 keyboard and controller, the states listed, and a controller size.
 
 Focus is the ring of [Shapes](#shapes) everywhere. "Skeleton" stands for a shape of the same
-size as what is loading. In a row marked *Planned.* the component does not exist, or does not
-look like this yet.
+size as what is loading. In a row marked *Planned.* the component does not exist, or no screen
+has it in this form yet. The landscape, rank and preview cards, the quick view, the poster card
+with its marks and the rail that moves by pages (`PagedRail`) are in the gallery.
 
 | Component | Variants | States | Notes |
 |---|---|---|---|
@@ -813,15 +820,15 @@ look like this yet.
 | Poster card | default, large; with progress bar; with corner badge; *Planned.* with a list-status mark and a score | rest, hover, focus, loading, missing art | *Planned.* It is as wide as [its row or grid](#cards-in-rows-and-grids) makes it, and the large size goes. The status mark is an icon, with the word in its tooltip and in the card's description. The poster stands alone, without a box around it and its words. Its title has at most two lines, its facts one; a fact that does not fit beside the one before it takes a line of its own rather than be cut, as "New episode" does after a long count. Hover underlines the title. AniList's colour is behind the poster while it loads; missing art shows the title on `surface-3`. A progress bar lies on the poster, 8 px from its edges |
 | Wide card | with progress bar | rest, hover, focus, loading, missing art | The poster at the side; title and facts beside it, two lines each at most. Hover raises to `surface-3`; missing art leaves `surface-3` in its place. The landscape card takes its place |
 | Landscape card | with progress bar | rest, hover, focus, loading (skeleton), missing frame | *Planned.* 16:9, for an episode on disk and nothing else, since only that has a real frame. The frame alone has `rounded.lg`; below it the show, the episode and the time left, a line each, and more of a title in the tooltip. The progress bar lies on the frame as on a poster. A missing frame leaves `surface-3` with the number of the episode |
-| Rank card | 1 to 10 | as Poster card | *Planned.* A poster with its place as a large numeral (`rank`) before it, whose foot stands on the lower edge of the poster and which the poster may cover by a part of its width. The place is a part of the card's name for a screen reader |
-| Preview card | | opening, open, loading (the facts not known yet are skeletons) | *Planned.* What a poster card holds back: a picture with the buttons on its wash (Play or Resume, list status, favourite, More info; all `on-video`), then title, facts, the count on disk and two lines about the show, on `surface-4` with level 3 elevation. It grows out of its card and stays inside the window; the row under it does not move. One at a time. It opens on a rested pointer or a key, and closes when the pointer leaves, on Escape and when the page scrolls. Not in controller mode and not at `xs`, where the quick view opens instead. Its buttons are in the card's menu too |
-| Quick view | with a wide picture, with a poster | loading, open, error, offline | *Planned.* A dialog, 640 px wide: the picture on top with the title on its wash, facts, synopsis, the gold Play, the list button, the first episodes on disk and "Open page". While it is open it is the view, so its gold button is the only one |
+| Rank card | 1 to 10 | as Poster card | *Planned.* A poster with its place as a large numeral (`rank`) before it, whose foot stands on the lower edge of the poster and which the poster may cover by a part of its width, as it does with the 10. The place is a part of the card's name for a screen reader |
+| Preview card | | opening, open, loading (the facts not known yet are skeletons) | *Planned.* What a poster card holds back: a picture with the buttons on its wash (Play or Resume, list status, favourite, More info; all `on-video`), then title, facts, the count on disk and two lines about the show, on `surface-4` with level 3 elevation. A poster stands whole beside the buttons where there is no wide picture. It grows out of its card and stays inside the window; the row under it does not move. One at a time. It opens on a rested pointer, which leaves the focus where it is, or on the key `I`, which takes the focus into it; it closes when the pointer leaves, on Escape, on the wheel and when the page scrolls. A press beside its buttons is one on the card. Not in controller mode and not at `xs`, where the quick view opens instead. Its buttons are in the card's menu too |
+| Quick view | with a wide picture, with a poster | loading, open, error, offline | *Planned.* A dialog, 640 px wide: the picture on top with the title on its wash, facts, synopsis, the gold Play, the list button, the first episodes on disk and "Open page", which is the gold button where there is nothing to play. Without any picture it has the plain title of a dialog. While it is open it is the view, so its gold button is the only one |
 | Billboard | with a wide picture, with a poster | loading (skeleton), one show, several shows, focus | *Planned.* Up to six shows, one at a time, and it changes only when asked: by the buttons for the previous and the next, or by a mark for each show, the current one longer and not only brighter. Title in `display-lg`, at most two lines, facts, two or three lines about the show, the one gold button of the screen in its large size, More info and the list button. All of it is `on-video` on the wash. Until it is built, the featured show stands in its place |
 | Featured show | with a wide picture, with a poster | loading | Title, at most two lines, with the whole of it in a tooltip, at most two lines about the show, the one primary button of the screen in its large size, a menu button. As tall with a picture as without, and the words stand on its lower edge, so that the button keeps its place when the text and the picture arrive and only the title moves up. A poster stands after the words, and is left out where there is no room for it |
 | Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), selected (a tick box leads the row), loading; *Planned.* not on disk (`text-muted`, and it says so) | Whole row is the hit target; its menu button stands beside it. A frame of the episode leads the row where there is one, 16:9 with `rounded.sm`. *Planned.* The frame, title, two lines about the episode, its length and the tags of its file. At `xs` the lines about it are left out |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.lg`), the rows apart by a hairline and without boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
-| Rail | poster, landscape and rank cards | loading (skeleton cards), scrolled, empty (left out, or one sentence) | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades. *Planned.* It shows whole cards and [a part of the next](#cards-in-rows-and-grids). An arrow moves it by as many cards as are whole, and it comes to rest at the edge of a card. Small marks at the end of the title tell how many such pages there are, seen but not pressed. It is one stop for the Tab key: Left and Right move inside it, Home and End to its ends, and it remembers its card |
+| Rail | poster, landscape and rank cards | loading (skeleton cards), scrolled, empty (left out, or one sentence) | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades. *Planned.* It shows whole cards and [a part of the next](#cards-in-rows-and-grids). An arrow moves it by as many cards as are whole, and it comes to rest at the edge of a card. Small marks at the end of the title tell how many such pages there are, seen but not pressed, and left out above twelve. It is one stop for the Tab key: Left and Right move inside it, Home and End to its ends, and it remembers its card |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. A title that ends in the name of a show has at most two lines, so that a long name leaves the choices their room, and a tooltip holds the whole of it |
 | Drawer | with actions, without | open, scrolled | Controls that belong to the page beside it and act at once, such as filters: there is nothing to confirm. It slides in from the end edge over the scrim. Title, close button, controls 24 px apart, and at the foot such actions as "Clear all". The focus starts on the first control; Escape, the button and a click outside close it and return the focus |
 | Filter bar | | nothing set, some set, narrow | *Planned.* One line above a grid: the text field, the filters used most as selects, the sort, and "More filters", which opens a drawer. Below it stand the filters that are set, as removable chips with "Clear all" at the end. At `xs` and `sm` only the text field, the sort and "More filters" stay, and that button says how many are set |

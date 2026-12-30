@@ -8,6 +8,9 @@ import { uncovered } from './uncovered';
  */
 export const CARD_MARGIN = 'scroll-m-41 controller:scroll-m-50';
 
+/** The same above and below only, for a row that comes to rest at the edge of a card by itself. */
+export const CARD_MARGIN_Y = 'scroll-my-41 controller:scroll-my-50';
+
 /** Whether the card and the room around it fit between the bars. If not, the middle shows it whole. */
 function hasRoom(card: HTMLElement): boolean {
   const scroller = card.closest('main');

@@ -50,6 +50,7 @@ import { WhatsNew } from '../../components/WhatsNew';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import art from './art.svg';
+import { Cards } from './Cards';
 import { DATA } from './data';
 import { PlayerBars } from './PlayerBars';
 import { useRootAttribute } from './useRootAttribute';
@@ -541,6 +542,8 @@ export function Gallery() {
           </Rail>
         </div>
       </Section>
+
+      <Cards data={data} section={(name, children) => <Section name={name}>{children}</Section>} />
 
       <Section name="Wrong show dialog">
         <WrongShow />

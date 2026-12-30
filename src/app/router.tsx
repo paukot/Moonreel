@@ -20,12 +20,11 @@ const route = (screen: Screen): RouteObject => ({
 // Development builds only: a build drops the branch, and with it the gallery's code.
 const gallery: RouteObject[] = import.meta.env.DEV
   ? [
-      {
+      route({
         path: '/dev/gallery',
-        lazy: async () => ({ Component: (await import('../screens/gallery/Gallery')).Gallery }),
-        ...nothing,
-        ErrorBoundary: ScreenError,
-      },
+        words: ['home', 'library'],
+        load: async () => (await import('../screens/gallery/Gallery')).Gallery,
+      }),
     ]
   : [];
 

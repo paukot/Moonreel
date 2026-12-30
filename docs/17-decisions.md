@@ -313,6 +313,7 @@ goes in the change that builds it. A missing number is in the
 | G89 | Answers that are not about one show are kept in a table of their own, by question, and hold only the IDs of their shows. What the shows are stays in `shows` | A setting is loaded into memory at every start and was a place for two lists only. With the IDs alone, a show is never older in one row than in another | 07, 08 |
 | G90 | The rows of Home have names, and one command answers any number of them. Those about this computer ask nobody | One command can put the rows AniList is asked for into as few requests as there can be, and a new row needs no new command | 03, 08 |
 | G91 | A filter by studio is applied in the host, to the pages of the studio's shows | AniList's list of shows takes no studio. A page may hold fewer shows than others | 08 |
+| G92 | *Planned.* The key that opens the preview of a card is `I`. The Menu key and Shift+F10 keep opening the card's menu, which offers everything the preview does | Space and Enter open the card, and the Menu key is expected to open a menu. A letter is free, since a card takes no text | DESIGN.md, 14 |
 
 ## Retired design decisions
 
