@@ -24,7 +24,6 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { cn } from '../../components/ui/cn';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
 import { stageOf } from '../../features/updates/state';
 import { AboutPage } from './AboutPage';
@@ -156,7 +155,6 @@ export function SettingsScreen() {
   const [resets, setResets] = useState(0);
   const [filter, setFilter] = useState('');
   const error = useHeldError(settings);
-  const holding = useFocusAfter(() => document.getElementById('settings-page'));
 
   const filteredGroups = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -276,9 +274,7 @@ export function SettingsScreen() {
               <open.Content key={resets} />
             </div>
           ) : error ? (
-            <div {...holding}>
-              <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
-            </div>
+            <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
           ) : (
             <Skeleton className="h-64 w-full rounded-xl" />
           )}

@@ -11,6 +11,7 @@ import { playingFixture } from '../../api/mocks/player';
 import { useScanStore } from '../../features/local/scanStore';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressPad } from '../../test/pad';
 
 afterEach(() => {
   clearMocks();
@@ -327,4 +328,24 @@ it('hears the end of a scan too', async () => {
   const progress: ScanProgress = { root_id: 1, root_label: 'Anime', phase: 'done', ...counted };
   await act(() => emit('moonreel://library/scan-progress', progress));
   expect(useScanStore.getState().progress?.phase).toBe('done');
+});
+
+it('says why a switch, the choice of subtitles or a button of the controller did nothing', async () => {
+  const failing = (code: string) => () => Promise.reject({ code, retryable: false });
+  installMocks({
+    player_state: () => embeddedSnapshot,
+    settings_set: failing('storage.io'),
+    player_pick_subtitle: failing('player.file_failed'),
+    player_command: ({ command }) => (command === 'toggle_pause' ? failing('app.internal')() : null),
+  });
+  const user = userEvent.setup();
+  openApp('/watch');
+
+  await user.click(await screen.findByRole('button', { name: 'Auto Skip' }));
+  await screen.findAllByText("Could not read or write Moonreel's data.");
+  await user.click(screen.getByRole('button', { name: 'Subtitles' }));
+  await user.click(await screen.findByRole('menuitem', { name: /Load external subtitle/ }));
+  await screen.findAllByText('The file could not be played to its end. It may be damaged.');
+  await pressPad('a');
+  await screen.findAllByText('Something went wrong inside Moonreel.');
 });

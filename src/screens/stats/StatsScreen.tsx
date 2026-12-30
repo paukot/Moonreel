@@ -3,6 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
+import type { StatsOverview } from '../../api/bindings/StatsOverview';
 import type { StatsRange } from '../../api/bindings/StatsRange';
 import type { TimeShare } from '../../api/bindings/TimeShare';
 import type { WatchedShow } from '../../api/bindings/WatchedShow';
@@ -49,13 +50,13 @@ export function StatsScreen() {
     // The page stays as it is while the sums of another range are made.
     placeholderData: keepPreviousData,
   });
-  const error = useHeldError(stats);
-  const { data } = stats;
+  const own = stats.isPlaceholderData ? undefined : stats.data;
+  const error = useHeldError({ error: stats.error, data: own, isFetching: stats.isFetching }, range);
+  // The sums of another range say nothing under one that cannot be read.
+  const data = error ? own : stats.data;
 
   let shown;
-  if (error && !data) {
-    shown = <LoadError error={error} busy={stats.isFetching} onAction={() => void stats.refetch()} />;
-  } else if (!data) {
+  if (!data && !error) {
     shown = (
       <Waiting on="computer">
         <div className="flex flex-col gap-8">
@@ -65,7 +66,7 @@ export function StatsScreen() {
         </div>
       </Waiting>
     );
-  } else if (data.watched.longest_streak === 0 && data.watched.scores.length === 0) {
+  } else if (data?.watched.longest_streak === 0 && data.watched.scores.length === 0) {
     shown = (
       <EmptyState
         message={t('empty')}
@@ -77,7 +78,6 @@ export function StatsScreen() {
       />
     );
   } else {
-    const { watched, most_watched } = data;
     shown = (
       <div className="flex flex-col gap-10">
         <div className="flex flex-col gap-4">
@@ -88,18 +88,16 @@ export function StatsScreen() {
             value={range}
             onChange={(next) => setAddress(next === 'year' ? {} : { range: next }, { replace: true })}
           />
-          <Totals watched={watched} />
-          {watched.seconds === 0 && <p className="text-text-secondary">{t('nothing_in_range')}</p>}
+          {data ? (
+            <>
+              <Totals watched={data.watched} />
+              {data.watched.seconds === 0 && <p className="text-text-secondary">{t('nothing_in_range')}</p>}
+            </>
+          ) : (
+            <LoadError error={error} busy={stats.isFetching} onAction={() => void stats.refetch()} />
+          )}
         </div>
-        <YearOfDays days={watched.days} />
-        <div className="grid gap-x-12 gap-y-10 @sm:grid-cols-2 @lg:grid-cols-3">
-          <MostWatched shows={most_watched} />
-          <Shares title={t('genres')} of={watched.genres} />
-          <Shares title={t('studios')} of={watched.studios} />
-          <Formats of={watched.formats} />
-          <Shares title={t('years')} of={watched.years} />
-          <Scores of={watched.scores} />
-        </div>
+        {data && <Sums of={data} />}
       </div>
     );
   }
@@ -109,6 +107,23 @@ export function StatsScreen() {
       <ScreenHeading>{t('title')}</ScreenHeading>
       {shown}
     </div>
+  );
+}
+
+function Sums({ of: { watched, most_watched } }: { of: StatsOverview }) {
+  const { t } = useTranslation('stats');
+  return (
+    <>
+      <YearOfDays days={watched.days} />
+      <div className="grid gap-x-12 gap-y-10 @sm:grid-cols-2 @lg:grid-cols-3">
+        <MostWatched shows={most_watched} />
+        <Shares title={t('genres')} of={watched.genres} />
+        <Shares title={t('studios')} of={watched.studios} />
+        <Formats of={watched.formats} />
+        <Shares title={t('years')} of={watched.years} />
+        <Scores of={watched.scores} />
+      </div>
+    </>
   );
 }
 

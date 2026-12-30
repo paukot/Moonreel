@@ -5,12 +5,10 @@ import { useState, type ButtonHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ClearScope } from '../../api/bindings/ClearScope';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { RadioGroup } from '../../components/ui/RadioGroup';
-import { showToast } from '../../components/ui/toasts';
 
 // Named in full, so that the check of the translation files finds them.
 const SCOPES = {
@@ -39,8 +37,7 @@ export function ClearDialog({
       void client.invalidateQueries({ queryKey: ['history_recent_searches'] });
     },
     onError: (error) => {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     },
   });
 

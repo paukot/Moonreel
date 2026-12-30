@@ -10,6 +10,7 @@ import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { NO_SHELF_FILTERS, useShelfStore } from '../../features/local/shelf';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 beforeEach(() => useShelfStore.setState({ tab: 'shows', view: 'grid', sort: 'recent', filters: NO_SHELF_FILTERS }));
 afterEach(() => {
@@ -100,4 +101,40 @@ it('invites to add a folder where there is none', async () => {
   expect(await screen.findByText(/^No folder yet/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Scan folders' })).toBeNull();
   await expectAccessible();
+});
+
+const fails = () => Promise.reject({ code: 'storage.io', retryable: true });
+
+it.each([
+  ['local_root_add', 'Add folder'],
+  ['local_scan', 'Scan folders'],
+  ['local_root_remove', /^Remove /],
+  ['local_purge_missing', /missing/],
+] as const)('says why %s failed', async (command, name) => {
+  const [gone] = localShowsFixture();
+  const { anilist_id } = gone!.card.show;
+  const availability = { ...gone!.card.availability!, missing_count: 2 };
+  open(undefined, { local_availability: () => [{ anilist_id, availability, info: null }], [command]: fails });
+  const user = userEvent.setup();
+  await shows();
+
+  await user.click(screen.getAllByRole('button', { name })[0]!);
+
+  await screen.findAllByText("Could not read or write Moonreel's data.");
+});
+
+it.each([
+  ['shows', 'local_shows', 'disk', localShowsFixture],
+  ['folders without a show', 'local_unmatched_list', 'unmatched', () => []],
+] as const)('gives the focus on once Retry has read the %s', async (_, command, tab, value) => {
+  const read = unreadable();
+  useShelfStore.setState({ tab });
+  open(undefined, { [command]: read.answer });
+  const user = userEvent.setup();
+
+  await pressAndFail(user, read);
+  read.recover(value);
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
 });

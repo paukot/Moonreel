@@ -36,8 +36,10 @@
 "Offline" is never read from the system: the banner follows whether the last request to
 AniList got an answer (`moonreel://app/connection`).
 
-Not every failure has its surface yet. In My Library a scan, a clean-up or a match that
-fails shows nothing, and a tracker's error text names no tracker
+"Retry" keeps the focus while the request runs. Once its box is gone the focus goes to the dialog
+it was in, or to the title of the screen.
+
+Not every failure has its surface yet: a tracker's error text names no tracker
 ([Catalogue](#catalogue)).
 
 ## Automatic recovery

@@ -16,11 +16,10 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
-import { commands } from '../../api/commands';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../components/ui/Menu';
-import { sendPlayer } from '../../features/player/play';
+import { pickSubtitle, sendPlayer } from '../../features/player/play';
 import { clockTime } from '../../features/time';
 import { SleepMenu } from './SleepMenu';
 import { TrackChoices } from './TrackChoices';
@@ -149,7 +148,7 @@ export function WatchControls({
                 </>
               )}
               <MenuSeparator />
-              <MenuItem icon={<FilePlus2 />} onClick={() => void commands.player_pick_subtitle()}>
+              <MenuItem icon={<FilePlus2 />} onClick={pickSubtitle}>
                 {t('menu.load_subtitle')}
               </MenuItem>
             </Menu>

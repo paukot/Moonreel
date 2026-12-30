@@ -96,6 +96,10 @@ step with your list in full.
 
 ### Fixed
 
+- Adding, scanning, removing and cleaning up folders, showing a file in its folder, loading subtitles, and the
+  switches and controller buttons of the watch page say so when they fail.
+- After "Retry" the keyboard and the controller go on from the title of the page on every screen.
+- In the statistics, a time span that cannot be read no longer hides the choice of another.
 - On the watch page the aspect ratio key gets back to the file's own ratio, the zoom key steps through 100, 110,
   125 and 150 %, and all keys keep working after a slider was used.
 - An app that was full screen before a file was played is shown so on the watch page, and stays full screen after.

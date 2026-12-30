@@ -4,11 +4,10 @@
 import { useMutation, useQueryClient, type MutationScope } from '@tanstack/react-query';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toIpcError } from '../api/ipc';
-import { errorText } from '../app/errorText';
 import { Button } from './ui/Button';
 import { Dialog, DialogClose } from './ui/Dialog';
 import { showToast } from './ui/toasts';
+import { toastError } from '../app/toastError';
 
 export interface ConfirmWords {
   trigger: ReactElement;
@@ -47,8 +46,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     },
     onError: (error) => {
       setAsking(false);
-      const { title: heading, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title: heading, message: body });
+      toastError(error);
     },
   });
   const busy = act.isPending || (done === undefined && act.isSuccess);

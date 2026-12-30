@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toastError } from '../../app/bannerStore';
+import { toastError } from '../../app/toastError';
 import { RemoveDialog } from '../../components/RemoveDialog';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';

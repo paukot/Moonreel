@@ -10,7 +10,8 @@ import { PageButton } from '../../components/PageButton';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { useFocusAfter } from '../../components/useHeldFocus';
-import { toastError, useBannerStore } from '../../app/bannerStore';
+import { useBannerStore } from '../../app/bannerStore';
+import { toastError } from '../../app/toastError';
 import { timeAgo } from '../../features/time';
 import {
   ChangesDialog,

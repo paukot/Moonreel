@@ -7,6 +7,7 @@ import { anilistPicture } from '../../api/images';
 import { openPage } from '../../app/openPage';
 import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
 import { Avatar } from '../../components/ui/Avatar';
 import { ListRow } from '../../components/ui/ListRow';
 import { useScale, useScoreText } from '../../features/library/score';
@@ -17,8 +18,9 @@ import { Part } from './Part';
 export function Following({ show }: { show: AnilistId }) {
   const { t } = useTranslation('show');
   const asked = useShowOnAnilist(show);
+  const error = useHeldError(asked, String(show));
   const entries = asked.data?.following;
-  if (!asked.error && !entries?.length) return null;
+  if (!error && !entries?.length) return null;
   return (
     <Part title={t('following')}>
       {entries ? (
@@ -30,7 +32,7 @@ export function Following({ show }: { show: AnilistId }) {
           ))}
         </ul>
       ) : (
-        <LoadError error={asked.error} busy={asked.isFetching} onAction={() => void asked.refetch()} />
+        <LoadError error={error} busy={asked.isFetching} onAction={() => void asked.refetch()} />
       )}
     </Part>
   );

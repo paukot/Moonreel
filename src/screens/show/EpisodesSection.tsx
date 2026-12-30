@@ -9,8 +9,8 @@ import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { QueueItem } from '../../api/bindings/QueueItem';
 import type { Relation } from '../../api/bindings/Relation';
 import type { TitleLanguage } from '../../api/bindings/TitleLanguage';
-import { commands } from '../../api/commands';
 import { frameOf } from '../../api/images';
+import { revealFile } from '../../app/openPage';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { Button } from '../../components/ui/Button';
 import { ContextMenu } from '../../components/ui/ContextMenu';
@@ -284,7 +284,7 @@ function List({
           <>
             <PlayWith onPick={(backend) => onPlay(episode, 'saved', { backend })} />
             <MenuSeparator />
-            <MenuItem icon={<FolderOpen />} onClick={() => void commands.local_reveal_file(file.id)}>
+            <MenuItem icon={<FolderOpen />} onClick={() => revealFile(file.id)}>
               {t('local:show.reveal_folder')}
             </MenuItem>
           </>

@@ -19,7 +19,6 @@ import { IconButton } from '../../components/ui/IconButton';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Switch } from '../../components/ui/Switch';
 import { Tabs } from '../../components/ui/Tabs';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
 import { useRoom } from '../../components/useRoom';
 import { Waiting } from '../../components/Waiting';
@@ -51,7 +50,6 @@ export function ScheduleScreen() {
     staleTime: KEPT_PAGES,
   });
   const error = useHeldError(week, String(from));
-  const holdingRetry = useFocusAfter(() => document.querySelector('h1'));
   const airing = week.data?.shows.filter((card) => !mine || isMine(card));
 
   const on = (day: Date) =>
@@ -81,9 +79,7 @@ export function ScheduleScreen() {
         {weeks !== 0 && <Button onClick={() => setWeeks(0)}>{t('this_week')}</Button>}
       </div>
       {error && !week.data ? (
-        <div {...holdingRetry}>
-          <LoadError error={error} busy={week.isFetching} onAction={() => void week.refetch()} />
-        </div>
+        <LoadError error={error} busy={week.isFetching} onAction={() => void week.refetch()} />
       ) : room >= WEEK_FITS ? (
         <Loading until={!!week.data}>
           <div className="grid grid-cols-7 items-start gap-2">{days.map((day) => column(day, false))}</div>

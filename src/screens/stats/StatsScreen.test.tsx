@@ -9,6 +9,7 @@ import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { statsFixture } from '../../api/mocks/stats';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -92,4 +93,23 @@ it('is reached from the history', async () => {
 
   await screen.findByRole('heading', { level: 1, name: 'Statistics' });
   expect(router.state.location.pathname).toBe('/stats');
+});
+
+it('keeps the choice of the time span when the sums of one cannot be read', async () => {
+  const read = unreadable();
+  open('/stats', undefined, {
+    stats_overview: ({ range }) => (range === 'month' ? read.answer() : statsFixture(range as 'year')),
+  });
+  const user = userEvent.setup();
+  await part('Genres');
+
+  await user.click(screen.getByRole('radio', { name: '30 days' }));
+  await pressAndFail(user, read);
+  read.recover(() => statsFixture('month'));
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
+
+  read.recover(() => Promise.reject({ code: 'storage.io', retryable: true }));
+  await user.click(screen.getByRole('radio', { name: 'All time' }));
+  expect(await part('Genres')).toBeTruthy();
 });

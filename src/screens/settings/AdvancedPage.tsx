@@ -3,13 +3,11 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
 import { settingsQuery } from '../../app/queries';
+import { toastError } from '../../app/toastError';
 import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
-import { showToast } from '../../components/ui/toasts';
 import { ExportDiagnosticsDialog } from '../../features/diagnostics/ExportDiagnosticsDialog';
 import { LOOK_AGAIN_MS } from '../../features/time';
 import { ClearImages, ClearMetadata, DeleteAllData, ResetSettings } from './AdvancedActions';
@@ -30,8 +28,7 @@ export function AdvancedPage() {
   const openFolder = useMutation({
     mutationFn: () => commands.app_open_logs_folder(),
     onError: (error) => {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     },
   });
 

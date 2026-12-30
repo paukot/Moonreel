@@ -11,6 +11,8 @@ import { useNavigate } from 'react-router';
 import { commands } from '../../api/commands';
 import { coverOf, type PictureSource } from '../../api/images';
 import { settingsQuery, useSettings } from '../../app/queries';
+import { revealFile } from '../../app/openPage';
+import { toastError } from '../../app/toastError';
 import { Picture } from '../../components/Picture';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
@@ -111,6 +113,7 @@ export function WatchScreen() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
     },
+    onError: toastError,
   });
 
   const currentFile = useMemo(() => own.find((e) => e.episode === snapshot?.episode) ?? null, [own, snapshot?.episode]);
@@ -276,7 +279,7 @@ export function WatchScreen() {
               if (anilistId !== null) void navigate(`/show/${anilistId}`);
             }}
             onRevealFile={() => {
-              if (currentFile) void commands.local_reveal_file(currentFile.fileId);
+              if (currentFile) revealFile(currentFile.fileId);
             }}
           />
         }

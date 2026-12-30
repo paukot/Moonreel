@@ -5,12 +5,12 @@ import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { AutoOnOff } from '../api/bindings/AutoOnOff';
 import type { GamepadEvent } from '../api/bindings/GamepadEvent';
-import { commands } from '../api/commands';
 import { onHostEvent } from '../api/events';
 import { isFullscreen, setFullscreen, toggleFullscreen } from '../api/window';
 import { PAGES } from '../app/pages';
 import { openSearch } from '../app/search';
 import { layerIsOpen } from '../app/useShortcuts';
+import { sendPlayer } from '../features/player/play';
 import { usePlayerStore } from '../features/player/store';
 import { editEntry } from '../features/library/listStore';
 import { actionsOf, canType } from './actions';
@@ -65,7 +65,7 @@ export function useGamepad(
         const snapshot = usePlayerStore.getState().snapshot;
         switch (event.action) {
           case 'a':
-            void commands.player_command('toggle_pause').catch(() => undefined);
+            void sendPlayer('toggle_pause');
             return;
           case 'b':
             void isFullscreen()
@@ -81,40 +81,38 @@ export function useGamepad(
               });
             return;
           case 'left':
-            void commands.player_command({ seek_by: -seekSmall }).catch(() => undefined);
+            void sendPlayer({ seek_by: -seekSmall });
             return;
           case 'right':
-            void commands.player_command({ seek_by: seekSmall }).catch(() => undefined);
+            void sendPlayer({ seek_by: seekSmall });
             return;
           case 'lt':
-            void commands.player_command({ seek_by: -seekLarge }).catch(() => undefined);
+            void sendPlayer({ seek_by: -seekLarge });
             return;
           case 'rt':
-            void commands.player_command({ seek_by: seekLarge }).catch(() => undefined);
+            void sendPlayer({ seek_by: seekLarge });
             return;
           case 'up':
             if (snapshot) {
               if (snapshot.muted) {
-                void commands.player_command({ set_muted: false }).catch(() => undefined);
+                void sendPlayer({ set_muted: false });
               }
-              void commands.player_command({ set_volume: Math.min(100, snapshot.volume + 5) }).catch(() => undefined);
+              void sendPlayer({ set_volume: Math.min(100, snapshot.volume + 5) });
             }
             return;
           case 'down':
             if (snapshot) {
               if (snapshot.muted) {
-                void commands.player_command({ set_muted: false }).catch(() => undefined);
+                void sendPlayer({ set_muted: false });
               }
-              void commands.player_command({ set_volume: Math.max(0, snapshot.volume - 5) }).catch(() => undefined);
+              void sendPlayer({ set_volume: Math.max(0, snapshot.volume - 5) });
             }
             return;
           case 'x':
             if (snapshot?.skip_offer) {
-              void commands.player_command('skip_segment').catch(() => undefined);
+              void sendPlayer('skip_segment');
             } else if (snapshot) {
-              void commands
-                .player_command({ set_subtitles_visible: !snapshot.subtitles_visible })
-                .catch(() => undefined);
+              void sendPlayer({ set_subtitles_visible: !snapshot.subtitles_visible });
             }
             return;
           case 'y':
@@ -122,11 +120,11 @@ export function useGamepad(
             return;
           case 'left_stick_click':
             if (snapshot) {
-              void commands.player_command({ set_muted: !snapshot.muted }).catch(() => undefined);
+              void sendPlayer({ set_muted: !snapshot.muted });
             }
             return;
           case 'start':
-            void commands.player_command('pause').catch(() => undefined);
+            void sendPlayer('pause');
             return;
           case 'select':
             void toggleFullscreen().catch(() => undefined);

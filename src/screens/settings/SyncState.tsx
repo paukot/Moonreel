@@ -8,7 +8,7 @@ import { Link } from 'react-router';
 import type { FailedShow } from '../../api/bindings/FailedShow';
 import type { TrackerAccount } from '../../api/bindings/TrackerAccount';
 import { commands } from '../../api/commands';
-import { toastError } from '../../app/bannerStore';
+import { toastError } from '../../app/toastError';
 import { Button } from '../../components/ui/Button';
 import { titleLang } from '../../features/show/facts';
 import { timeAgo, useTimeUntil } from '../../features/time';

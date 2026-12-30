@@ -18,7 +18,6 @@ import { Input } from '../../components/ui/Input';
 import { ListRow } from '../../components/ui/ListRow';
 import { Menu, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { Segmented } from '../../components/ui/Segmented';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
@@ -60,7 +59,6 @@ export function Shelf({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; ro
   const { view, sort, filters } = useShelfStore();
   const naming = useNaming();
   const error = useHeldError(shows);
-  const holdingRetry = useFocusAfter(() => document.querySelector('h1'));
   const { look, quickView } = useQuickView();
   const named = useMemo(
     () => shows.data?.map((show) => ({ ...show, title: naming(show.card.show.info, show.card.show.title) })),
@@ -72,11 +70,7 @@ export function Shelf({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; ro
   );
 
   if (error && !shows.data) {
-    return (
-      <div {...holdingRetry}>
-        <LoadError error={error} busy={shows.isFetching} onAction={() => void shows.refetch()} />
-      </div>
-    );
+    return <LoadError error={error} busy={shows.isFetching} onAction={() => void shows.refetch()} />;
   }
   if (!named || !found) {
     return (

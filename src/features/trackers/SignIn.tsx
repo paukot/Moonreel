@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { TrackerKind } from '../../api/bindings/TrackerKind';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
-import { toastError } from '../../app/bannerStore';
+import { toastError } from '../../app/toastError';
 import { settingsQuery, useSettings } from '../../app/queries';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';

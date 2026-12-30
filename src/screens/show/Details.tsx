@@ -9,8 +9,8 @@ import type { Ranking } from '../../api/bindings/Ranking';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import type { ShowTag } from '../../api/bindings/ShowTag';
 import type { StudioEntry } from '../../api/bindings/StudioEntry';
-import { commands } from '../../api/commands';
 import { openLinkOf } from '../../app/openPage';
+import { revealFile } from '../../app/openPage';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../components/ui/cn';
 import { StatBar } from '../../components/ui/StatBar';
@@ -283,7 +283,7 @@ function FactList({ info, files, className }: { info: ShowInfo; files: readonly 
         </dl>
         {file && (
           <Tooltip label={file.path}>
-            <Button className="w-fit" icon={<FolderOpen />} onClick={() => void commands.local_reveal_file(file.id)}>
+            <Button className="w-fit" icon={<FolderOpen />} onClick={() => revealFile(file.id)}>
               {t('local:show.reveal_folder')}
             </Button>
           </Tooltip>

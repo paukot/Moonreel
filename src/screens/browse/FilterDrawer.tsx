@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
 import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { ChipGroup } from '../../components/ui/Chip';
@@ -23,6 +24,7 @@ const keysOf = <W extends object>(words: W) => Object.keys(words) as (keyof W & 
 export function FilterDrawer({ filters, onChange, onClear, genres, trigger }: FilterProps & { trigger: ReactElement }) {
   const { t } = useTranslation(['browse', 'show', 'common']);
   const known = useGenresAndTags();
+  const error = useHeldError(known);
   const choices = <W extends Record<string, string>>(words: W, say: (key: W[keyof W]) => string) =>
     keysOf(words).map((value) => ({ value: value as string, label: say(words[value]) }));
 
@@ -103,7 +105,7 @@ export function FilterDrawer({ filters, onChange, onClear, genres, trigger }: Fi
       {known.data ? (
         <Tags all={known.data.tags} value={filters.tags} onChange={(tags) => onChange({ tags })} />
       ) : (
-        known.error && <LoadError error={known.error} busy={known.isFetching} onAction={() => void known.refetch()} />
+        error && <LoadError error={error} busy={known.isFetching} onAction={() => void known.refetch()} />
       )}
     </Drawer>
   );

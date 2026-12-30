@@ -12,6 +12,7 @@ import { anilistPicture } from '../../api/images';
 import { openPage } from '../../app/openPage';
 import { useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../components/ui/cn';
@@ -85,7 +86,8 @@ function Endless<T>({
   keyOf: (item: T) => string;
   children: (item: T) => ReactNode;
 }) {
-  const { items, error, isFetching, isFetchingNextPage, askOn, again } = asked;
+  const { items, isFetching, isFetchingNextPage, askOn, again } = asked;
+  const error = useHeldError({ error: asked.error, data: items, isFetching });
   const waits = (rows: number) => (
     <Waiting on="anilist">
       <div className="flex flex-col gap-2">

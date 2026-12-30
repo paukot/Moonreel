@@ -10,7 +10,6 @@ import { SettingGroup } from '../../components/SettingGroup';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
 import { playerName } from '../../features/player/names';
 import { ArgumentsRow } from './ArgumentsRow';
@@ -33,7 +32,6 @@ function Found() {
   const custom = usePageSettings()['players.custom_name'];
   const { value: defaultBackend, write: setDefaultBackend } = useSetting('playback.default_backend');
   const error = useHeldError(backends);
-  const holding = useFocusAfter(() => document.getElementById('settings-page'));
 
   if (backends.data) {
     return (
@@ -93,7 +91,7 @@ function Found() {
     );
   }
   return (
-    <section aria-labelledby="players-found" className="flex flex-col gap-2" {...holding}>
+    <section aria-labelledby="players-found" className="flex flex-col gap-2">
       <h3 id="players-found" className="text-heading">
         {t('players.found')}
       </h3>

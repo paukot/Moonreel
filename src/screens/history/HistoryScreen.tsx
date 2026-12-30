@@ -9,11 +9,10 @@ import type { HistoryCursor } from '../../api/bindings/HistoryCursor';
 import type { HistoryItem } from '../../api/bindings/HistoryItem';
 import { commands } from '../../api/commands';
 import { UNTIL_TOLD } from '../../app/lifetimes';
-import { toIpcError } from '../../api/ipc';
 import { frameOf } from '../../api/images';
-import { errorText } from '../../app/errorText';
 import { useSettings } from '../../app/queries';
 import { openSearch } from '../../app/search';
+import { toastError } from '../../app/toastError';
 import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
 import { Picture } from '../../components/Picture';
@@ -27,7 +26,6 @@ import { Menu, MenuItem } from '../../components/ui/Menu';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { showToast } from '../../components/ui/toasts';
 import { useHeldError } from '../../components/useHeldError';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
@@ -45,10 +43,7 @@ const ROW = 88;
 const FIRST_ROW = 128;
 
 function remove(id: number) {
-  commands.history_remove(id).catch((error: unknown) => {
-    const { title, body } = errorText(toIpcError(error));
-    showToast({ level: 'danger', title, message: body });
-  });
+  commands.history_remove(id).catch(toastError);
 }
 
 /** The picture of the episode, or its number where there is none. */

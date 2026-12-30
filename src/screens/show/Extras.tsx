@@ -2,7 +2,7 @@
 import { FolderOpen, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalMediaFile } from '../../api/bindings/LocalMediaFile';
-import { commands } from '../../api/commands';
+import { revealFile } from '../../app/openPage';
 import { Facts } from '../../components/Facts';
 import { Button } from '../../components/ui/Button';
 import { fileName, fileTags } from '../../features/local/files';
@@ -33,7 +33,7 @@ export function Extras({
             <Button icon={<Play />} onClick={() => onPlay(file)}>
               {t('row.play')}
             </Button>
-            <Button variant="ghost" icon={<FolderOpen />} onClick={() => void commands.local_reveal_file(file.id)}>
+            <Button variant="ghost" icon={<FolderOpen />} onClick={() => revealFile(file.id)}>
               {t('local:show.reveal_folder')}
             </Button>
           </div>

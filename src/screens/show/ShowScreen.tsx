@@ -20,7 +20,6 @@ import { cn } from '../../components/ui/cn';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useHeldError } from '../../components/useHeldError';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
@@ -129,7 +128,6 @@ function Show({ show }: { show: WantedShow }) {
     if (toEpisodes && loaded) list.current?.scrollIntoView?.({ block: 'start' });
   }, [toEpisodes, loaded, visit]);
   const page = useRef<HTMLDivElement>(null);
-  const holdingUnread = useFocusAfter(() => page.current?.querySelector<HTMLElement>('h1'));
 
   // The folder has been matched since: this is the show it is.
   if (isLocal && known?.anilist_id) return <Navigate to={showPath({ anilist: known.anilist_id })} replace />;
@@ -251,11 +249,7 @@ function Show({ show }: { show: WantedShow }) {
         />
       )}
 
-      {unread && (
-        <div {...holdingUnread}>
-          <LoadError error={unread} busy={catalog.isFetching} onAction={() => void catalog.refetch()} />
-        </div>
-      )}
+      {unread && <LoadError error={unread} busy={catalog.isFetching} onAction={() => void catalog.refetch()} />}
       {unlisted && (
         <LoadError
           error={unlisted}

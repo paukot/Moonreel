@@ -10,6 +10,7 @@ import type { AnilistNotice } from '../../api/bindings/AnilistNotice';
 import { openPage } from '../../app/openPage';
 import { useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
 import { Button } from '../../components/ui/Button';
 import { ListRow } from '../../components/ui/ListRow';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -35,6 +36,7 @@ export function AnilistNotices({ onLeave }: { onLeave: () => void }) {
   const heading = useId();
   const navigate = useNavigate();
   const asked = useQuery(anilistNoticesQuery);
+  const error = useHeldError(asked);
 
   let shown;
   if (asked.data) {
@@ -56,8 +58,8 @@ export function AnilistNotices({ onLeave }: { onLeave: () => void }) {
     ) : (
       <p className="text-text-secondary">{t('notifications.none_there')}</p>
     );
-  } else if (asked.error) {
-    shown = <LoadError error={asked.error} busy={asked.isFetching} onAction={() => void asked.refetch()} />;
+  } else if (error) {
+    shown = <LoadError error={error} busy={asked.isFetching} onAction={() => void asked.refetch()} />;
   } else {
     shown = Array.from({ length: 2 }, (_, at) => <Skeleton key={at} className="h-14 w-full rounded-sm" />);
   }

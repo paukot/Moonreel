@@ -5,11 +5,9 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Page } from '../../api/bindings/Page';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
-import { showToast } from '../../components/ui/toasts';
 import { readAgain, usePageSettings, WRITES } from './useSetting';
 
 /** Whether a reset of the page loses something that is hard to type or to find again. */
@@ -47,8 +45,7 @@ export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }
     },
     onError: (error) => {
       setAsking(false);
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     },
   });
 

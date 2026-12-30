@@ -4,7 +4,7 @@ import { FolderPlus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
-import { toastError } from '../../app/bannerStore';
+import { toastError } from '../../app/toastError';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { IconButton } from '../../components/ui/IconButton';

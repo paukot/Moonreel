@@ -8,8 +8,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ImportSummary } from '../../api/bindings/ImportSummary';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { Switch } from '../../components/ui/Switch';
@@ -29,11 +28,6 @@ function Row({ title, body, children }: { title: string; body: string; children:
       {children}
     </li>
   );
-}
-
-function failed(error: unknown) {
-  const { title, body } = errorText(toIpcError(error));
-  showToast({ level: 'danger', title, message: body });
 }
 
 /** What an import added, in one sentence. */
@@ -65,7 +59,7 @@ export function LibraryPage() {
         message: i18next.t('settings:library.export.done', { count: written.shows, file: written.file }),
       });
     },
-    onError: failed,
+    onError: toastError,
   });
   const importing = useMutation({
     mutationFn: () => commands.library_import(),
@@ -73,7 +67,7 @@ export function LibraryPage() {
       if (!summary) return;
       showToast({ level: 'success', title: i18next.t('settings:library.import.done_title'), message: added(summary) });
     },
-    onError: failed,
+    onError: toastError,
   });
 
   return (

@@ -7,9 +7,8 @@ import { useTranslation } from 'react-i18next';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { TrailerInfo } from '../../api/bindings/TrailerInfo';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
 import { openPage } from '../../app/openPage';
+import { toastError } from '../../app/toastError';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
@@ -46,8 +45,7 @@ function ForgetPlayback({ anilist }: { anilist: AnilistId }) {
       client.setQueryData(query.queryKey, null);
       showToast({ level: 'success', message: t('playback_forgotten') });
     } catch (error) {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     }
   };
   return (

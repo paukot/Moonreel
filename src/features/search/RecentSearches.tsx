@@ -6,12 +6,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { IconButton } from '../../components/ui/IconButton';
-import { showToast } from '../../components/ui/toasts';
 import { browsePath } from '../browse/filters';
 import { recentSearchesQuery, useKeepSearch } from './recent';
 import { RESULT } from './result';
@@ -35,8 +33,7 @@ export function RecentSearches({ queries, onPick }: { queries: string[]; onPick:
     try {
       await change();
     } catch (error) {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     }
     await client.invalidateQueries({ queryKey: recentSearchesQuery.queryKey });
   };

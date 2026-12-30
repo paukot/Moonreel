@@ -8,9 +8,10 @@ import { useNavigate } from 'react-router';
 import type { Notice } from '../../api/bindings/Notice';
 import type { NotificationItem } from '../../api/bindings/NotificationItem';
 import { commands } from '../../api/commands';
-import { toastError } from '../../app/bannerStore';
+import { toastError } from '../../app/toastError';
 import { useBootstrap } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
@@ -94,6 +95,7 @@ function List({ unread, onLeave }: { unread: number; onLeave: () => void }) {
   const navigate = useNavigate();
   const list = useQuery(notificationsQuery);
   const rows = useRef<HTMLUListElement>(null);
+  const error = useHeldError(list);
   // The button goes once all are read.
   const holding = useFocusAfter(() => rows.current?.querySelector('button'));
 
@@ -117,8 +119,8 @@ function List({ unread, onLeave }: { unread: number; onLeave: () => void }) {
     ) : (
       <p className="text-text-secondary">{t('notifications.none')}</p>
     );
-  } else if (list.error) {
-    shown = <LoadError error={list.error} busy={list.isFetching} onAction={() => void list.refetch()} />;
+  } else if (error) {
+    shown = <LoadError error={error} busy={list.isFetching} onAction={() => void list.refetch()} />;
   } else {
     shown = Array.from({ length: 3 }, (_, at) => <Skeleton key={at} className="h-14 w-full rounded-sm" />);
   }

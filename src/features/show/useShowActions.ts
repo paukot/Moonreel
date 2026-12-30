@@ -3,7 +3,6 @@
 // AniList ID: it is matched by hand first.
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
-import type { CommandError } from '../../api/bindings/CommandError';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LibraryPatch } from '../../api/bindings/LibraryPatch';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
@@ -11,15 +10,9 @@ import type { RemoveOptions } from '../../api/bindings/RemoveOptions';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
-import { showToast } from '../../components/ui/toasts';
+import { toastError } from '../../app/toastError';
 import { showKey, showPath } from './show';
 import { useShowStore } from './store';
-
-function tell(failed: CommandError) {
-  const { title, body } = errorText(failed);
-  showToast({ level: 'danger', title, message: body });
-}
 
 export function useShowActions(show: WantedShow) {
   const navigate = useNavigate();
@@ -41,7 +34,7 @@ export function useShowActions(show: WantedShow) {
       await change(show.anilist);
     } catch (error) {
       const failed = toIpcError(error);
-      return { error: failed, tell: () => tell(failed) };
+      return { error: failed, tell: () => toastError(failed) };
     }
   }
 

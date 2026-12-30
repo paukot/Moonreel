@@ -161,7 +161,6 @@ function Results({
     { error: results.isFetchNextPageError ? null : results.error, data: found, isFetching: results.isFetching },
     writeFilters(filters).toString(),
   );
-  const holdingRetry = useFocusAfter(() => document.querySelector('h1'));
   const looking = !found || outdated || (found.length === 0 && more);
 
   const status = error
@@ -190,9 +189,7 @@ function Results({
         {text && <Checkbox label={t('exact')} checked={exact} onChange={(next) => onChange({ exact: next })} />}
       </div>
       {error ? (
-        <div {...holdingRetry}>
-          <LoadError error={error} busy={results.isFetching} onAction={() => void results.refetch()} />
-        </div>
+        <LoadError error={error} busy={results.isFetching} onAction={() => void results.refetch()} />
       ) : !shows || (shows.length === 0 && looking) ? (
         <Waiting on="anilist">
           <CardGridSkeleton />

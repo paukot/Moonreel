@@ -5,12 +5,10 @@ import { useTranslation } from 'react-i18next';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Button } from '../../components/ui/Button';
 import { Menu, MenuItem } from '../../components/ui/Menu';
-import { showToast } from '../../components/ui/toasts';
 import { LIST_STATUSES } from '../../features/show/facts';
 
 export function SelectBar({
@@ -37,8 +35,7 @@ export function SelectBar({
       await commands.library_set_statuses([...chosen], status);
       onDone();
     } catch (error) {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      toastError(error);
     }
   };
   return (

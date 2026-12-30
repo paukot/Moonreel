@@ -6,10 +6,8 @@ import type { PlayerCommand } from '../../api/bindings/PlayerCommand';
 import type { QueueItem } from '../../api/bindings/QueueItem';
 import type { StartAt } from '../../api/bindings/StartAt';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
 import { backendsQuery, settingsQuery } from '../../app/queries';
-import { showToast } from '../../components/ui/toasts';
+import { toastError } from '../../app/toastError';
 import { useListStore } from '../library/listStore';
 import { entryQuery } from '../library/queries';
 import { catalogQuery } from '../show/show';
@@ -25,13 +23,11 @@ export type Intent = 'saved' | 'resume' | 'beginning';
 /** What a play is asked to do beyond its episode. */
 export type How = Pick<Wish, 'backend' | 'queue' | 'file_id'>;
 
-/** A command that never got as far as a session: the bar has nothing to show it in. */
-function report(error: unknown): void {
-  const { title, body } = errorText(toIpcError(error));
-  showToast({ level: 'danger', title, message: body });
-}
+/** What fails before there is a session is told by a toast: the bar has nothing to show it in. */
+export const sendPlayer = (command: PlayerCommand) => commands.player_command(command).catch(toastError);
 
-export const sendPlayer = (command: PlayerCommand) => commands.player_command(command).catch(report);
+/** Chooses a file with subtitles for what plays. */
+export const pickSubtitle = () => void commands.player_pick_subtitle().catch(toastError);
 
 /** Plays the episodes one after the other, in the order they are given. */
 export async function playInOrder(client: QueryClient, items: readonly QueueItem[]): Promise<void> {
@@ -63,7 +59,7 @@ export async function start(client: QueryClient, wish: Wish, at: StartAt): Promi
     usePlayerStore.setState({ asked: { session, wish } });
     return true;
   } catch (error) {
-    report(error);
+    toastError(error);
     return false;
   }
 }
@@ -109,7 +105,7 @@ async function savedStart(client: QueryClient, wish: Wish): Promise<StartAt | un
     if (position === null || position === undefined || !(await canResume(client, wish))) return 'beginning';
     usePlayerStore.setState({ question: { ...wish, position } });
   } catch (error) {
-    report(error);
+    toastError(error);
   }
   return undefined;
 }

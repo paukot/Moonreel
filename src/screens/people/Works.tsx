@@ -10,7 +10,6 @@ import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Segmented } from '../../components/ui/Segmented';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
@@ -33,19 +32,12 @@ type Asked = Pick<
 export function WorksPage({ asked, of, children }: { asked: Asked; of: string; children: ReactNode }) {
   const { t } = useTranslation('people');
   const error = useHeldError({ ...asked, error: asked.isFetchNextPageError ? null : asked.error }, of);
-  const holdingRetry = useFocusAfter(() => document.querySelector('h1'));
   if (error) {
     const missing = toIpcError(error).code === 'catalog.not_found';
     return (
       <div className="flex flex-col gap-4">
         <ScreenHeading quiet>{t('title')}</ScreenHeading>
-        <div {...holdingRetry}>
-          <LoadError
-            error={error}
-            busy={asked.isFetching}
-            onAction={missing ? undefined : () => void asked.refetch()}
-          />
-        </div>
+        <LoadError error={error} busy={asked.isFetching} onAction={missing ? undefined : () => void asked.refetch()} />
       </div>
     );
   }

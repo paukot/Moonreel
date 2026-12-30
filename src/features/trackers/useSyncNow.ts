@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { TrackerKind } from '../../api/bindings/TrackerKind';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
-import { toastError } from '../../app/bannerStore';
+import { toastError } from '../../app/toastError';
 import { showToast } from '../../components/ui/toasts';
 import { TRACKERS } from './queries';
 

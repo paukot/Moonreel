@@ -9,6 +9,7 @@ import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { ASKED_ANEW } from '../../app/lifetimes';
+import { toastError } from '../../app/toastError';
 import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
 import { Button } from '../../components/ui/Button';
@@ -17,7 +18,6 @@ import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
 import { ListRow } from '../../components/ui/ListRow';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { showToast } from '../../components/ui/toasts';
 import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
@@ -89,8 +89,7 @@ function Row({ group, onMatch }: { group: LocalGroup; onMatch: () => void }) {
       const [first] = await client.query(showFilesQuery({ local: group.id }));
       if (first) await then(first);
     } catch (failed) {
-      const { title, body } = errorText(toIpcError(failed));
-      showToast({ level: 'danger', title, message: body });
+      toastError(failed);
     }
   };
 
@@ -150,6 +149,7 @@ function MatchDialog({ group, open, onClose }: { group: LocalGroup; open: boolea
     staleTime: ASKED_ANEW,
     enabled: open && asked !== '',
   });
+  const unfound = useHeldError(shows, asked);
 
   return (
     <Dialog
@@ -175,8 +175,8 @@ function MatchDialog({ group, open, onClose }: { group: LocalGroup; open: boolea
             : shows.data &&
               (shows.data.length > 0 ? t('search:count', { count: shows.data.length }) : t('unmatched.none'))}
         </p>
-        {shows.error ? (
-          <LoadError error={shows.error} busy={shows.isFetching} onAction={() => void shows.refetch()} />
+        {unfound ? (
+          <LoadError error={unfound} busy={shows.isFetching} onAction={() => void shows.refetch()} />
         ) : (
           <ul aria-label={t('unmatched.results')} className="flex flex-col gap-1 empty:hidden">
             {shows.data?.map((info) => {

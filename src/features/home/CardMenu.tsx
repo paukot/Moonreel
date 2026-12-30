@@ -10,10 +10,8 @@ import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import type { QueueItem } from '../../api/bindings/QueueItem';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/toastError';
 import { MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
-import { showToast } from '../../components/ui/toasts';
 import { editEntry } from '../library/listStore';
 import { QueueItems } from '../player/QueueItems';
 import { LIST_STATUSES } from '../show/facts';
@@ -21,10 +19,7 @@ import { catalogQuery, showPath } from '../show/show';
 import { useShowActions } from '../show/useShowActions';
 
 function hide(show: AnilistId) {
-  commands.history_hide_continue(show).catch((error: unknown) => {
-    const { title, body } = errorText(toIpcError(error));
-    showToast({ level: 'danger', title, message: body });
-  });
+  commands.history_hide_continue(show).catch(toastError);
 }
 
 export function CardMenu({

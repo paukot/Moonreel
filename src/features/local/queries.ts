@@ -8,6 +8,7 @@ import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
+import { toastError } from '../../app/toastError';
 
 export const localKeys = {
   roots: ['local_roots_list'] as const,
@@ -62,19 +63,6 @@ export const showFilesQuery = (show: WantedShow) =>
     staleTime: UNTIL_TOLD,
   });
 
-export function usePurgeMissingFiles() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => commands.local_purge_missing(),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: localKeys.availability });
-      void client.invalidateQueries({ queryKey: localKeys.shows });
-      void client.invalidateQueries({ queryKey: localKeys.unmatched });
-      void client.invalidateQueries({ queryKey: localKeys.roots });
-    },
-  });
-}
-
 /** What AniList says of the shows on a page, which is all that the screens show yet. */
 const infosOf = ({ shows, ...page }: DiscoverPage) => ({
   ...page,
@@ -95,70 +83,38 @@ export const AvailabilityMap = createContext<ReadonlyMap<number, LocalShowSummar
 /** Fast lookup map of `anilist_id -> LocalShowSummary` for rendering On Disk badges anywhere. */
 export const useLocalAvailabilityMap = () => use(AvailabilityMap);
 
-export function useScanLocalLibrary() {
+/** A change of what the library reads or how. One that fails says why, and then nothing changed. */
+function useLocalChange<Wanted, Done>(change: (wanted: Wanted) => Promise<Done>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => commands.local_scan(),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: localKeys.availability });
-      void client.invalidateQueries({ queryKey: localKeys.shows });
-      void client.invalidateQueries({ queryKey: localKeys.unmatched });
-      void client.invalidateQueries({ queryKey: localKeys.roots });
-    },
+    mutationFn: change,
+    onSuccess: () => void client.invalidateQueries({ predicate: isLocal }),
+    onError: toastError,
   });
 }
 
-export function useAddLibraryRoot() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => commands.local_root_add(),
-    onSuccess: (added) => {
-      if (added) {
-        void client.invalidateQueries({ queryKey: localKeys.roots });
-      }
-    },
-  });
-}
+export const useScanLocalLibrary = () => useLocalChange(() => commands.local_scan());
 
-export function useRemoveLibraryRoot() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (rootId: number) => commands.local_root_remove(rootId),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: localKeys.roots });
-      void client.invalidateQueries({ queryKey: localKeys.availability });
-      void client.invalidateQueries({ queryKey: localKeys.shows });
-      void client.invalidateQueries({ queryKey: localKeys.unmatched });
-    },
-  });
-}
+export const usePurgeMissingFiles = () => useLocalChange(() => commands.local_purge_missing());
 
-export function useSetLibraryRootEnabled() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ rootId, enabled }: { rootId: number; enabled: boolean }) =>
-      commands.local_root_set_enabled(rootId, enabled),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: localKeys.roots });
-      void client.invalidateQueries({ queryKey: localKeys.availability });
-      void client.invalidateQueries({ queryKey: localKeys.shows });
-      void client.invalidateQueries({ queryKey: localKeys.unmatched });
-    },
-  });
-}
+export const useAddLibraryRoot = () => useLocalChange(() => commands.local_root_add());
 
+export const useRemoveLibraryRoot = () => useLocalChange((rootId: number) => commands.local_root_remove(rootId));
+
+export const useSetLibraryRootEnabled = () =>
+  useLocalChange(({ rootId, enabled }: { rootId: number; enabled: boolean }) =>
+    commands.local_root_set_enabled(rootId, enabled),
+  );
+
+/** Its dialog says itself why it failed. */
 export function useMatchLocalGroup() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ groupId, anilistId }: { groupId: number; anilistId: AnilistId | null }) =>
       commands.local_group_match(groupId, anilistId),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: localKeys.availability });
-      void client.invalidateQueries({ queryKey: localKeys.shows });
-      void client.invalidateQueries({ queryKey: localKeys.unmatched });
+      void client.invalidateQueries({ predicate: isLocal });
       void client.invalidateQueries({ queryKey: ['catalog_show'] });
-      void client.invalidateQueries({ queryKey: ['local_show_files'] });
-      void client.invalidateQueries({ queryKey: ['local_show_groups'] });
     },
   });
 }
