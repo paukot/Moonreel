@@ -148,14 +148,8 @@ fn json_dialog(window: &WebviewWindow, title: &str) -> FileDialogBuilder<Wry> {
         .add_filter(host_string(window, "host.dialog.library_file"), &["json"])
 }
 
-/// What the page has named, in the user's language.
 fn host_string(window: &WebviewWindow, key: &str) -> String {
-    let state = window.state::<AppState>();
-    state
-        .settings_store()
-        .ok()
-        .and_then(|store| store.internal().host_strings.get(key).cloned())
-        .unwrap_or_default()
+    window.state::<AppState>().host_string(key)
 }
 
 fn path(

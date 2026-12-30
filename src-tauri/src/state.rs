@@ -443,6 +443,14 @@ impl AppState {
         }
     }
 
+    /// What the page has named under `key`, in the user's language. Empty until it has.
+    pub fn host_string(&self, key: &str) -> String {
+        let store = self.settings_store().ok();
+        store
+            .and_then(|store| store.internal().host_strings.get(key).cloned())
+            .unwrap_or_default()
+    }
+
     /// Hands changed settings to the parts of the host that keep a copy.
     pub async fn apply_settings(&self) {
         let settings = self.settings();

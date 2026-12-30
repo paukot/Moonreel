@@ -315,15 +315,11 @@ fn host_notify_text(
     values: &[(&str, &str)],
     fallback: impl FnOnce() -> String,
 ) -> String {
-    let template = state
-        .settings_store()
-        .ok()
-        .and_then(|store| store.internal().host_strings.get(key).cloned());
-    match template {
-        Some(template) if !template.is_empty() => {
-            moonreel_common::host_text::fill(&template, values)
-        }
-        _ => fallback(),
+    let template = state.host_string(key);
+    if template.is_empty() {
+        fallback()
+    } else {
+        moonreel_common::host_text::fill(&template, values)
     }
 }
 

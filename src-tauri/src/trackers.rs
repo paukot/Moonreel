@@ -176,15 +176,10 @@ fn listen(
     state: String,
 ) -> JoinHandle<()> {
     let words = {
-        let words = |key: &str| {
-            let state = app.state::<AppState>();
-            let store = state.settings_store().ok();
-            let word = store.and_then(|store| store.internal().host_strings.get(key).cloned());
-            word.unwrap_or_default()
-        };
+        let state = app.state::<AppState>();
         Words {
-            title: words("host.sign_in.title"),
-            body: words("host.sign_in.body"),
+            title: state.host_string("host.sign_in.title"),
+            body: state.host_string("host.sign_in.body"),
         }
     };
     let app = app.clone();
