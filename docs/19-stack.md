@@ -256,8 +256,9 @@ or with an `import()`; the limit is not raised.
 - **Sources.** Crates come from crates.io only; no Git dependencies.
 - **Advisories.** `cargo deny check advisories` and `npm audit --omit=dev` run in CI.
   An exception stands in `deny.toml` with its reason, and the check fails once nothing
-  needs it any more. There is one: `zbus` 5 (RUSTSEC-2026-0724), until `ksni`, `souvlaki`
-  and the Tauri plugins for notifications and the single instance take version 6.
+  needs it any more. There are three, all for the `zbus` 4 that `keyring` 3
+  brings (RUSTSEC-2026-0724, 0740 and 0741): a local program can cut it off or use up memory.
+  They go with that version of `keyring`.
 - **Updates.** Dependabot opens grouped weekly pull requests for cargo, npm and GitHub
   Actions. The Rust toolchain is bumped by hand.
 - **CI.** Actions are pinned by commit, each job states its `permissions`, and the
