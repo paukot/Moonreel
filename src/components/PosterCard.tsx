@@ -113,6 +113,7 @@ export function PosterCard({
           </span>
         )}
         <span
+          data-card-art=""
           className="relative block aspect-2/3 w-full overflow-hidden rounded-md bg-surface-3"
           style={shown ? { backgroundColor: color } : undefined}
         >

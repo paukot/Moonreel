@@ -3,7 +3,6 @@
 // story.
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { Recommendation } from '../../api/bindings/Recommendation';
 import type { Relation } from '../../api/bindings/Relation';
@@ -19,7 +18,7 @@ import { useDiskBadge } from '../../features/home/cards';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { FORMATS, showTitle, titleLang } from '../../features/show/facts';
 import { RELATIONS } from '../../features/show/relations';
-import { showPath } from '../../features/show/show';
+import { useOpenShow } from '../../features/show/useOpenShow';
 import { useRecommendation } from '../../features/trackers/anilist';
 
 interface Card {
@@ -44,7 +43,7 @@ function Grid({
   menu?: (show: AnilistId) => ReactNode;
 }) {
   const { t } = useTranslation(['show', 'common']);
-  const navigate = useNavigate();
+  const openShow = useOpenShow();
   const badge = useDiskBadge();
   const onDisk = useLocalAvailabilityMap();
   return (
@@ -71,7 +70,7 @@ function Grid({
           image={anilistPicture(cover_url) ?? coverOf(id)}
           color={color ?? undefined}
           show={id}
-          onClick={() => void navigate(showPath({ anilist: id }))}
+          onClick={() => openShow(id)}
         />
       )}
     </VirtualRows>

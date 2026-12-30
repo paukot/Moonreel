@@ -15,6 +15,7 @@ export function ArtBehind({ image, onFail }: { image: PictureSource; onFail: () 
     // The heading names the show, so the picture is not read.
     <div
       aria-hidden="true"
+      data-show-art=""
       // The padding of the screen is taken back, and is given to the wash.
       className="absolute -inset-x-(--page-padding) -top-(--page-top) -bottom-8 -z-1 overflow-hidden"
     >

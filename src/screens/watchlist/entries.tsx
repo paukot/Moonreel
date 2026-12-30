@@ -20,6 +20,7 @@ import { useScale, useScoreText } from '../../features/library/score';
 import { play } from '../../features/player/play';
 import { FORMATS, titleLang } from '../../features/show/facts';
 import { showPath } from '../../features/show/show';
+import { useOpenShow } from '../../features/show/useOpenShow';
 import { useShowActions } from '../../features/show/useShowActions';
 
 export interface EntryProps {
@@ -80,7 +81,7 @@ function useProgress({ entry, show: { info }, new: fresh }: Named) {
 }
 
 export function EntryCard({ item }: Pick<EntryProps, 'item'>) {
-  const navigate = useNavigate();
+  const openShow = useOpenShow();
   const { count, news } = useProgress(item);
   const { anilist_id: id, info } = item.show;
   const total = info?.episodes_total;
@@ -94,7 +95,7 @@ export function EntryCard({ item }: Pick<EntryProps, 'item'>) {
       color={info?.cover_color ?? undefined}
       progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
       show={id}
-      onClick={() => void navigate(showPath({ anilist: id }))}
+      onClick={() => openShow(id)}
     />
   );
 }

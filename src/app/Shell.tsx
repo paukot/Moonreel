@@ -43,7 +43,12 @@ export function Shell() {
         )}
       >
         {/* Before the screen, as Tab goes, and over it. Beside the banner the screen can be pressed. */}
-        <div ref={top} className="pointer-events-none absolute start-0 top-0" style={{ insetInlineEnd: scrollbar }}>
+        <div
+          ref={top}
+          data-top-bar=""
+          className="pointer-events-none absolute start-0 top-0"
+          style={{ insetInlineEnd: scrollbar }}
+        >
           <TopNav />
           <BannerSlot />
         </div>

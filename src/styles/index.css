@@ -95,6 +95,67 @@
   }
 }
 
+@keyframes spread {
+  from {
+    clip-path: circle(0 at var(--spread-at));
+  }
+  to {
+    clip-path: circle(var(--spread-reach) at var(--spread-at));
+  }
+}
+
+/*
+ * One page or look turning into another (src/app/viewTransition.ts). The page stays usable while
+ * it is drawn: what is over it is a picture.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--ease-standard);
+}
+
+/* The new look spreads over the old one, which stays as it is below. */
+[data-transition='theme']::view-transition-old(root) {
+  animation: none;
+}
+
+[data-transition='theme']::view-transition-new(root) {
+  animation: spread calc(var(--duration-slow) * 2) var(--ease-standard);
+  mix-blend-mode: normal;
+}
+
+/* What lies over the picture of a show has to be named too, or the picture would cover it. */
+[data-transition='show'] {
+  [data-top-bar] {
+    view-transition-name: top-bar;
+  }
+
+  &[data-arrived] [data-show-art] {
+    view-transition-name: show-art;
+  }
+
+  &[data-arrived] [data-show-words] {
+    view-transition-name: show-words;
+  }
+
+  /* The transition fades already. */
+  main[data-went] > * {
+    transition: none;
+  }
+}
+
+/* A poster fills the wide picture it turns into on its way, and is not stretched. */
+::view-transition-old(show-art),
+::view-transition-new(show-art) {
+  height: 100%;
+  object-fit: cover;
+}
+
 @layer base {
   body {
     @apply bg-canvas font-sans text-body text-text;

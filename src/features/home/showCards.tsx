@@ -2,7 +2,6 @@
 // The card of a show with all it can do: a press, a preview, a menu and the quick view (docs/02,
 // Conventions).
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
 import type { ShowCard } from '../../api/bindings/ShowCard';
 import { bannerOf, coverOf } from '../../api/images';
 import { PosterCard } from '../../components/PosterCard';
@@ -11,8 +10,8 @@ import { hasPreviews } from '../../components/ui/previewStore';
 import { useDiskCount } from '../local/useDiskCount';
 import { cardFacts, genreName, titleLang } from '../show/facts';
 import { useNextEpisode } from '../show/playing';
-import { showPath } from '../show/show';
 import { ShowQuickView } from '../show/ShowQuickView';
+import { useOpenShow } from '../show/useOpenShow';
 import { useShowActions } from '../show/useShowActions';
 import { FavouriteButton } from '../trackers/FavouriteButton';
 import { CardMenu } from './CardMenu';
@@ -33,7 +32,7 @@ export const keyOfCard = ({ show }: ShowCard) => String(show.anilist_id);
 
 /** What can be done with the show of a card. */
 function useShowCard({ card, onMore, playsOnPress }: ShowCardProps) {
-  const navigate = useNavigate();
+  const openShow = useOpenShow();
   const { title, play } = useNextEpisode(card);
   const id = card.show.anilist_id;
   return {
@@ -42,9 +41,7 @@ function useShowCard({ card, onMore, playsOnPress }: ShowCardProps) {
     lang: titleLang(title),
     play,
     /** Where there are no previews, the quick view is the way to look at a show first. */
-    onOpen:
-      (playsOnPress && play?.onClick) ||
-      (() => (hasPreviews() ? void navigate(showPath({ anilist: id })) : onMore(card))),
+    onOpen: (playsOnPress && play?.onClick) || (() => (hasPreviews() ? openShow(id) : onMore(card))),
   };
 }
 

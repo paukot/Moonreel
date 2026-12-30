@@ -786,14 +786,22 @@ Everything is a square or a rectangle with slightly rounded corners. Nothing is 
 - What opens beside something grows out of the side that is nearest to it. The menus over a video
   open at once.
 - The sign of the current choice, in tabs and in a segmented switch, glides to the next one.
-- Animate `opacity` and `transform` only. There are two exceptions: the width and the height of
-  that sign, which takes no part in the layout, and the height of a row that was removed.
+- Animate `opacity` and `transform` only. There are three exceptions: the width and the height of
+  that sign, which takes no part in the layout, the height of a row that was removed, and the
+  circle (`clip-path`) of a change of the theme.
 - A removed row fades and those below it close up, before it is taken away. If that is refused, it
   comes back. A tile of a grid only fades.
 - Nothing loops except loading skeletons (a slow 1.6 s shimmer), the spinner of what is waited
   for, and the sign of a running scan.
 - A new screen fades in over the page. The old one is gone at once, so nothing waits for it, and the
   first screen of all does not fade.
+- The picture of a pressed card grows into the picture of the show page in `duration-slow`, while the
+  rest fades. The page is waited for no longer than a moment (150 ms): without its picture it just
+  fades in. Going back only fades, as the card may be out of sight.
+- A theme that is picked spreads in a circle from the control that was used, in twice
+  `duration-slow`. The look at the start and a change made by the system are there at once.
+- Both are view transitions, which only `src/app/viewTransition.ts` starts. In a web view without
+  them, with reduced motion and over a video, the change is made at once.
 - Pictures never move by themselves, and nothing plays by itself. The billboard changes only
   when asked to, or to the card a controller rests on. A preview is movement the user starts, by resting on a card or by a key, and
   leaving the card ends it.

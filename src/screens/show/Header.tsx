@@ -34,13 +34,14 @@ export function Header({
           // The heading names the show, so its poster is not read.
           <div
             aria-hidden="true"
+            data-show-art=""
             className="hidden aspect-2/3 w-37 shrink-0 self-start overflow-hidden rounded-md bg-surface-3 @sm:block @lg:w-52"
             style={{ backgroundColor: color }}
           >
             <Picture image={cover} width={{ base: 37, wide: 52 }} className="size-full" onFail={() => fail(cover)} />
           </div>
         )}
-        <div className="flex w-full max-w-168 min-w-0 flex-col items-start gap-4 wrap-anywhere">
+        <div className="flex w-full max-w-168 min-w-0 flex-col items-start gap-4 wrap-anywhere" data-show-words="">
           <div className="flex w-full flex-col items-start gap-2">{words(!!wide)}</div>
           <div className="flex flex-wrap items-center gap-3">{actions(!!wide)}</div>
         </div>
