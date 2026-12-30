@@ -18,7 +18,7 @@ use tokio::sync::mpsc;
 
 pub use error::LibraryError;
 pub use matcher::{CandidateShow, MetadataLookup, RelatedShow};
-pub use parser::{ParsedFile, ParsedFolder, parse_folder_name, parse_video_stem};
+pub use parser::{ParsedFile, ParsedFolder, Place, parse_folder_name, parse_video_stem};
 pub use scanner::{ScanPhase, ScanProgress, ScanSummary};
 
 /// High-level coordinator for local library operations (no `tauri` dependency).
@@ -49,6 +49,13 @@ impl LibraryService {
         let existing = self.database.library_roots().await?;
         if existing.iter().any(|r| r.path == path_str) {
             return Err(LibraryError::RootDuplicate(path_str));
+        }
+        // A file belongs to one folder: two that share it would take it from each other.
+        if existing
+            .iter()
+            .any(|r| canonical.starts_with(&r.path) || Path::new(&r.path).starts_with(&canonical))
+        {
+            return Err(LibraryError::RootNested(path_str));
         }
         let label = canonical
             .file_name()

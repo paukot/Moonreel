@@ -9,14 +9,15 @@ use std::time::UNIX_EPOCH;
 
 use moonreel_common::time::unix_now;
 use moonreel_storage::{
-    Database, GroupKind, LibraryRoot, LocalGroup, MediaFileKind, NewLocalGroup, NewLocalMediaFile,
+    Database, GroupKind, LibraryRoot, LocalGroup, LocalMediaFile, MediaFileKind, NewLocalGroup,
+    NewLocalMediaFile,
 };
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::error::LibraryError;
 use crate::parser::{
-    is_extra_dir_name, is_subtitle_extension, is_video_extension, parse_folder_name,
+    Place, is_extra_dir_name, is_subtitle_extension, is_video_extension, parse_folder_name,
     parse_video_stem,
 };
 
@@ -82,20 +83,9 @@ pub async fn scan_root(
         .map_err(|err| LibraryError::ScanIo(std::io::Error::other(err.to_string())))??;
 
     let existing_files = database.local_files_for_root(root.id).await?;
-    let existing_by_path: HashMap<String, (i64, u64, i64, bool, Option<String>)> = existing_files
+    let existing_by_path: HashMap<&str, &LocalMediaFile> = existing_files
         .iter()
-        .map(|f| {
-            (
-                f.path.clone(),
-                (
-                    f.id,
-                    f.size_bytes,
-                    f.mtime_unix,
-                    f.missing,
-                    f.sidecar_path.clone(),
-                ),
-            )
-        })
+        .map(|file| (file.path.as_str(), file))
         .collect();
 
     // Group discovered files by `rel_group_key`.
@@ -119,6 +109,8 @@ pub async fn scan_root(
         let group_spec = build_group_spec(root.id, &rel_key, &files);
         let stored_group = database.upsert_local_group(&group_spec, now).await?;
 
+        let videos = files.iter().filter(|file| !file.in_extras_dir).count();
+
         for file in &files {
             let path_str = file.abs_path.to_string_lossy().into_owned();
             seen_paths.insert(path_str.clone());
@@ -129,23 +121,31 @@ pub async fn scan_root(
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned());
 
-            // Incremental check: skip re-parsing/upserting if video metadata and sidecar match.
-            if let Some((_, old_size, old_mtime, was_missing, old_sidecar)) =
-                existing_by_path.get(&path_str)
-                && *old_size == file.size_bytes
-                && *old_mtime == file.mtime_unix
-                && !*was_missing
-                && *old_sidecar == current_sidecar
-            {
-                continue;
-            }
-
             let stem = file
                 .abs_path
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
-            let parsed = parse_video_stem(stem, file.in_extras_dir);
+            let place = match file.in_extras_dir {
+                true => Place::Extras,
+                false if videos > 1 => Place::Series,
+                false => Place::Alone,
+            };
+            let parsed = parse_video_stem(stem, place);
+
+            // Nothing is written for a file that is as it was. What its name says can change
+            // without it: with the videos beside it, and with what the parser understands.
+            if existing_by_path.get(path_str.as_str()).is_some_and(|old| {
+                old.size_bytes == file.size_bytes
+                    && old.mtime_unix == file.mtime_unix
+                    && !old.missing
+                    && old.sidecar_path == current_sidecar
+                    && old.episode == parsed.episode
+                    && old.kind == parsed.kind
+            }) {
+                continue;
+            }
+
             let new_file = NewLocalMediaFile {
                 group_id: stored_group.id,
                 anilist_id: stored_group.anilist_id,
@@ -169,9 +169,9 @@ pub async fn scan_root(
     }
 
     // Mark any previously indexed files under this root that vanished from disk as missing.
-    for (path, (file_id, _, _, was_missing, _)) in existing_by_path {
-        if !seen_paths.contains(&path) && !was_missing {
-            database.mark_local_file_missing(file_id, true).await?;
+    for file in &existing_files {
+        if !seen_paths.contains(&file.path) && !file.missing {
+            database.mark_local_file_missing(file.id, true).await?;
             summary.files_marked_missing += 1;
         }
     }
@@ -191,7 +191,7 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or(rel_key);
-        let parsed = parse_video_stem(stem, false);
+        let parsed = parse_video_stem(stem, Place::Alone);
         let inferred_kind = match parsed.kind {
             MediaFileKind::Movie => GroupKind::Movie,
             MediaFileKind::Ova => GroupKind::Ova,

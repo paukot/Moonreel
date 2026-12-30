@@ -58,7 +58,7 @@ One group for each folder that holds videos; one for each video directly in the 
    │
    ▼  3. Parse and store (parser/, storage)
 Group: title, season, part, year, kind.  File: episode, kind, variant, tags
-Files whose path, size, time and subtitle file are unchanged are skipped
+Files whose path, size, time, subtitle file, episode and kind are unchanged are skipped
 Files that are gone are marked missing
    │
    ▼  4. Match (matcher.rs, only with a lookup)
@@ -109,6 +109,11 @@ The kind of a file, by the first rule that fits:
 4. `special`: an episode number with a decimal point, or episode 0.
 5. `episode`: any other episode number.
 6. `movie`: no episode number at all.
+
+An episode number has a mark: `S01E03`, `- 03`, `EP 3`, `E03`. A file with two episodes
+(`S01E01-E02`) counts as the first. Without a mark, the first or last number of the name
+counts (`01.mkv`, `Show 01.mkv`), but only where the folder has several videos and the
+name does not say "movie" or "film": alone, `Mob Psycho 100` is a title.
 
 Names the parser is tested against (`crates/library/tests/parser_test.rs`):
 
@@ -197,7 +202,7 @@ subfolders, through the `notify` crate. It writes nothing.
 
 | Command | Gives |
 |---|---|
-| `local_roots_list`, `local_root_add`, `local_root_remove`, `local_root_set_enabled` | The library folders, each with how many files it has and their size. A folder is picked in a dialog the host opens ([G41](17-decisions.md)); one that is listed already is refused with `library.root_duplicate` |
+| `local_roots_list`, `local_root_add`, `local_root_remove`, `local_root_set_enabled` | The library folders, each with how many files it has and their size. A folder is picked in a dialog the host opens ([G41](17-decisions.md)); one that is listed already is refused with `library.root_duplicate`, and one inside another, or around it, with `library.root_nested`: a file belongs to one folder |
 | `local_scan` | Starts a scan and returns its summary |
 | `local_availability` | For every matched show: counts of episodes, movies and extras, their size, the number of missing files and when the last file was added, with the cached AniList data |
 | `local_shows` | The same shows for My Library: each as a card, what its files take in each folder, their resolutions, whether one has several languages of sound, and how many episodes were watched |

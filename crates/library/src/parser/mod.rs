@@ -80,7 +80,7 @@ pub fn is_extra_dir_name(name: &str) -> bool {
 
 /// Parses a folder name (e.g. `Secrets of the Silent Witch S01 1080p Dual Audio WEBRip DD+ x265-EMBER`).
 pub fn parse_folder_name(name: &str) -> ParsedFolder {
-    let mut parsed = parse_common(name, false);
+    let mut parsed = parse_common(name, None);
     let lower = name.to_ascii_lowercase();
     let inferred_kind = if has_word(&lower, "movie") || has_word(&lower, "film") {
         GroupKind::Movie
@@ -104,13 +104,23 @@ pub fn parse_folder_name(name: &str) -> ParsedFolder {
     }
 }
 
+/// Where a video lies, which decides what its name can mean.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// By itself: a number in the name belongs to the title, as in `Mob Psycho 100`.
+    Alone,
+    /// In a folder with other videos: a number without a mark counts them.
+    Series,
+    /// In a folder for extras, where nothing is an episode.
+    Extras,
+}
+
 /// Parses a video filename stem (without `.mkv` / `.mp4`).
-/// `in_extras_dir` forces `MediaFileKind::Extra`.
-pub fn parse_video_stem(stem: &str, in_extras_dir: bool) -> ParsedFile {
-    let mut parsed = parse_common(stem, true);
+pub fn parse_video_stem(stem: &str, place: Place) -> ParsedFile {
+    let mut parsed = parse_common(stem, Some(place));
     let lower = stem.to_ascii_lowercase();
 
-    let kind = if in_extras_dir || is_extra_filename(&lower) {
+    let kind = if place == Place::Extras || is_extra_filename(&lower) {
         MediaFileKind::Extra
     } else if has_word(&lower, "ova") || has_word(&lower, "oad") {
         MediaFileKind::Ova
@@ -164,7 +174,9 @@ struct CommonParse {
     release_group: Option<String>,
 }
 
-fn parse_common(raw: &str, extract_episode: bool) -> CommonParse {
+/// `place` is None for the name of a folder, which has no episode.
+fn parse_common(raw: &str, place: Option<Place>) -> CommonParse {
+    let extract_episode = place.is_some();
     let mut release_group: Option<String> = None;
     let mut resolution: Option<String> = None;
     let mut video_codec: Option<String> = None;
@@ -207,16 +219,6 @@ fn parse_common(raw: &str, extract_episode: bool) -> CommonParse {
                     &mut part,
                     &mut year,
                 );
-                // Keep parenthetical subtitle/alt title only if it does NOT look like technical/season/year metadata
-                let keep_parens = ch == '('
-                    && !looks_like_tech_block(inner_trim)
-                    && parse_year_exact(inner_trim).is_none()
-                    && extract_season_from_text(inner_trim).is_none()
-                    && extract_part_from_text(inner_trim).is_none();
-                if keep_parens && !inner_trim.is_empty() {
-                    // Drop alt English titles in parens like "(Terror in Resonance)" from folder/file title
-                    // so AniList searches cleanly on the primary title.
-                }
                 stripped.push(' ');
                 i += rel_end + 2;
                 continue;
@@ -337,6 +339,12 @@ fn parse_common(raw: &str, extract_episode: bool) -> CommonParse {
     if extract_episode && episode.is_none() {
         for idx in 0..tokens.len() {
             let tok = &tokens[idx];
+            if let Some(ep) = parse_marked_episode(&tok.to_ascii_lowercase()) {
+                episode = Some(EpisodeNumber(ep));
+                ep_token_idx = Some(idx);
+                title_end = title_end.min(idx);
+                break;
+            }
             if tok == "-"
                 && let Some(next) = tokens.get(idx + 1)
                 && let Some(ep) = parse_episode_number_token(next)
@@ -355,6 +363,27 @@ fn parse_common(raw: &str, extract_episode: bool) -> CommonParse {
                 episode = Some(EpisodeNumber(ep));
                 ep_token_idx = Some(idx + 1);
                 title_end = title_end.min(idx);
+                break;
+            }
+        }
+    }
+
+    // Several videos in one folder: `01`, `01 - Title` and `Show 01` count them.
+    if place == Some(Place::Series)
+        && episode.is_none()
+        && !tokens
+            .iter()
+            .any(|tok| tok.eq_ignore_ascii_case("movie") || tok.eq_ignore_ascii_case("film"))
+    {
+        let last = title_end.checked_sub(1);
+        for idx in [Some(0), last].into_iter().flatten() {
+            let number = tokens
+                .get(idx)
+                .and_then(|tok| parse_episode_number_token(tok.trim_end_matches('.')));
+            if let Some(ep) = number {
+                episode = Some(EpisodeNumber(ep));
+                ep_token_idx = Some(idx);
+                title_end = idx;
                 break;
             }
         }

@@ -98,6 +98,10 @@
       "body": "That folder is not there. Check that its drive is connected."
     },
     "root_duplicate": { "title": "Already added", "body": "That folder is already in the library." },
+    "root_nested": {
+      "title": "Folder not added",
+      "body": "That folder is inside a folder of the library, or has one inside it. Remove the other one first."
+    },
     "scan_failed": {
       "title": "Scan failed",
       "body": "A library folder could not be read. Check that Moonreel may read it."

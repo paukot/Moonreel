@@ -153,6 +153,7 @@ where they are shown. What causes each code is in
 |---|---|---|---|
 | `library.root_not_found` | | That folder is not there. Check that its drive is connected. | None. A scan passes over such a folder and goes on |
 | `library.root_duplicate` | | That folder is already in the library. | None |
+| `library.root_nested` | | That folder is inside a folder of the library, or has one inside it. Remove the other one first. | None |
 | `library.scan_failed` | | A library folder could not be read. Check that Moonreel may read it. | None |
 | `library.match_failed` | | AniList could not be asked which shows these files are. Scan again later. | None |
 | `library.file_missing` | | This file is not in the library any more. Scan the folders again. | None |

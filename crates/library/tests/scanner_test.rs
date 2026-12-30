@@ -482,3 +482,54 @@ async fn a_match_made_by_hand_during_a_scan_stays() {
         1
     );
 }
+
+#[tokio::test]
+async fn a_folder_that_shares_files_with_another_is_refused() {
+    let (tmp, _db, service) = library_of(&["Anime/Starlight", "Anime 2/Moonlight"]).await;
+    let inner = tmp.path().join("Anime/Starlight");
+    let outer = tmp.path().join("Anime");
+    service.add_root(&inner).await.unwrap();
+    let nested = service.add_root(&outer).await;
+    assert!(matches!(nested, Err(LibraryError::RootNested(_))));
+
+    service.add_root(&tmp.path().join("Anime 2")).await.unwrap();
+    let nested = service
+        .add_root(&tmp.path().join("Anime 2/Moonlight"))
+        .await;
+    assert!(matches!(nested, Err(LibraryError::RootNested(_))));
+}
+
+#[tokio::test]
+async fn a_second_video_makes_an_episode_of_the_first() {
+    let (tmp, db, service) = library_of(&[]).await;
+    let folder = tmp.path().join("Anime/Starlight");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("01.mkv"), b"ep1").unwrap();
+    service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    service.scan_all(None, None).await.unwrap();
+    let group = service.unmatched_groups().await.unwrap()[0].id;
+    let kinds = async || {
+        let files = db.local_files_for_group(group).await.unwrap();
+        files.iter().map(|file| file.kind).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds().await, [MediaFileKind::Movie]);
+
+    fs::write(folder.join("02.mkv"), b"ep2").unwrap();
+    service.scan_all(None, None).await.unwrap();
+    assert_eq!(kinds().await, [MediaFileKind::Episode; 2]);
+}
+
+#[tokio::test]
+async fn a_folder_without_files_is_not_listed_as_unmatched() {
+    let (tmp, db, service) = library_of(&["Anime/Starlight"]).await;
+    service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    service.scan_all(None, None).await.unwrap();
+    let group = service.unmatched_groups().await.unwrap()[0].id;
+
+    fs::remove_dir_all(tmp.path().join("Anime/Starlight")).unwrap();
+    service.scan_all(None, None).await.unwrap();
+
+    assert!(service.unmatched_groups().await.unwrap().is_empty());
+    // Its row stays: a drive that comes back finds its match.
+    assert!(db.local_group(group).await.unwrap().is_some());
+}

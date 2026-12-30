@@ -59,12 +59,20 @@ pub(super) fn looks_like_tech_block(block: &str) -> bool {
     if is_crc32(&lower) {
         return true;
     }
-    let keywords = [
-        "1080p", "2160p", "720p", "480p", "4k", "bd", "bdrip", "bluray", "webrip", "web-dl",
-        "hevc", "x265", "x264", "h.264", "h264", "av1", "10bit", "10-bit", "dual", "multi", "sub",
-        "aac", "flac", "dd+", "cam", "jpn", "eng", "movie", "season", "part", "ova", "special",
-    ];
-    keywords.iter().any(|kw| lower.contains(kw))
+    // Whole words: a group may be called `SubsPlease`.
+    lower
+        .split(|c: char| c.is_whitespace() || matches!(c, '_' | ',' | '|'))
+        .any(|word| {
+            parse_resolution(word).is_some()
+                || parse_codec(word).is_some()
+                || is_tech_stopword(word)
+                || word.ends_with("-sub")
+                || word.ends_with("-subs")
+                || matches!(
+                    word,
+                    "sub" | "subs" | "movie" | "season" | "part" | "ova" | "special"
+                )
+        })
 }
 
 pub(super) fn is_crc32(text: &str) -> bool {
@@ -162,8 +170,20 @@ pub(super) fn parse_sxx_exx(lower: &str) -> Option<(u32, String)> {
         return None;
     }
     let season: u32 = s_str.parse().ok()?;
-    let ep = parse_episode_number_token(e_str)?;
+    // Of a file with two episodes, `s01e01-e02`, the first.
+    let first = e_str.split(['-', 'e']).next()?;
+    let ep = parse_episode_number_token(first)?;
     Some((season, ep))
+}
+
+/// `e01`, `ep1` or `ep01v2`. A single digit after `e` alone may be part of a title.
+pub(super) fn parse_marked_episode(lower: &str) -> Option<String> {
+    if let Some(number) = lower.strip_prefix("ep") {
+        return parse_episode_number_token(number);
+    }
+    let number = lower.strip_prefix('e')?;
+    let digits = number.chars().take_while(char::is_ascii_digit).count();
+    (digits >= 2).then(|| parse_episode_number_token(number))?
 }
 
 pub(super) fn parse_season_token(lower: &str) -> Option<u32> {

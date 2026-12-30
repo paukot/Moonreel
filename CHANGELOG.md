@@ -96,6 +96,11 @@ step with your list in full.
 
 ### Fixed
 
+- Episodes named only by their number (01.mkv, Show 01.mkv, Show E01.mkv) are recognized as episodes. They were
+  taken for movies, and a whole season for one episode. The next scan reads the names again.
+- Clearing the metadata cache no longer takes the title and cover of shows that are only on your disk.
+- A folder inside a library folder, or around it, can no longer be added: both would claim the same files.
+- Folders whose files are gone no longer stay under Unmatched.
 - Without a connection a scan still finds the files in all your folders. It stopped at the first folder
   it wanted to look up.
 - A show you chose for a folder by hand stays, also when a scan runs at that moment.
