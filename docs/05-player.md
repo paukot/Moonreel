@@ -426,12 +426,13 @@ With a controller, the host steers external mpv directly
 libmpv (`libmpv2` with its render API) plays the file and draws it into the window,
 under the page. The packages depend on the system's libmpv.
 
-The handle is made at the first play and kept until the app ends. Its options:
+The handle is made at the first play and serves the sessions after it. After 10 minutes
+without one it is given up with its drawing context, and the next play makes it anew. Its options:
 `vo=libmpv`,
 `video-sync=audio`, `keep-open=yes`, `keep-open-pause=no`, `idle=yes`, `osc=no`, `input-default-bindings=no`,
 `input-vo-keyboard=no`, `cursor-autohide=no`, `ytdl=no`, `sub-auto=no`, `audio-client-name=Moonreel`, and
 `config=yes` only with `playback.embedded_load_mpv_conf` (read when the handle is made,
-so a change counts from the next start of Moonreel). With `keep-open` the last frame stays under
+so a change counts from the next start of Moonreel at the latest). With `keep-open` the last frame stays under
 what the page offers next, and mpv sends no `end-file`: the end of a file is `eof-reached`.
 
 Before each `loadfile` the same values as for external mpv are set as properties, with the
@@ -485,7 +486,7 @@ Where the video shows is the page's business:
 Because the page is drawn over the video, nothing with a `backdrop-filter` and no opaque
 background may lie over the stage.
 
-Stopping hides the surface and keeps the handle.
+Stopping hides the surface and keeps the handle for 10 minutes.
 
 ### Player UI
 
