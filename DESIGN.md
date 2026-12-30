@@ -605,15 +605,15 @@ Rules:
 
 - **Grid unit:** 4 px. Use the `spacing` tokens, and the `layout` tokens for the page and its
   cards.
-- **Window:** minimum 960×600, designed at 1280×800. *Planned.* Minimum 640×480.
+- **Window:** minimum 640×480, designed at 1280×800.
 - **Density:** one density. Controller mode is the only other size of a control.
 - **Targets:** at least 36×36 px for pointer controls, never below 24×24; 48 px tall in
   controller mode.
 
 ### Layout classes
 
-*Planned.* There are five, by the width of the content, not of the window. No screen uses them
-yet: the padding is 24 px, and 32 px from 1600 px on.
+There are five, by the width of the app in rem. The bar, the page padding and the settings go by
+them. *Planned.* The number of cards in a row; until then see [below](#cards-in-rows-and-grids).
 
 | Class | Content from | Page padding | Posters in a row | Landscape cards in a row |
 |---|---|---|---|---|
@@ -649,18 +649,19 @@ from 148 px to 232 px, and a grid spreads what is left of its width over its gap
 
 ### Parts of a page
 
-- **Shell:** two solid rounded bars, 48 px tall, float at the top over the content: the
-  mark and the pages in one; search and Settings in the other. The content scrolls under
-  them. It has their height as its top padding and as its `scroll-padding-top`, with room for
-  a focus ring, so that no focused control lies under them. The now-playing bar is 64 px and
-  the hint bar 40 px tall.
-- **The bar.** *Planned.* One bar in place of the two, 56 px tall (`bar-height`) and as wide as
-  the window: the mark and the pages, then search, notifications and a menu with the account
-  and Settings. It is clear over a billboard or a show's header, whose wash reaches up behind
-  it, and its words are then `on-video`. It is solid `surface-1` everywhere else, and there too
-  as soon as the page has scrolled. It is never blurred.
+- **Shell:** the bar at the top, and the content that scrolls under it. The content has the height
+  of the bar and its banner as its top padding, with 24 px more, and as its `scroll-padding-top`,
+  so that no focused control lies under them. While the mini player is there, the content keeps
+  clear of it at the foot in the same way. The now-playing bar is 64 px tall, or more where its
+  parts need a second row, and the hint bar 40 px. Both take their height from the content.
+- **The bar** is 56 px tall (`bar-height`) and as wide as the window: the mark and the pages, then
+  search and a menu with the accounts and Settings. *Planned.* Notifications, before that menu.
+  It is clear over a billboard or a show's header, and its words are then `on-video`. Behind them
+  lies a `wash` that thins out to nothing at twice the height of the bar. It is solid `surface-1`
+  with a `border` hairline below it everywhere else, and there too as soon as the page has
+  scrolled. It is never blurred.
 - **Artwork at the top of a screen** reaches the edges of the window and lies behind the
-  bars. The text keeps to a column of 672 px on the wash, which thins out to the right of it;
+  bar. The text keeps to a column of 672 px on the wash, which thins out to the right of it;
   the lower edge fades into `canvas` in the 32 px before the next section.
 - **Billboard.** *Planned.* 56 % of the height of the content, at least 280 px and at most 720 px
   (`billboard-height`), with a picture or without, so that the rows below it never move.
@@ -671,10 +672,11 @@ from 148 px to 232 px, and a grid spreads what is left of its width over its gap
   with, until landscape cards take their place.
 - **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.
 - **Settings:** the pages are listed at the left in groups, each under a `caption` in
-  `text-muted`; beside the list stands a column of setting groups, at most 768 px wide, 32 px
+  `text-muted`, from `md` on; below that a select above the page takes the place of the list; beside the list stands a column of setting groups, at most 768 px wide, 32 px
   apart, so that a heading stands clearly nearer to its own card than to the one above.
 - **Dialogs:** 480 px wide (640 px for the two-column conflict dialog and the log viewer),
-  centred, at most 80 % of the window height with an inner scroll.
+  centred, at most 80 % of the window height with an inner scroll, and never closer than 8 px to
+  the sides of the window.
 - **Drawers:** at the end edge, as tall as the window, 384 px wide and at most eleven twelfths
   of the window. The title and the actions stay; what is between them scrolls.
 
@@ -686,12 +688,13 @@ from 148 px to 232 px, and a grid spreads what is left of its width over its gap
 | `preview` | The preview of a card, over the row |
 | `bar` | The bar at the top, over all content |
 | `banner` | The banner below the bar |
-| `video` | The frame of the mini player, around the hole the video is seen through |
+| `video` | The frame of the mini player, around the hole the video is seen through; the hint bar, which is drawn after it |
 | `toast` | Toasts, over dialogs too |
 
 They are used as `z-(--z-bar)`. Menus, popovers, tooltips, dialogs and drawers have no token:
 they are drawn after the app, in the order they were opened. A number on a dialog would put
-the menus it opens behind it. *Planned.* No screen uses the tokens yet.
+the menus it opens behind it. *Planned.* `rail`, `preview` and `toast` are used by nothing yet:
+toasts lie over the app as dialogs do.
 
 ## Elevation & Depth
 
@@ -705,8 +708,8 @@ Depth is shown by lighter surfaces, not by heavy shadows.
 | 3 | `surface-4` | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, toasts, tooltips, preview cards, the mini player |
 | 4 | `surface-4` over `scrim` | `0 16px 48px rgba(0, 0, 0, 0.55)` | Dialogs, drawers |
 
-The top bar floats on `surface-1` and the banner below it on `surface-2`; both have the
-shadow of level 3.
+The bar at the top has no shadow: a hairline parts it from the content. The banner below it floats
+on `surface-2` with the shadow of level 3.
 
 In the light theme the shadows are `0 8px 24px rgba(21, 26, 36, 0.12)` and
 `0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers also get a `border` hairline.
@@ -826,11 +829,11 @@ look like this yet.
 | Notification row | with a picture, with an icon | unread, read, hover, focus | *Planned.* As a list row of two lines: what happened, and when in `caption`. The unread ones have an `accent` dot and "Unread" for a screen reader, and their first line is in `label` |
 | List editor | with an account, without | open, saving, error, conflict | *Planned.* A dialog of the 640 px width: status, score, progress with "+1", dates, rewatches, notes, collections, in two columns from `sm` and in one below. What only an account has is left out without one, not disabled. Save is its gold button; Remove stands apart from it at the start of the row |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
-| Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. It floats below the top bar, with `rounded.lg` and the shadow of level 3 |
+| Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. The action goes below the words where they do not fit beside each other. It floats below the top bar, with `rounded.lg` and the shadow of level 3 |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
-| Top bar item | | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. With little room the bar gives way in this order: the icons of the items, the width of the search field, and last the labels, whose items then show their icon with a tooltip. *Planned.* The [one bar](#parts-of-a-page) goes by the layout class: at `xs` one "Browse" menu with all pages, at `sm` icons and the label of the current page, from `md` all labels. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
+| Top bar item | page, menu | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. The [bar](#parts-of-a-page) goes by the layout class: at `xs` one "Browse" menu with all pages, at `sm` icons and the label of the current page, from `md` all labels. An item without its label has it as a tooltip. Where a language needs more room than there is, the search field narrows first, then labels are cut and have a tooltip. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |

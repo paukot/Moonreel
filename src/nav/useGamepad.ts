@@ -8,13 +8,13 @@ import type { GamepadEvent } from '../api/bindings/GamepadEvent';
 import { commands } from '../api/commands';
 import { onHostEvent } from '../api/events';
 import { isFullscreen, setFullscreen, toggleFullscreen } from '../api/window';
+import { PAGES } from '../app/pages';
 import { focusSearch } from '../app/search';
 import { layerIsOpen } from '../app/useShortcuts';
 import { usePlayerStore } from '../features/player/store';
 import { useInputModeStore } from './inputMode';
 import { moveSpatialFocus } from './spatial';
 
-const TOP_BAR_ROUTES = ['/', '/library', '/discover', '/schedule', '/watchlist', '/history'] as const;
 const NON_TEXT_TYPES = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit', 'file', 'hidden']);
 
 function isEditableField(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
@@ -184,11 +184,11 @@ export function useGamepad(
         case 'lb':
         case 'rb': {
           if (layerIsOpen() || store.oskTarget) break;
-          const idx = TOP_BAR_ROUTES.indexOf(pathnameRef.current as (typeof TOP_BAR_ROUTES)[number]);
+          const idx = PAGES.findIndex(({ path }) => path === pathnameRef.current);
           if (idx >= 0) {
             const delta = event.action === 'rb' ? 1 : -1;
-            const next = TOP_BAR_ROUTES[(idx + delta + TOP_BAR_ROUTES.length) % TOP_BAR_ROUTES.length];
-            if (next) void navigate(next);
+            const next = PAGES[(idx + delta + PAGES.length) % PAGES.length];
+            if (next) void navigate(next.path);
           }
           break;
         }

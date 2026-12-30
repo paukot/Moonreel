@@ -4,6 +4,7 @@ import { afterEach, vi } from 'vitest';
 import { useBannerStore } from '../app/bannerStore';
 import { useConnectionStore } from '../app/connection';
 import { startI18n } from '../app/i18n';
+import { useBarStore } from '../components/barStore';
 import { useRailStore } from '../components/railStore';
 import { useHomeStore } from '../features/home/home';
 import { useLibraryStore } from '../features/library/store';
@@ -25,6 +26,12 @@ if (typeof window !== 'undefined') {
     unobserve() {}
     disconnect() {}
   };
+  // Nor is anything seen to come into view.
+  window.IntersectionObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
 }
 
 // Testing Library only unmounts by itself when Vitest exposes its globals.
@@ -41,6 +48,7 @@ afterEach(() => {
   useShowStore.setState(useShowStore.getInitialState(), true);
   useConnectionStore.setState(useConnectionStore.getInitialState(), true);
   useHomeStore.setState(useHomeStore.getInitialState(), true);
+  useBarStore.setState(useBarStore.getInitialState(), true);
   useRailStore.setState(useRailStore.getInitialState(), true);
   useLibraryStore.setState(useLibraryStore.getInitialState(), true);
 });

@@ -25,7 +25,7 @@
 | Surface | Used for | Shows |
 |---|---|---|
 | The whole window | `storage.corrupt` and `storage.migration_failed`: there is nothing of the app to show | Title and body, the copy that was kept, and the ways out of [Damaged data](#damaged-data) |
-| Banner under the top bars, one at a time | A database that can be read but not changed (`storage.newer_schema`, `storage.io`), or a start whose first answer failed. Then an update, then "You are offline" with "Retry" | The body, and the code when it has no text of its own. The first kind cannot be put away |
+| Banner under the top bar, one at a time | A database that can be read but not changed (`storage.newer_schema`, `storage.io`), or a start whose first answer failed. Then an update, then "You are offline" with "Retry" | The body, and the code when it has no text of its own. The first kind cannot be put away |
 | In place of the content that failed (`LoadError`) | A list, a show, a search | Title, body, the code when it has no text of its own, "Retry" where the request can be repeated, "Open Tools" for `player.no_backend`, "Export diagnostics" for `app.internal` |
 | In place of a screen that failed to draw | A fault of the page itself | Title, body, "Reload", and "Export diagnostics" for `app.internal` |
 | Under the row of a setting | `app.setting_invalid` | The body; the control goes back to the stored value |

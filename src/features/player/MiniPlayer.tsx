@@ -51,7 +51,7 @@ export function MiniPlayer() {
   return (
     <aside
       aria-label={t('overlay.mini_player')}
-      className="group fixed right-4 bottom-4 z-30 flex h-[180px] w-80 flex-col justify-between overflow-hidden rounded-lg border border-border-strong bg-transparent shadow-dialog"
+      className="group fixed right-4 bottom-4 z-(--z-video) flex h-[180px] w-80 flex-col justify-between overflow-hidden rounded-lg border border-border-strong bg-transparent shadow-dialog"
     >
       <div className="flex items-center justify-between gap-2 bg-linear-to-b from-video/90 via-video/60 to-transparent px-2.5 py-2 text-on-video opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100">
         <span className="truncate text-caption font-medium">{snapshot.title}</span>

@@ -42,7 +42,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/show/local/:localId` | Show page of a group without an AniList ID | |
 | `/watchlist` | Watchlist | Watchlist |
 | `/history` | History | History |
-| `/settings/:page?` | Settings | Settings |
+| `/settings/:page?` | Settings | The menu at the end |
 | `/watch` | The watch screen, outside the shell | |
 | `/setup` | First-run setup, outside the shell | |
 | `/dev/gallery` | Every component in its states; development builds only | |
@@ -64,7 +64,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 ```
- ( ◐  Home  My Library  Discover  Schedule  Watchlist  History )      ( ⟳ Scanning…  [ Search anime… ]  ⚙ )
+   ◐   Home  My Library  Discover  Schedule  Watchlist  History          ⟳ Scanning…  [ Search anime… ]  (◯)
  [ banner, at most one ]
  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
  │  the screen: the only part that scrolls                                              ┌─────────┐ │
@@ -75,10 +75,22 @@ Every screen but `/watch` and `/setup` is drawn inside the shell.
  [ now-playing bar, while an external player runs ]
 ```
 
-**Top bar.** Two pill-shaped bars float over the screen. The left one holds the mark and
-the six pages; the right one a scan indicator, the search field and Settings. The bar
-measures itself and takes the roomiest form that fits: icons with labels, labels only,
-labels with a narrower search field, or icons only with the labels as tooltips.
+**Top bar.** One bar over the screen, which scrolls under it: the mark and the six pages,
+then a scan indicator, the search field and the menu "Accounts and settings". The menu leads
+to Settings, and to its page for the accounts at AniList and MyAnimeList.
+
+The bar is clear over the picture at the top of Home and of a show, and solid everywhere
+else, and as soon as the page has scrolled. By the
+[layout class](../DESIGN.md#layout-classes) it shows:
+
+| Class | Pages | Scan indicator |
+|---|---|---|
+| `xs` | One menu, "Browse", with all six | Icon |
+| `sm` | Icons, and the label of the current page | Icon |
+| `md` and wider | Icons with labels | Icon and words |
+
+What shows no words has them as a tooltip or as its name. The pages have one order
+(`src/app/pages.ts`), and `Ctrl+1` … `Ctrl+6` and LB/RB go by it.
 
 **Scan indicator.** Only while a scan runs: a link to My Library that reads "Scanning
 <folder>…" or "Matching N…" (`moonreel://library/scan-progress`).
@@ -463,7 +475,8 @@ States: skeleton rows; error box with "Retry"; "Episodes you watch appear here."
 ## Settings
 
 `/settings/:page?`. A sidebar with "Filter settings…" (it filters the list of pages) and
-nine pages in three groups; without a page in the address, Library opens. The keys,
+nine pages in three groups; in the layout classes `xs` and `sm` a select above the page takes
+its place. Without a page in the address, Library opens. The keys,
 their types and defaults are in [09](09-settings.md).
 
 There is no Save button: a change is written at once (`settings_set`), a text field when
@@ -511,8 +524,9 @@ How the mode is entered and what each button does is in
   cards wider.
 - The focus ring is 3 px and shows on every focused element; a focused card grows by 4 %
   unless motion is reduced.
-- A **hint bar** lies over the bottom edge: "A Select", "B Back", "Y Search", "LB/RB
-  Switch tab", "Start Settings". It is the same on every screen, and Select hides it.
+- A **hint bar** lies along the bottom edge: "A Select", "B Back", "Y Search", "LB/RB
+  Switch tab", "Start Settings". It is the same on every screen, and Select hides it. The
+  screen and the now-playing bar end above it.
 - A on a text field opens the
   [on-screen keyboard](14-i18n-and-accessibility.md#on-screen-keyboard).
 
@@ -536,7 +550,7 @@ Routes and layouts stay the same: there is no second interface for the sofa.
 
 ## Window and OS behaviour
 
-- **Size.** 1280×800 at first, 960×600 at the least. Size, place and the maximised state
+- **Size.** 1280×800 at first, 640×480 at the least. Size, place and the maximised state
   are kept between runs. The window is shown once its page has drawn.
 - **One instance.** A second start brings the running window forward and ends. An address
   `moonreel://auth/…` given to it is passed to the page (`moonreel://auth/callback`):

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useState, type ReactNode } from 'react';
+import { BehindBar } from '../../components/BehindBar';
 import { cn } from '../../components/ui/cn';
 
 /**
@@ -38,10 +39,11 @@ export function Header({
       {wide && (
         <div
           aria-hidden="true"
-          className="relative -mx-6 -mt-[calc(var(--shell-top)+(--spacing(3)))] h-52 overflow-hidden bg-surface-2 sm:h-64 xl:h-80 2xl:h-96 min-[100rem]:-mx-8 min-[100rem]:-mt-[calc(var(--shell-top)+(--spacing(5)))]"
+          className="relative -mx-(--page-padding) -mt-(--page-top) h-52 overflow-hidden bg-surface-2 sm:h-64 xl:h-80 2xl:h-96"
         >
           <img src={wide} alt="" className="size-full object-cover" onError={() => fail(wide)} />
           <div className="absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-canvas via-canvas/55 to-transparent" />
+          <BehindBar />
         </div>
       )}
 

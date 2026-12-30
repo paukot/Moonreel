@@ -193,5 +193,5 @@ settings.
 | F-UI-3 | built | Controller mode: spatial navigation, larger targets, on-screen hints |
 | F-UI-4 | built | All strings translatable; language switch without restart |
 | F-UI-5 | built | Diagnostics export and log viewer |
-| F-UI-6 | planned | A layout for every window from 640×480 up |
+| F-UI-6 | built | A layout for every window from 640×480 up |
 | F-UI-7 | planned | Arrow keys move between cards and rows as a gamepad does, and each row remembers its place |

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Suspense, useLayoutEffect, useRef } from 'react';
+import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import { cn } from '../components/ui/cn';
+import { useHeightVariable } from '../components/useHeightVariable';
 import { useScanProgressListener } from '../features/local/scanStore';
 import { MiniPlayer } from '../features/player/MiniPlayer';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
@@ -23,36 +24,41 @@ export function Shell() {
   );
   useScrollRestoration(screen);
   useScanProgressListener();
-  // The screen begins below what floats over it, which is as tall as its banner and the text
-  // size make it.
+  // The screen begins below what lies over it, which is as tall as its banner and the text size
+  // make it.
+  useHeightVariable(top, '--shell-top');
+  // What lies over it ends where the scrollbar begins, if that takes room of its own.
+  const [scrollbar, setScrollbar] = useState(0);
   useLayoutEffect(() => {
-    const element = top.current;
+    const element = screen.current;
     if (!element) return;
-    const { style } = document.documentElement;
-    const tell = () => style.setProperty('--shell-top', `${element.offsetHeight}px`);
-    const observer = new ResizeObserver(tell);
-    observer.observe(element, { box: 'border-box' });
-    tell();
-    return () => {
-      observer.disconnect();
-      style.removeProperty('--shell-top');
-    };
+    const observer = new ResizeObserver(() => setScrollbar(element.offsetWidth - element.clientWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
 
   return (
-    <div className="flex h-dvh flex-col">
-      <div className={cn('relative flex min-h-0 flex-1 flex-col bg-canvas', miniActive && 'mini-player-cutout')}>
-        {/* Before the screen, as Tab goes, and over it. Beside the bars the screen can be pressed. */}
-        <div
-          ref={top}
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-6 py-3 min-[100rem]:px-8"
-        >
+    // The layout classes go by this width, which is the window's. The hole for the mini player is
+    // measured from the lower edge of the window, so nothing moves that while there is one.
+    <div className={cn('@container flex h-dvh flex-col', !miniActive && 'pb-[var(--hint-bar-height,0px)]')}>
+      <div
+        className={cn(
+          'relative flex min-h-0 flex-1 flex-col bg-canvas layout-classes',
+          miniActive && 'mini-player-cutout',
+        )}
+      >
+        {/* Before the screen, as Tab goes, and over it. Beside the banner the screen can be pressed. */}
+        <div ref={top} className="pointer-events-none absolute start-0 top-0" style={{ insetInlineEnd: scrollbar }}>
           <TopNav />
           <BannerSlot />
         </div>
         <main
           ref={screen}
-          className="relative isolate min-h-0 flex-1 scroll-pt-(--shell-top) overflow-auto p-6 pt-[calc(var(--shell-top)+(--spacing(3)))] min-[100rem]:p-8 min-[100rem]:pt-[calc(var(--shell-top)+(--spacing(5)))]"
+          className={cn(
+            'relative isolate min-h-0 flex-1 scroll-pt-(--shell-top) overflow-auto px-(--page-padding) pt-(--page-top) pb-8 [--page-top:calc(var(--shell-top)+(--spacing(6)))]',
+            // The end of a page, and what has the focus, come clear of the mini player.
+            miniActive && 'scroll-pb-49 pb-55',
+          )}
         >
           <Suspense>
             <Outlet />

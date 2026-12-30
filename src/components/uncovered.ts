@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The part of the screen's scroll area that is seen: the bars lie over its top, and
- * `scroll-padding-top` is what they cover of it.
+ * The part of the screen's scroll area that is seen: the bar lies over its top and the mini player
+ * over its foot, and its scroll padding is what they cover of it.
  */
 export function uncovered(scroller: Element): { top: number; bottom: number } {
   const { top, bottom } = scroller.getBoundingClientRect();
-  return { top: top + (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0), bottom };
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
+  return { top: top + (parseFloat(scrollPaddingTop) || 0), bottom: bottom - (parseFloat(scrollPaddingBottom) || 0) };
 }

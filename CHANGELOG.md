@@ -7,8 +7,15 @@ An entry headed by a date alone is not released yet: it gets its version with th
 
 Syncing with a tracker no longer loses anything, and the built-in player takes more keys.
 
+### New
+
+- The window can be made as small as 640 by 480, and every screen fits it. With little room the
+  pages are in one Browse menu, and the settings are chosen from a list above the page.
+
 ### Improved
 
+- One bar at the top takes the place of the two. It is clear over the picture of a show and solid
+  elsewhere. Settings and your accounts are in the menu at its end.
 - The built-in player has more keyboard shortcuts: speed, single frames, looping an episode,
   chapters, audio and subtitle tracks and their delays, aspect ratio, zoom, deinterlacing and
   screenshots. Each one says on the video what it did, and the list of shortcuts is grouped.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The frame of the settings: a sticky sidebar with icons and quick filter on the left,
-// and the active page with its header and cards on the right (docs/02, Settings).
+// and the active page with its header and cards on the right (docs/02, Settings). In a narrow
+// window a select above the page takes the place of the sidebar.
 import {
   ArrowDownToLine,
   FolderHeart,
@@ -15,11 +16,12 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, NavLink, useParams } from 'react-router';
+import { Navigate, NavLink, useNavigate, useParams } from 'react-router';
 import { useBootstrap, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Input } from '../../components/ui/Input';
+import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { cn } from '../../components/ui/cn';
 import { useFocusAfter } from '../../components/useHeldFocus';
@@ -142,6 +144,7 @@ const PAGES = GROUPS.flatMap((one) => [...one.pages]);
 export function SettingsScreen() {
   const { t } = useTranslation(['settings', 'nav']);
   const { page } = useParams();
+  const navigate = useNavigate();
   const settings = useSettings();
   const bootstrap = useBootstrap();
   const appUpdate = bootstrap.data?.app_update;
@@ -177,8 +180,22 @@ export function SettingsScreen() {
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeading>{t('nav:settings')}</ScreenHeading>
+      {/* Where the list has no room beside the page. */}
+      <div className="@md:hidden">
+        <span id="settings-pages" className="sr-only">
+          {t('pages')}
+        </span>
+        <Select
+          aria-labelledby="settings-pages"
+          value={open.page}
+          options={PAGES.map((one) => ({ value: one.page, label: t(one.label) }))}
+          onChange={(next) =>
+            void navigate(`/settings/${next}`, { replace: true, state: { heading: 'settings-page' } })
+          }
+        />
+      </div>
       <div className="flex items-start gap-8">
-        <aside className="sticky top-6 flex w-56 shrink-0 flex-col gap-4">
+        <aside className="sticky top-0 -m-1 hidden max-h-[calc(100dvh-var(--page-top))] w-58 shrink-0 flex-col gap-4 overflow-y-auto p-1 @md:flex">
           <Input
             label={t('filter_placeholder')}
             hideLabel
@@ -233,13 +250,13 @@ export function SettingsScreen() {
             {filteredGroups.length === 0 && <p className="px-3 text-caption text-text-muted">{t('filter_empty')}</p>}
           </nav>
         </aside>
-        <section aria-labelledby="settings-page" className="flex max-w-192 min-w-0 flex-1 flex-col gap-6">
+        <section aria-labelledby="settings-page" className="flex max-w-192 min-w-0 flex-1 flex-col gap-6 wrap-anywhere">
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
-            <div className="flex items-start gap-3">
+            <div className="flex min-w-0 items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
                 <PageIcon aria-hidden="true" className="size-5" />
               </div>
-              <div className="flex flex-col gap-0.5">
+              <div className="flex min-w-0 flex-col gap-0.5">
                 <h2 id="settings-page" tabIndex={-1} className="rounded-sm text-title wrap-anywhere">
                   {t(open.label)}
                 </h2>

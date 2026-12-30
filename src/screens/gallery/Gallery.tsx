@@ -5,6 +5,7 @@ import i18next from 'i18next';
 import { EllipsisVertical, Info, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { catalogFixture } from '../../api/mocks/catalog';
 import { EpisodeRow } from '../../components/EpisodeRow';
@@ -25,7 +26,7 @@ import { Drawer } from '../../components/ui/Drawer';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
-import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { Menu, MenuItem, MenuLink, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { RadioGroup } from '../../components/ui/RadioGroup';
@@ -374,6 +375,12 @@ export function Gallery() {
             <MenuRadioItem value="1080p">{data.title}</MenuRadioItem>
             <MenuRadioItem value="720p">{data.short}</MenuRadioItem>
           </MenuRadioGroup>
+          <MenuLink render={<Link to="/dev/gallery" />} icon={<Info />} current>
+            {data.label}
+          </MenuLink>
+          <MenuLink render={<Link to="/" />} icon={<Info />}>
+            {data.short}
+          </MenuLink>
         </Menu>
       </Section>
 

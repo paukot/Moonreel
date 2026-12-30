@@ -16,15 +16,23 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
 export function Tooltip({
   label,
   disabled,
+  needed,
   children,
 }: {
   label: string;
   /** While the trigger shows the same words itself. */
   disabled?: boolean;
+  /** Asked as it is about to open, where only the layout knows whether the trigger shows the words. */
+  needed?: () => boolean;
   children: ReactElement;
 }) {
   return (
-    <BaseTooltip.Root disabled={disabled}>
+    <BaseTooltip.Root
+      disabled={disabled}
+      onOpenChange={(open, details) => {
+        if (open && needed?.() === false) details.cancel();
+      }}
+    >
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner sideOffset={8}>

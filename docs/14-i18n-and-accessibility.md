@@ -183,14 +183,16 @@ element that gets the focus is scrolled into view.
 ### Other rules
 
 - **Back** (Escape, controller B, the mouse's back button): close the topmost layer; else
-  leave a text field; else, on a page of the top bar, move focus to its item there; else
-  go back in history.
+  leave a text field; else, on a page of the top bar, move focus to its item there, or to the
+  menu that holds it; else go back in history.
 - Opening a dialog or a menu moves focus into it and holds it there; closing it gives the
-  focus back to what opened it. This is Base UI's doing, in the shared primitives.
+  focus back to what opened it. This is Base UI's doing, in the shared primitives. A menu
+  item that leads to another screen leaves the focus to that screen.
 - On a change of screen, focus goes to the screen's `h1`. Where a screen only swaps a
   page on itself, as the settings do, focus goes to the heading of the opened page.
 - What gets the focus is scrolled into view, and never under the top bar: the content's
-  `scroll-padding-top` is as high as what floats over it. A card that a key brought the
+  `scroll-padding-top` is as high as what lies over it, and its `scroll-padding-bottom` as
+  high as the mini player. A card that a key brought the
   focus to keeps the room of about one poster card around it; a card that is taller than
   what is seen of the screen is scrolled to the middle, so that it is seen whole.
 
@@ -341,7 +343,7 @@ third-party player windows are outside that claim.
 | Motion | `ui.reduce_motion` (default: follow the OS) sets the fast and base durations to 0 ms and the slow one to 100 ms, and removes the scale of a focused card and the skeleton shimmer | One switch on the root, `data-motion` |
 | Timing | Auto-next can be cancelled, lengthened to 30 s, or turned off; the resume prompt's automatic choice is the non-destructive one; a toast with an action stays 10 s, and an error toast stays until it is closed | Settings; `src/components/ui/toasts.ts` |
 | Names and roles | Native elements first; every icon button has a translated accessible name (`a11y.json`); posters have `alt` = show title; decorative images have empty `alt` | Lint rule; component tests with axe |
-| Structure | One `h1` per screen; landmarks for the top bar (`banner`, with one `nav` around its pages, search and Settings) and content (`main`); lists are lists | Component tests |
+| Structure | One `h1` per screen; landmarks for the top bar (`banner`, with one `nav` around its pages, search and the menu with Settings) and content (`main`); lists are lists | Component tests |
 | Status messages | Toasts, the state of the player bar, the hint bar and result counts are announced through polite live regions (`role="status"`); errors through assertive ones (`role="alert"`) | |
 | Dialogs | Focus moves in, is trapped, returns to the opener; labelled by their title | Shared `Dialog` primitive |
 | Player | Controls are real buttons whose names follow the state ("Pause", "Unmute"); the seek bar is a range input with a text value ("12:04 of 23:40" on the watch screen; the bar speaks it out as minutes and seconds). On the watch screen the controls stay while the video is paused and hide 3 s after the last pointer move or key while it plays. Not built: they hide then even while one of them has the keyboard focus | |

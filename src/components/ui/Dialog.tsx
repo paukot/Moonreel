@@ -77,7 +77,7 @@ export function Dialog(props: DialogProps) {
           }}
           finalFocus={returnFocus && (() => returnFocus() ?? true)}
           className={cn(
-            'fixed top-1/2 left-1/2 flex max-h-4/5 max-w-11/12 -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl bg-surface-4 p-6 wrap-anywhere text-text shadow-dialog transition-opacity duration-(--duration-slow) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border',
+            'fixed top-1/2 left-1/2 flex max-h-4/5 max-w-[calc(100%-(--spacing(4)))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl bg-surface-4 p-6 wrap-anywhere text-text shadow-dialog transition-opacity duration-(--duration-slow) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border',
             long ? 'w-160' : 'w-120',
           )}
         >

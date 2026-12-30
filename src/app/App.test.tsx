@@ -2,7 +2,7 @@
 // The app as a whole: what the shell shows, where it goes and what it tells the host.
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -393,7 +393,7 @@ it('follows the system for the theme and for motion, also when the system change
   vi.restoreAllMocks();
 });
 
-it('reaches the pages, the search field, and Settings with Tab, in that order', async () => {
+it('reaches the pages, the search field, and the menu with Settings with Tab, in that order', async () => {
   installMocks();
   const user = userEvent.setup();
   openApp('/history');
@@ -403,10 +403,13 @@ it('reaches the pages, the search field, and Settings with Tab, in that order', 
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }
+  // jsdom has no container queries, so what stands for the pages in a narrow window is drawn too.
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Browse' }));
   await user.tab();
   expect(document.activeElement).toBe(search());
   await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Settings' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Accounts and settings' }));
 });
 
 it('searches from the field, and Back returns with the field as it was', async () => {
@@ -557,11 +560,14 @@ it('adds nothing to the history for a click in the bar at a page of that screen'
   const user = userEvent.setup();
   const router = openApp('/');
   await heading('Home');
-  const bar = screen.getByRole('navigation', { name: 'Main' });
-  await user.click(within(bar).getByRole('link', { name: 'Settings' }));
+  const settings = async () => {
+    await user.click(screen.getByRole('button', { name: 'Accounts and settings' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+  };
+  await settings();
   const page = await screen.findByRole('heading', { level: 2, name: 'Library' });
 
-  await user.click(within(bar).getByRole('link', { name: 'Settings' }));
+  await settings();
 
   // The page is not built anew, and one step back leaves Settings.
   expect(screen.getByRole('heading', { level: 2, name: 'Library' })).toBe(page);
