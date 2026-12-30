@@ -17,8 +17,8 @@ use ts_rs::TS;
 
 use crate::error::LibraryError;
 use crate::parser::{
-    Place, is_extra_dir_name, is_subtitle_extension, is_video_extension, parse_folder_name,
-    parse_video_stem,
+    ParsedFolder, Place, is_extra_dir_name, is_subtitle_extension, is_video_extension,
+    parse_folder_name, parse_video_stem,
 };
 
 /// Live scan progress emitted to the frontend.
@@ -212,7 +212,14 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
         .first()
         .and_then(|f| f.group_dir_name.as_deref())
         .unwrap_or(rel_key);
-    let parsed = parse_folder_name(dir_name);
+    let mut parsed = parse_folder_name(dir_name);
+    if !parsed.names_show
+        && let Some(show) = show_above(rel_key)
+    {
+        parsed.title = show.title;
+        parsed.season = parsed.season.or(show.season);
+        parsed.year = parsed.year.or(show.year);
+    }
     NewLocalGroup {
         root_id,
         rel_path: rel_key.to_owned(),
@@ -222,6 +229,16 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
         parsed_year: parsed.year,
         inferred_kind: parsed.inferred_kind,
     }
+}
+
+/// The nearest folder above that names a show, within the library folder.
+fn show_above(rel_key: &str) -> Option<ParsedFolder> {
+    Path::new(rel_key)
+        .ancestors()
+        .skip(1)
+        .filter_map(|folder| folder.file_name()?.to_str())
+        .map(parse_folder_name)
+        .find(|folder| folder.names_show)
 }
 
 /// Pure read-only directory walk. Never writes, renames or modifies anything.

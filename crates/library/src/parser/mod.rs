@@ -56,6 +56,8 @@ pub struct ParsedFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedFolder {
     pub title: String,
+    /// Whether the name tells which show it is: `Season 2` and `OVA` do not.
+    pub names_show: bool,
     pub season: Option<u32>,
     pub part: Option<u32>,
     pub year: Option<u32>,
@@ -93,11 +95,13 @@ pub fn parse_folder_name(name: &str) -> ParsedFolder {
     } else {
         GroupKind::Series
     };
+    let names_show = names_show(&parsed.title);
     if parsed.title.is_empty() {
         parsed.title = name.trim().to_owned();
     }
     ParsedFolder {
         title: parsed.title,
+        names_show,
         season: parsed.season,
         part: parsed.part,
         year: parsed.year,
@@ -493,6 +497,20 @@ fn parse_common(raw: &str, place: Option<Place>) -> CommonParse {
         video_codec,
         release_group,
     }
+}
+
+/// Whether anything is left of a folder's title without the words for a kind and a number
+/// that only sorts the folder, as in `02. Movies`.
+fn names_show(title: &str) -> bool {
+    let mut words = title.split_whitespace().peekable();
+    words.next_if(|word| {
+        word.strip_suffix('.')
+            .is_some_and(|number| parse_episode_number_token(number).is_some())
+    });
+    words.any(|word| {
+        let lower = word.to_ascii_lowercase();
+        lower != "series" && lower != "tv" && !is_addition(&lower)
+    })
 }
 
 /// Whether a word tells of the release and not of the show.

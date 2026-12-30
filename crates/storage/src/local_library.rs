@@ -319,7 +319,9 @@ impl Database {
         Ok(())
     }
 
-    /// Inserts or updates a local group by `(root_id, rel_path)` without overwriting a manual match.
+    /// Inserts or updates a local group by `(root_id, rel_path)`. Its match stays. One that was
+    /// not made by hand, and was found for another reading of the name, is only one to check
+    /// now: the matcher tries again.
     pub async fn upsert_local_group(
         &self,
         group: &NewLocalGroup,
@@ -331,6 +333,12 @@ impl Database {
                (root_id, rel_path, parsed_title, parsed_season, parsed_part, parsed_year, inferred_kind, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (root_id, rel_path) DO UPDATE SET
+               match_status = CASE
+                 WHEN match_status = 'matched' AND NOT manual
+                   AND (parsed_title, parsed_season, parsed_part, inferred_kind)
+                     IS NOT (excluded.parsed_title, excluded.parsed_season,
+                             excluded.parsed_part, excluded.inferred_kind)
+                 THEN 'needs_review' ELSE match_status END,
                parsed_title = excluded.parsed_title,
                parsed_season = excluded.parsed_season,
                parsed_part = excluded.parsed_part,

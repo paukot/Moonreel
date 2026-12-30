@@ -80,6 +80,9 @@ Ten titles to AniList at a time → score → follow sequels → matched / needs
 - Every other **folder that holds videos** is one group, named after the folder. A folder
   that only holds other folders is no group, so `Show/Season 1` and `Show/Season 2` are two
   groups and `Show` is none.
+- A folder whose name says only a season, a part or a kind (`Season 2`, `OVA`, `Specials`,
+  `Series`, `02. Movies`) has the title of the nearest folder above that names a show, and
+  its season and year where it has none of its own. The library folder itself is not asked.
 - A folder with one of these names gives its videos to the group of the folder above it,
   and each of them has the kind `extra`: `Extras`, `Extra`, `Bonus`, `NCOP`, `NCED`, `OP`,
   `ED`, `PV`, `CM`, `Menus`, `Menu`, `Trailers`, `Promos`, `Credits`, `Creditless`,
@@ -87,7 +90,9 @@ Ten titles to AniList at a time → score → follow sequels → matched / needs
   an ordinary group.
 
 A group is identified by its folder and its path below it, so a rescan updates the same
-row and keeps its match.
+row and keeps its match. When the name is read otherwise than before (another title,
+season, part or kind, after an update of Moonreel), a match that was not made by hand
+becomes `needs_review`, and the matcher tries again.
 
 ### 3. Parse and store
 
