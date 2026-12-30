@@ -67,7 +67,6 @@ contract. Each rule names the document or decision behind it.
 |---|---|---|---|
 | `<tool> --version` | 5 s | | [11](../../../docs/11-platforms-and-packaging.md#discovery) |
 | mpv control socket appears | 5 s | `player.backend_start_failed`; Flatpak mpv becomes launch-only | [05, Starting](../../../docs/05-player.md#starting), [Errors](../../../docs/05-player.md#errors) |
-| Stopping a followed program | SIGINT to the group, SIGTERM after 1 s, SIGKILL after 5 s in all | | `crates/tools/src/process.rs` |
 | VLC, Syncplay, custom command | None: started detached, outside the group Moonreel kills on exit | | [05](../../../docs/05-player.md#launch-only-back-ends-vlc-syncplay-custom) |
 
 ## HTTP
@@ -97,8 +96,8 @@ contract. Each rule names the document or decision behind it.
 
 - Use `tracing`: one file per day, the newest seven kept (G46), levels error, warn, info
   (default) and debug ([03, Logging](../../../docs/03-architecture.md#logging)).
-- Log every subprocess start with its argument vector. Below debug level, queries and
-  titles in it become `<query>` and `<title>`.
+- Log every subprocess start with its argument vector. An argument from a setting
+  becomes `<setting>` in it.
 - Never log tokens, a URL beyond its scheme, host and first path segment, credentials in
   a URL, a search query at `info`, or a file path outside Moonreel's own folders
   (home becomes `~`) ([10, Logs](../../../docs/10-errors-and-recovery.md#logs)).

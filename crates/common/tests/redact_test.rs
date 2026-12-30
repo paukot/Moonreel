@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use moonreel_common::redact::{Redactor, hide_words, mark_query, mark_title};
+use moonreel_common::redact::Redactor;
 
 #[test]
 fn urls_keep_scheme_host_and_first_segment() {
@@ -63,36 +63,6 @@ fn a_windows_home_is_found_in_debug_output_too() {
 fn a_home_at_the_root_is_not_replaced_everywhere() {
     let redactor = Redactor::new(Some(Path::new("/")));
     assert_eq!(redactor.redact("/usr/bin"), "/usr/bin");
-}
-
-#[test]
-fn a_marked_value_cannot_end_its_own_mark() {
-    assert_eq!(mark_query("one piece"), "⟨query:one piece⟩");
-    assert_eq!(mark_title("a⟩b⟨c"), "⟨title:abc⟩");
-}
-
-#[test]
-fn words_are_hidden_where_they_stand_alone() {
-    for (text, words, expected) in [
-        (
-            "no results for one piece!",
-            "one piece",
-            "no results for <query>!",
-        ),
-        ("GET q=one+piece&x", "one piece", "GET q=<query>&x"),
-        ("GET one%20piece", "one piece", "GET <query>"),
-        // Inside a longer word it is another word.
-        ("lonely pieces", "one piece", "lonely pieces"),
-        ("exit 86, then 1860", "86", "exit <query>, then 1860"),
-        ("a b c", "a", "a b c"),
-        ("nothing", "  ", "nothing"),
-    ] {
-        assert_eq!(
-            hide_words(text, words, "<query>"),
-            expected,
-            "{words} in {text}"
-        );
-    }
 }
 
 #[test]

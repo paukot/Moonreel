@@ -114,11 +114,8 @@ fn plant(folders: &Folders) {
         // As a player is started: a program that the system has, that takes any arguments and
         // ends at once.
         let planted = [
-            Arg::Query("hidden longing".into()),
-            Arg::Title(TITLE.into()),
-            Arg::Title("sourceshowid99".into()),
             Arg::User("--proxy=usersecret".into()),
-            Arg::Stream("https://cdn.streamy.to/v/plantedpath.m3u8?sig=plantedsig".into()),
+            Arg::plain("https://cdn.streamy.to/v/plantedpath.m3u8?sig=plantedsig"),
         ];
         let process = Process {
             program: "/bin/sh".into(),
@@ -148,6 +145,8 @@ fn plant(folders: &Folders) {
         tracing::warn!(path = ?Path::new("/home/bob/secret-plan/a.mkv"), "a file stays");
         tracing::warn!(title = TITLE, "a show keeps its old name");
         tracing::warn!("no results for hidden longing");
+        // As version 0.1 marked them.
+        tracing::warn!("args: ⟨query:hidden longing⟩ ⟨title:{TITLE}⟩ ⟨title:sourceshowid99⟩");
         rt.block_on(state.close());
     });
 }

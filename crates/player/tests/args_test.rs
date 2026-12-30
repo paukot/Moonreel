@@ -185,9 +185,7 @@ fn awkward() -> LocalFile {
 fn words(args: &[Arg]) -> Vec<String> {
     let word = |arg: &Arg| match arg {
         Arg::Plain(value) => value.to_string_lossy().into_owned(),
-        Arg::Query(value) | Arg::Title(value) | Arg::User(value) | Arg::Stream(value) => {
-            value.clone()
-        }
+        Arg::User(value) => value.clone(),
     };
     args.iter().map(word).collect()
 }

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use moonreel_common::ids::AnilistId;
-use moonreel_common::redact::{Redactor, mark_query, mark_show, mark_title};
+use moonreel_common::redact::{Redactor, mark_show};
 use moonreel_common::scrub::Scrub;
 
 fn scrub(titles_stay: bool) -> Scrub {
@@ -18,13 +18,9 @@ fn table(scrub: &Scrub, rows: &[(&str, &str)]) {
 
 #[test]
 fn a_marked_search_goes_and_a_marked_title_goes_or_stays() {
-    let line = format!(
-        "args=[\"{}\", \"{}\"]",
-        mark_query("one piece"),
-        mark_title("Frieren")
-    );
-    assert_eq!(scrub(false).text(&line), "args=[\"<query>\", \"<title>\"]");
-    assert_eq!(scrub(true).text(&line), "args=[\"<query>\", \"Frieren\"]");
+    let line = "args=[\"⟨query:one piece⟩\", \"⟨title:Frieren⟩\"]";
+    assert_eq!(scrub(false).text(line), "args=[\"<query>\", \"<title>\"]");
+    assert_eq!(scrub(true).text(line), "args=[\"<query>\", \"Frieren\"]");
     // A line that was cut off inside a mark.
     assert_eq!(
         scrub(false).text("x ⟨query:one pie\nnext ⟨other⟩"),
@@ -227,13 +223,7 @@ fn known_searches_and_titles_go() {
 
 #[test]
 fn a_show_is_a_number_of_the_export_and_never_its_id() {
-    let line = |id, title| {
-        format!(
-            "show={} title={}",
-            mark_show(AnilistId(id)),
-            mark_title(title)
-        )
-    };
+    let line = |id, title| format!("show={} title=⟨title:{title}⟩", mark_show(AnilistId(id)));
     let mut removed = scrub(false);
     removed.title("Frieren", Some(AnilistId(154_587)));
     removed.title("Mob Psycho 100", Some(AnilistId(21507)));
