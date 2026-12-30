@@ -96,6 +96,7 @@ step with your list in full.
 
 ### Fixed
 
+- In the list editor, choosing "Rewatching" and then something else no longer loses the episode you were at.
 - A show removed from your list while a sync runs stays removed, and a conflict you settle during a sync stays
   settled.
 - New entries on MyAnimeList arrive with the next sync also when AniList could not be asked about them before.

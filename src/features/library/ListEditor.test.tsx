@@ -79,6 +79,16 @@ it('begins a rewatch at the first episode', async () => {
   expect(editor.saved.mock.calls).toEqual([[SHOW, { status: 'rewatching', progress: 0 }]]);
 });
 
+it('takes back the first episode with a change of mind', async () => {
+  const editor = await edit(libraryEntry('completed', 12));
+
+  await choose(editor, 'Status', 'Rewatching');
+  await choose(editor, 'Status', 'Paused');
+
+  await save(editor);
+  expect(editor.saved.mock.calls).toEqual([[SHOW, { status: 'paused' }]]);
+});
+
 it('adds a show that is on no list, with what is said of it', async () => {
   const editor = await edit(null);
 

@@ -68,7 +68,7 @@ const same = (one: readonly string[], other: readonly string[]) =>
 /** What was touched. What was not shows the entry as it is now, and is not sent. */
 interface Draft {
   status?: LibraryStatus;
-  progress?: string;
+  progress?: string | undefined;
   score?: number | null;
   started?: string;
   finished?: string;
@@ -141,10 +141,12 @@ export function ListEditor({
   const chosen = draft.collections ?? entry?.collections ?? [];
   const known = [...new Set([...collections.map(({ name }) => name), ...chosen])];
 
+  const startsAgain = (next: LibraryStatus) => next === 'rewatching' && !!entry && entry.status !== 'rewatching';
+
   function setStatus(next: LibraryStatus) {
-    // Watching again begins at the first episode.
-    const again = next === 'rewatching' && entry && entry.status !== 'rewatching';
-    change({ status: next, ...(again && { progress: '0' }) });
+    // Watching again begins at the first episode, and a change of mind brings back where it was.
+    if (startsAgain(next)) change({ status: next, progress: '0' });
+    else change({ status: next, ...(startsAgain(status) && draft.progress === '0' && { progress: undefined }) });
   }
 
   /** One more episode, with what the app does by itself when it is watched here. */
