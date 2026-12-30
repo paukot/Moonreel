@@ -11,7 +11,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use ts_rs::TS;
 
-use crate::{Database, StorageError};
+use crate::{Database, SUGGESTIONS, StorageError, TrackerKind, account_answers};
 
 /// What AniList says about a show. The addresses of its pictures stay in the host: the page
 /// asks the image protocol for them by the show's ID.
@@ -544,6 +544,24 @@ impl Database {
             .into_iter()
             .map(|(mal_id, anilist_id)| (MalId(mal_id), AnilistId(anilist_id)))
             .collect())
+    }
+
+    /// What MyAnimeList suggests to the user, the best first, without what is on a list by now and
+    /// what is hidden.
+    pub async fn suggested_shows(&self) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(concat!(
+            "SELECT s.value FROM catalog_answers AS a, json_each(a.value) AS s
+             WHERE a.key = ? AND s.value NOT IN (SELECT anilist_id FROM library_entries) AND ",
+            not_flagged!("s.value"),
+            " ORDER BY s.key"
+        ))
+        .bind(format!(
+            "{}{SUGGESTIONS}",
+            account_answers(TrackerKind::Mal)
+        ))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
     }
 
     /// Keeps nothing that AniList said of a show it flags as adult, only a marked row: every

@@ -526,6 +526,9 @@ fn name_of(language: TitleLanguage) -> &'static str {
     }
 }
 
+/// The answer that holds what MyAnimeList suggests, as AniList IDs with the best first.
+pub const SUGGESTIONS: &str = "suggestions";
+
 /// What the keys of the answers begin with that are about an account. They go with it.
 pub fn account_answers(tracker: TrackerKind) -> String {
     format!("account:{}:", tracker.as_str())

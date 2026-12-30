@@ -41,6 +41,7 @@
   "remove": "Remove",
   "asking_source": "Asking the source…",
   "asking_anilist": "Asking AniList…",
+  "asking_mal": "Asking MyAnimeList…",
   "loading": "Loading…",
   "check_match": "Check match",
   "list_status": {

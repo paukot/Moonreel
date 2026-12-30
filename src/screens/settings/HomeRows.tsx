@@ -3,23 +3,24 @@
 // They are moved by buttons and not by dragging, so that every input can do it.
 import { ChevronDown, ChevronUp, CircleAlert } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { HomeRow } from '../../api/bindings/HomeRow';
 import { SettingGroup } from '../../components/SettingGroup';
 import { IconButton } from '../../components/ui/IconButton';
 import { Switch } from '../../components/ui/Switch';
-import { arranged, NEEDS_ANILIST, ROW_NAMES } from '../../features/home/arrange';
-import { useAnilistAccount } from '../../features/trackers/anilist';
+import { arranged, NEEDS, ROW_NAMES } from '../../features/home/arrange';
+import { trackerAccountsQuery } from '../../features/trackers/queries';
 import { useSetting } from './useSetting';
 
 export function HomeRows() {
   const { t } = useTranslation(['settings', 'home']);
   const id = useId();
   const { value, write, error } = useSetting('home.rows');
-  const account = useAnilistAccount();
+  const accounts = useQuery(trackerAccountsQuery).data ?? [];
   const all = arranged(value);
   // The others keep their places, for an account to come.
-  const places = all.filter(({ row }) => account || !NEEDS_ANILIST.includes(row));
+  const places = all.filter(({ row }) => !NEEDS[row] || accounts.some(({ tracker }) => tracker === NEEDS[row]));
   const [said, setSaid] = useState('');
   const list = useRef<HTMLUListElement>(null);
   /** The row whose button was pressed, where it goes, and by which button. The focus goes along. */

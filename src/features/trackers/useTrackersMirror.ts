@@ -8,7 +8,7 @@ import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { showToast } from '../../components/ui/toasts';
 import { TRACKER_NAMES, trackerErrorText } from './names';
-import { accountChanged, favouritesChanged, TRACKERS } from './queries';
+import { accountChanged, favouritesChanged, suggestionsChanged, TRACKERS } from './queries';
 import { signInOver } from './signInStore';
 import { syncStepped } from './syncStore';
 
@@ -21,6 +21,7 @@ export function useTrackersMirror(): void {
       onHostEvent('moonreel://trackers/sync', ({ tracker, step }) => {
         syncStepped(tracker, step);
         if (step.kind === 'favourites') favouritesChanged(client);
+        else if (step.kind === 'suggestions') suggestionsChanged(client);
         else if (step.kind !== 'progress') readAgain();
       }),
       onHostEvent('moonreel://trackers/conflict', readAgain),

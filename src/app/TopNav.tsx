@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { useQuery } from '@tanstack/react-query';
 import { ChartNoAxesColumn, ChevronDown, RefreshCw, Search, Settings, UserRound } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +12,7 @@ import { IconButton } from '../components/ui/IconButton';
 import { Mark } from '../components/ui/Mark';
 import { Menu, MenuLink } from '../components/ui/Menu';
 import { Tooltip } from '../components/ui/Tooltip';
-import { useAnilistAccount } from '../features/trackers/anilist';
+import { trackerAccountsQuery } from '../features/trackers/queries';
 import { useIsSyncing } from '../features/trackers/syncStore';
 import { useScanStore } from '../features/local/scanStore';
 import { NotificationBell } from '../features/notifications/NotificationBell';
@@ -136,7 +137,9 @@ const ACCOUNTS = '/settings/trackers';
 function ProfileMenu() {
   const { t } = useTranslation('nav');
   const { pathname } = useLocation();
-  const account = useAnilistAccount();
+  const accounts = useQuery(trackerAccountsQuery).data;
+  // Only AniList has a picture.
+  const account = accounts?.find(({ tracker }) => tracker === 'anilist') ?? accounts?.[0];
   const atProfile = pathname === PROFILE_PAGE;
   const inside = inSettings(pathname);
   const current = inside || atProfile;

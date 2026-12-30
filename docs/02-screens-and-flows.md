@@ -50,7 +50,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/watchlist` | My List | My List |
 | `/history` | History | History |
 | `/stats` | Statistics | A button on History |
-| `/profile` | Profile | The menu at the end, with an AniList account |
+| `/profile` | Profile | The menu at the end, with an account |
 | `/settings/:page?` | Settings | The menu at the end |
 | `/watch` | The watch screen, outside the shell | |
 | `/setup` | First-run setup, outside the shell | |
@@ -86,8 +86,9 @@ Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 **Top bar.** One bar over the screen, which scrolls under it: the mark and the six pages,
 then a scan indicator, the button of the search, the bell and the menu "Accounts and settings". The
-menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList. With an AniList
-account its button carries the picture of the account, and the menu begins with [Profile](#profile). While a
+menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList. With an
+account the menu begins with [Profile](#profile), and its button carries the picture of the AniList
+account, else the first letter of the name. While a
 list is syncing, its button carries a small turning mark.
 
 **The bell** carries the number of unread notifications, "9+" from ten on, and opens the list of them,
@@ -166,6 +167,7 @@ there is no wide picture, the poster stands beside the words.
 | "Airing today from your list" | Posters with "Ep N in 2 hours" or "Ep N aired" | `/schedule` |
 | "Because you watched <show>", up to two | Posters | |
 | "Recommended for you", with an AniList account | Posters | |
+| "Suggested by MyAnimeList", with an account there | Posters | |
 | "Ready to start" | Posters: planned, and on disk | |
 | "Favourites on disk", with an AniList account | Posters | |
 | "This season" | Posters with when the next episode airs | `/browse?year=…&season=…` |
@@ -378,7 +380,7 @@ entry…", which opens the [list editor](#list-editor), and "Remove from My List
 **"Trailer"** opens the trailer in the browser. It is there when AniList names one on YouTube or
 Dailymotion.
 
-**"More".** "Open on AniList", "Refresh", "Wrong show?", "Copy title"; and "Forget tracks and
+**"More".** "Open on AniList", "Open on MyAnimeList" where its ID there is known, "Refresh", "Wrong show?", "Copy title"; and "Forget tracks and
 speed", where the show has [its own](05-player.md#what-is-kept-for-a-show).
 
 **Tabs.** The one that is open is in the address (`?tab=`), and choosing another adds nothing to
@@ -421,7 +423,8 @@ account the menu of a card has "As a recommendation": "Good match", "Bad match" 
 with spoilers behind "Show spoiler tags (N)"; the pages AniList names for it, which open in the
 browser (`catalog_open_link`). Beside them the facts (format, dates, season, studios, producers,
 source, genres, the three titles, the first file's quality). Genres and tags lead to
-[Browse](#browse), studios to [their page](#studio-staff-and-character). With an AniList account, "People you follow" says
+[Browse](#browse), studios to [their page](#studio-staff-and-character). With a MyAnimeList account the facts have its score, rank and
+popularity too (`trackers_mal_show`). With an AniList account, "People you follow" says
 on which list each of them has the show and with what score; a press opens their page. In a narrow window the facts come first and are folded.
 
 **Cast and staff.** The characters with their voices, in a language that is chosen, and the staff.
@@ -706,7 +709,8 @@ computer." with "Open My Library".
 
 ## Profile
 
-`/profile`. The AniList account (`trackers_profile`), asked for at most once an hour.
+`/profile`. The accounts at AniList (`trackers_profile`) and MyAnimeList (`trackers_mal_profile`), each asked
+for at most once an hour. Of AniList:
 
 - **Head:** the wide picture, the picture and the name of the account, since when it is there, and
   "Open on AniList".
@@ -717,8 +721,11 @@ computer." with "Open My Library".
 - **Favourites:** a row of shows, then characters, people and studios. They are kept on this computer
   and stand there without a connection too.
 
+**MyAnimeList** comes last: shows, episodes, time, mean score, how many shows are on each list, and "Open on
+MyAnimeList". Where it is the only account, its name is the head of the page.
+
 States: skeletons below the head; the error box in the place of the numbers; without an account
-"Connect AniList to see its statistics and your favourites here." with "Open Accounts".
+"Connect AniList or MyAnimeList to see your statistics here." with "Open Accounts".
 
 ## Settings
 
@@ -738,7 +745,7 @@ go, such as a proxy or the user's own command.
 | Library & Watching | Library | Folders: "Add folder", "Scan folders", a switch and "Remove" for each. Scan on start-up, watch the folders, add shows to Watching, move finished shows to Completed, how far back "Continue watching" looks, notifications. "Export library" and "Import library" (`library_export`, `library_import`) | yes |
 | | Playback | Default player, hardware decoding, pause when minimised, volume, speed. Languages of sound and subtitles, subtitle size, colour and outline. Resume, "Watched after", seek steps. Next episode and its countdown. AniSkip and the three automatic skips | yes |
 | | Players | The players found, each with its path, version, "Ready" or "Not found", and "Use as default"; "Re-scan players". The in-window player: "Load user mpv.conf". mpv: program, the Flatpak switch, extra arguments, the three keys. VLC and Syncplay programs (`settings_choose_path`). The user's own player: name and command | yes |
-| | Trackers | A card each for AniList and MyAnimeList: "Sign in with …" opens the browser (`trackers_begin_login`), and the card waits for it with "Cancel" and a way to paste the answer (`trackers_finish_login`). "Use my own client ID" opens a field and the redirect addresses to register; it is open where no client is built in ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). After a sign-in: how many shows are only here, only there, the same and different (`trackers_compare`), "Merge the lists" and "Not now" ([08](08-metadata-and-trackers.md#the-first-sync)). From 14 days before a sign-in ends, its date and the sign-in button again. Then "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, sync notes, whose scores are written (with both connected), how often to pull. Conflicts, each as a table of the fields that differ with both sides, "Keep mine" and "Keep AniList's" (`trackers_conflict_resolve`). "Not on MyAnimeList" and "Not on AniList": the shows of the lists that have no entry on a tracker (`trackers_missing`) | yes |
+| | Trackers | A card each for AniList and MyAnimeList: "Sign in with …" opens the browser (`trackers_begin_login`), and the card waits for it with "Cancel" and a way to paste the answer (`trackers_finish_login`). "Use my own client ID" opens a field and the redirect addresses to register; it is open where no client is built in, and where the service has taken back the one that was used ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). After a sign-in: how many shows are only here, only there, the same and different (`trackers_compare`), "Merge the lists" and "Not now" ([08](08-metadata-and-trackers.md#the-first-sync)). From 14 days before a sign-in ends, its date and the sign-in button again. The card of MyAnimeList says in a line what its service does not let other apps have. Then "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, sync notes, whose scores are written (with both connected), how often to pull. Conflicts, each as a table of the fields that differ with both sides, "Keep mine" and "Keep AniList's" (`trackers_conflict_resolve`). "Not on MyAnimeList" and "Not on AniList": the shows of the lists that have no entry on a tracker (`trackers_missing`) | yes |
 | Interface | General | Language, theme, which title a show is listed under, text size, reduced motion. Start screen, remember searches. "Home rows": a switch for each row of [Home](#home), and buttons that move it up and down. Controller mode, steering external mpv with a controller, button glyphs | yes |
 | System | Privacy | The table "Where Moonreel goes online": each host, when, and what it learns. "Clear…" for the history, as on the History screen | |
 | | Advanced | Proxy, picture cache. Log level, "Show log" (`app_read_log`), "Open logs folder", "Export diagnostics" (`app_export_diagnostics`). "Clear image cache", "Clear metadata cache", "Reset all settings", "Delete all data" (`app_reset`), each after a question | yes |

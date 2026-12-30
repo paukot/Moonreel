@@ -48,11 +48,12 @@ it('asks first for what the page begins with, whatever the order', () => {
   expect(groups(['popular'], undefined)).toEqual({ first: ['continue', 'season', 'popular'], rest: [] });
 });
 
-it('has the rows of an AniList account only with one', () => {
-  const rows = ['recommended', 'popular', 'favourites_on_disk'] as const;
+it('has the rows of an account only with one', () => {
+  const rows = ['recommended', 'popular', 'favourites_on_disk', 'suggested'] as const;
 
-  expect(groups(rows, { ...taste, trackers: ['mal'] }).rest).toEqual(['popular']);
-  expect(groups(rows, { ...taste, trackers: ['anilist'] }).rest).toEqual(rows);
+  expect(groups(rows, { ...taste, trackers: ['mal'] }).rest).toEqual(['popular', 'suggested']);
+  expect(groups(rows, { ...taste, trackers: ['anilist'] }).rest).toEqual(rows.slice(0, 3));
+  expect(groups(rows, { ...taste, trackers: ['anilist', 'mal'] }).rest).toEqual(rows);
 });
 
 it('has the same first group before and after it is known what was watched', () => {

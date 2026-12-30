@@ -112,6 +112,8 @@ function rowOf(id: RowId): { shows: ShowCard[]; asked: boolean } {
       return { shows: cards(1, 34), asked: true };
     case 'favourites_on_disk':
       return { shows: cards(1), asked: false };
+    case 'suggested':
+      return { shows: cards(49, 50, 48, 47), asked: false };
     case 'upcoming':
       return { shows: cards(3, 27, 28), asked: true };
     case 'airing_today':

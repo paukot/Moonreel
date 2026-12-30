@@ -19,6 +19,22 @@ afterEach(() => {
 const answered = (tracker: 'anilist' | 'mal', error: object | null = null) =>
   act(() => emit('moonreel://auth/callback', { tracker, error }));
 
+it('leads on where the client was taken back, and says what MyAnimeList lacks', async () => {
+  installMocks(trackersMock({ accounts: [{ ...accountFixture('mal'), status: 'client_revoked' }] }));
+  const user = userEvent.setup();
+  openApp('/settings/trackers');
+
+  expect(await screen.findByText(/MyAnimeList no longer accepts this client ID/)).toBeTruthy();
+  // The way on is open, for this service only.
+  expect(await screen.findAllByRole('textbox', { name: 'Client ID' })).toHaveLength(1);
+  expect(screen.getByText(/^MyAnimeList lets other apps sync your list/)).toBeTruthy();
+  await expectAccessible();
+
+  const [, own] = screen.getAllByRole('button', { name: 'Use my own client ID' });
+  await user.click(own!);
+  expect(screen.queryByRole('textbox', { name: 'Client ID' })).toBeNull();
+});
+
 it('signs in through the browser, shows what a sync would do, and syncs only then', async () => {
   const openExternal = vi.fn(() => null);
   const synced = vi.fn();

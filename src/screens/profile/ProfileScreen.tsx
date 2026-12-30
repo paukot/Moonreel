@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The user's AniList account: its numbers beside those of this computer, and its favourites
-// (docs/02, Profile).
+// The user's accounts: the numbers of AniList beside those of this computer, its favourites, and the
+// numbers of MyAnimeList (docs/02, Profile).
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router';
 import type { AnilistProfile } from '../../api/bindings/AnilistProfile';
 import type { Favourite } from '../../api/bindings/Favourite';
 import type { FavouriteKind } from '../../api/bindings/FavouriteKind';
+import type { MalProfile } from '../../api/bindings/MalProfile';
 import type { ProfilePart } from '../../api/bindings/ProfilePart';
 import type { TrackerAccount } from '../../api/bindings/TrackerAccount';
 import type { WatchStats } from '../../api/bindings/WatchStats';
@@ -30,17 +31,29 @@ import { useHeldError } from '../../components/useHeldError';
 import { Waiting } from '../../components/Waiting';
 import { characterPath, staffPath, studioPath } from '../../features/catalog/people';
 import { keyOfCard, ShowMenu, ShowPoster, ShowPreview, useQuickView } from '../../features/home/showCards';
-import { ANILIST_LISTS, FORMATS, genreName } from '../../features/show/facts';
+import { ANILIST_LISTS, FORMATS, genreName, LIST_STATUSES } from '../../features/show/facts';
 import { Part, Total } from '../../features/stats/parts';
 import { longDate, shortDuration } from '../../features/time';
 import { favouritesQuery, profileQuery, useAnilistAccount } from '../../features/trackers/anilist';
+import { malProfileQuery, useMalAccount } from '../../features/trackers/mal';
+import { TRACKER_NAMES } from '../../features/trackers/names';
 import { count } from '../../features/units';
+
+const DAY_S = 24 * 60 * 60;
 
 export function ProfileScreen() {
   const { t } = useTranslation('profile');
   const navigate = useNavigate();
   const account = useAnilistAccount();
-  if (account) return <Profile account={account} />;
+  const mal = useMalAccount();
+  if (account || mal) {
+    return (
+      <div className="flex flex-col gap-10">
+        {account && <Profile account={account} />}
+        {mal && <OnMal account={mal} alone={!account} />}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeading>{t('title')}</ScreenHeading>
@@ -108,6 +121,73 @@ function Head({ account, profile }: { account: TrackerAccount; profile: AnilistP
   );
 }
 
+/** The account on MyAnimeList. It is the head of the page where there is no other. */
+function OnMal({ account, alone }: { account: TrackerAccount; alone: boolean }) {
+  const { t } = useTranslation(['profile', 'nav']);
+  const profile = useQuery(malProfileQuery);
+  const error = useHeldError(profile);
+  const name = profile.data?.name ?? account.username;
+  const open = (
+    <Button
+      icon={<ExternalLink />}
+      onClick={() => openPage(`https://myanimelist.net/profile/${encodeURIComponent(name)}`)}
+    >
+      {t('open_mal')}
+    </Button>
+  );
+  const numbers =
+    error && !profile.data ? (
+      <LoadError error={error} busy={profile.isFetching} onAction={() => void profile.refetch()} />
+    ) : profile.data ? (
+      <MalNumbers profile={profile.data} />
+    ) : (
+      <Waiting on="mal">
+        <Skeleton className="h-24 w-full rounded-lg" />
+      </Waiting>
+    );
+  return (
+    <>
+      {alone && (
+        <header className="flex flex-col items-start gap-6 @sm:flex-row @sm:items-center">
+          <Avatar name={name} size="lg" />
+          <div className="min-w-0 flex-1">
+            <ScreenHeading display>{name}</ScreenHeading>
+          </div>
+          {open}
+        </header>
+      )}
+      <Part title={t(TRACKER_NAMES.mal)}>
+        {numbers}
+        {!alone && <div>{open}</div>}
+      </Part>
+    </>
+  );
+}
+
+function MalNumbers({ profile }: { profile: MalProfile }) {
+  const { t } = useTranslation(['profile', 'common']);
+  const lists = [
+    { name: t(LIST_STATUSES.watching), shows: profile.watching },
+    { name: t(LIST_STATUSES.planning), shows: profile.planned },
+    { name: t(LIST_STATUSES.completed), shows: profile.completed },
+    { name: t(LIST_STATUSES.paused), shows: profile.on_hold },
+    { name: t(LIST_STATUSES.dropped), shows: profile.dropped },
+  ].filter(({ shows }) => shows > 0);
+  return (
+    <div className="flex flex-col gap-8">
+      <dl className="grid grid-cols-2 gap-4 @sm:grid-cols-4">
+        <Total name={t('shows')} value={count(profile.shows)} />
+        <Total name={t('episodes')} value={count(profile.episodes)} />
+        <Total name={t('time')} value={profile.days > 0 ? shortDuration(profile.days * DAY_S) : count(0)} />
+        <Total name={t('mean')} value={profile.mean_score > 0 ? count(profile.mean_score) : t('no_mean')} />
+      </dl>
+      <div className="grid gap-x-12 gap-y-10 @sm:grid-cols-2 @lg:grid-cols-3">
+        <Bars title={t('mal_lists')} level={3} of={lists} />
+      </div>
+    </div>
+  );
+}
+
 /** Of the scores given here, out of 100. */
 function meanOf(scores: WatchStats['scores']): number {
   const shows = scores.reduce((sum, one) => sum + one.shows, 0);
@@ -172,12 +252,14 @@ function Numbers({ profile }: { profile: AnilistProfile }) {
   );
 }
 
-function Bars({ title, of }: { title: string; of: readonly ProfilePart[] }) {
+type Shows = Pick<ProfilePart, 'name' | 'shows'>;
+
+function Bars({ title, level, of }: { title: string; level?: 3; of: readonly Shows[] }) {
   const { t } = useTranslation('profile');
   if (of.length === 0) return null;
   const most = Math.max(...of.map(({ shows }) => shows));
   return (
-    <Part title={title}>
+    <Part title={title} level={level}>
       {of.map(({ name, shows }) => (
         <StatBar key={name} label={name} value={shows} max={most} text={t('of_shows', { count: shows })} />
       ))}

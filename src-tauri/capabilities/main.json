@@ -98,6 +98,8 @@
     "allow-trackers-disconnect",
     "allow-trackers-finish-login",
     "allow-trackers-missing",
+    "allow-trackers-mal-profile",
+    "allow-trackers-mal-show",
     "allow-trackers-profile",
     "allow-trackers-favourites",
     "allow-trackers-set-favourite",

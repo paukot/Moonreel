@@ -47,7 +47,6 @@ it('has none of it without an account, and none for one of MyAnimeList', async (
 
   await user.click(screen.getByRole('button', { name: 'Accounts and settings' }));
   await screen.findByRole('menu');
-  expect(screen.queryByRole('menuitem', { name: 'Profile' })).toBeNull();
   await user.keyboard('{Escape}');
 
   await act(() => router.navigate('/settings/general'));

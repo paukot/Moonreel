@@ -846,6 +846,12 @@ export const scenarios = {
   },
   /** Both trackers signed in, and nothing synced yet. */
   'trackers-new': { answers: trackersMock({ accounts: [accountFixture('anilist'), accountFixture('mal')] }) },
+  /** MyAnimeList alone. */
+  'trackers-mal': {
+    answers: trackersMock({ accounts: [{ ...accountFixture('mal'), last_synced_at: now() - 9 * 3600 }] }),
+  },
+  /** MyAnimeList alone, which has taken back the client. */
+  'trackers-revoked': { answers: trackersMock({ accounts: [{ ...accountFixture('mal'), status: 'client_revoked' }] }) },
   /** A build of Moonreel that is registered with no tracker. */
   'trackers-own-client': { answers: trackersMock({ builtIn: false }) },
   'home-fails': { answers: { catalog_rows: fails(error('storage.io', undefined, true)) } },

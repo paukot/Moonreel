@@ -297,6 +297,23 @@ async fn a_sign_in_that_ended_stops_the_sending_and_keeps_what_waits() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_client_that_the_tracker_took_back_stops_the_sending_too() {
+    let mut world = World::running(FakeTracker::new(ANILIST, vec![])).await;
+    world
+        .anilist
+        .set_away(Some(|| TrackerError::ClientRevoked("over".into())));
+    world.watch(1).await;
+    world.queue().await;
+    pass(10).await;
+    world.queue().await;
+
+    let account = world.db.tracker_account_get(ANILIST).await.unwrap();
+    assert_eq!(account.unwrap().status, TrackerAccountStatus::ClientRevoked);
+    let row = world.db.outbox_row(ANILIST, SHOW).await.unwrap().unwrap();
+    assert_eq!((row.attempts, row.error), (0, None));
+}
+
+#[tokio::test(start_paused = true)]
 async fn only_watching_asks_for_the_setting() {
     let world = World::new(FakeTracker::new(ANILIST, vec![])).await;
     let off = json!(false);

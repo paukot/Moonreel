@@ -17,7 +17,8 @@
     "rewatch": "Watch again",
     "collections": "Your collections",
     "recommended": "Recommended for you",
-    "favourites_on_disk": "Favourites on disk"
+    "favourites_on_disk": "Favourites on disk",
+    "suggested": "Suggested by MyAnimeList"
   },
   "season": "Airing this season",
   "episode": "Episode {{episode}}",

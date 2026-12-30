@@ -113,9 +113,9 @@ it('moves a row of Home with its buttons, and the focus goes along', async () =>
   await user.click(screen.getByRole('switch', { name: 'This season' }));
   await waitFor(() => expect(written).toHaveLength(2));
   expect(last()[0]).toEqual({ row: 'season', shown: true });
-  // The whole list, so that what comes with an update later stands after it, and the two rows that
-  // are not shown without an AniList account keep their places.
-  expect(written[1]![1]).toHaveLength(16);
+  // The whole list, so that what comes with an update later stands after it, and the three
+  // rows that are not shown without an account keep their places.
+  expect(written[1]![1]).toHaveLength(17);
 });
 
 it('follows the system while the theme is its own', async () => {

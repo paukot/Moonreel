@@ -18,6 +18,7 @@ use serde::Deserialize;
 use url::Url;
 
 use crate::line::Line;
+use crate::mal_account::{MalNumbers, MalProfile};
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_mal_status, score_from_mal, score_to_mal, to_mal_status};
 use crate::{
@@ -305,6 +306,121 @@ impl MalTracker {
             entries: out,
             options: None,
         })
+    }
+
+    /// Asks for something and reads the answer.
+    async fn read<T: for<'de> Deserialize<'de>>(
+        &self,
+        account: &TrackerAccount,
+        path: &str,
+        what: &str,
+    ) -> Result<T, TrackerError> {
+        let url = format!("{}{path}", self.api_base);
+        let resp = self.ask(account, |http| http.get(&url)).await?;
+        let status = resp.status();
+        if status == StatusCode::NOT_FOUND {
+            return Err(TrackerError::NotOnService);
+        }
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(Self::map_error_status(status, &body));
+        }
+        decode(resp, what).await
+    }
+
+    /// The account with its numbers. A number that MyAnimeList leaves out is 0.
+    pub(crate) async fn profile(
+        &self,
+        account: &TrackerAccount,
+    ) -> Result<MalProfile, TrackerError> {
+        #[derive(Deserialize)]
+        struct User {
+            name: String,
+            #[serde(default)]
+            anime_statistics: Statistics,
+        }
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Statistics {
+            num_items: u32,
+            num_items_watching: u32,
+            num_items_completed: u32,
+            num_items_on_hold: u32,
+            num_items_dropped: u32,
+            num_items_plan_to_watch: u32,
+            num_episodes: u32,
+            num_days: f64,
+            mean_score: f64,
+        }
+        let path = "/users/@me?fields=anime_statistics";
+        let user: User = self.read(account, path, "statistics").await?;
+        let of = user.anime_statistics;
+        Ok(MalProfile {
+            name: user.name,
+            shows: of.num_items,
+            episodes: of.num_episodes,
+            days: of.num_days,
+            mean_score: of.mean_score,
+            watching: of.num_items_watching,
+            completed: of.num_items_completed,
+            on_hold: of.num_items_on_hold,
+            dropped: of.num_items_dropped,
+            planned: of.num_items_plan_to_watch,
+        })
+    }
+
+    /// What MyAnimeList suggests to the user, the best first. It leaves adult shows out itself.
+    pub(crate) async fn suggestions(
+        &self,
+        account: &TrackerAccount,
+    ) -> Result<Vec<MalId>, TrackerError> {
+        #[derive(Deserialize)]
+        struct Page {
+            data: Vec<Item>,
+        }
+        #[derive(Deserialize)]
+        struct Item {
+            node: Node,
+        }
+        #[derive(Deserialize)]
+        struct Node {
+            id: u32,
+        }
+        let path = "/anime/suggestions?limit=50";
+        let page: Page = self.read(account, path, "suggestions").await?;
+        Ok(page.data.iter().map(|item| MalId(item.node.id)).collect())
+    }
+
+    /// None for a show that is not there any more.
+    pub(crate) async fn numbers(
+        &self,
+        account: &TrackerAccount,
+        mal_id: MalId,
+    ) -> Result<Option<MalNumbers>, TrackerError> {
+        #[derive(Deserialize)]
+        struct Anime {
+            mean: Option<f64>,
+            rank: Option<u32>,
+            popularity: Option<u32>,
+            num_list_users: Option<u32>,
+            num_scoring_users: Option<u32>,
+        }
+        let path = format!(
+            "/anime/{}?fields=mean,rank,popularity,num_list_users,num_scoring_users",
+            mal_id.0
+        );
+        let anime: Anime = match self.read(account, &path, "show").await {
+            Err(TrackerError::NotOnService) => return Ok(None),
+            answer => answer?,
+        };
+        Ok(Some(MalNumbers {
+            mal_id,
+            mean: anime.mean,
+            rank: anime.rank,
+            popularity: anime.popularity,
+            listed: anime.num_list_users,
+            scored: anime.num_scoring_users,
+        }))
     }
 
     fn map_error_status(status: StatusCode, body: &str) -> TrackerError {

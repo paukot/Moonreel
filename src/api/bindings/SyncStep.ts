@@ -2,4 +2,4 @@
 import type { CommandError } from "./CommandError";
 import type { SyncReport } from "./SyncReport";
 
-export type SyncStep = { "kind": "started" } | { "kind": "progress", done: number, total: number, } | { "kind": "finished", report: SyncReport | null, error: CommandError | null, } | { "kind": "queue" } | { "kind": "favourites" };
+export type SyncStep = { "kind": "started" } | { "kind": "progress", done: number, total: number, } | { "kind": "finished", report: SyncReport | null, error: CommandError | null, } | { "kind": "queue" } | { "kind": "favourites" } | { "kind": "suggestions" };

@@ -96,6 +96,8 @@ const COMMANDS: &[&str] = &[
     "trackers_disconnect",
     "trackers_finish_login",
     "trackers_missing",
+    "trackers_mal_profile",
+    "trackers_mal_show",
     "trackers_profile",
     "trackers_favourites",
     "trackers_set_favourite",

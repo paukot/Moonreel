@@ -4,6 +4,7 @@ import type { CatalogTaste } from '../../api/bindings/CatalogTaste';
 import type { HomeRow } from '../../api/bindings/HomeRow';
 import type { HomeRowPlace } from '../../api/bindings/HomeRowPlace';
 import type { RowId } from '../../api/bindings/RowId';
+import type { TrackerKind } from '../../api/bindings/TrackerKind';
 
 /** Every row by its name, in the order they have until the user changes it. */
 // Named in full, so that the check of the translation files finds them.
@@ -15,6 +16,7 @@ export const ROW_NAMES = {
   airing_today: 'home:rows.airing_today',
   because: 'home:rows.because_any',
   recommended: 'home:rows.recommended',
+  suggested: 'home:rows.suggested',
   ready_to_start: 'home:rows.ready_to_start',
   favourites_on_disk: 'home:rows.favourites_on_disk',
   season: 'home:rows.season',
@@ -37,19 +39,23 @@ export function arranged(places: readonly HomeRowPlace[]): HomeRowPlace[] {
 /** How many rows are asked for with what the billboard needs. */
 const LEADING = 3;
 
-/** Rows that come from an AniList account. */
-export const NEEDS_ANILIST: readonly HomeRow[] = ['recommended', 'favourites_on_disk'];
+/** Rows that come from an account, and from which. */
+export const NEEDS: Partial<Record<HomeRow, TrackerKind>> = {
+  recommended: 'anilist',
+  favourites_on_disk: 'anilist',
+  suggested: 'mal',
+};
 
 /** Rows of which there are as many as the user's taste, collections and account make. The host says which there are (`catalog_taste`). */
-const ofTaste = (row: HomeRow) =>
-  row === 'because' || row === 'genres' || row === 'collections' || NEEDS_ANILIST.includes(row);
+const ofTaste = (row: HomeRow) => row === 'because' || row === 'genres' || row === 'collections' || row in NEEDS;
 
 /** What the host calls a row. Nothing for one that its taste has to name and has not. */
 export function idsOf(row: HomeRow, taste: CatalogTaste | undefined): RowId[] {
   if (row === 'because') return (taste?.because ?? []).map((show) => `because:${show.anilist_id}` as const);
   if (row === 'genres') return (taste?.genres ?? []).map((genre) => `genre:${genre}` as const);
   if (row === 'collections') return (taste?.collections ?? []).map((name) => `collection:${name}` as const);
-  if (NEEDS_ANILIST.includes(row) && !taste?.trackers.includes('anilist')) return [];
+  const needed = NEEDS[row];
+  if (needed && !taste?.trackers.includes(needed)) return [];
   return [row];
 }
 

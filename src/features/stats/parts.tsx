@@ -13,14 +13,26 @@ export function Total({ name, value, note }: { name: string; value: string; note
   );
 }
 
-export function Part({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+export function Part({
+  title,
+  note,
+  level = 2,
+  children,
+}: {
+  title: string;
+  note?: string;
+  /** 3 for a part of a part. */
+  level?: 2 | 3;
+  children: ReactNode;
+}) {
   const id = useId();
+  const Heading = `h${level}` as const;
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4">
       <div>
-        <h2 id={id} className="text-heading">
+        <Heading id={id} className={level === 2 ? 'text-heading' : 'text-label'}>
           {title}
-        </h2>
+        </Heading>
         {note && <p className="text-caption text-text-muted">{note}</p>}
       </div>
       {children}

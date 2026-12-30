@@ -76,7 +76,7 @@ choices! {
         Season = "season", Genres = "genres", FranchiseNext = "franchise_next",
         Popular = "popular", Upcoming = "upcoming", Rewatch = "rewatch",
         Collections = "collections", Recommended = "recommended",
-        FavouritesOnDisk = "favourites_on_disk",
+        FavouritesOnDisk = "favourites_on_disk", Suggested = "suggested",
     }
     Backend {
         Embedded = "embedded", Mpv = "mpv", Vlc = "vlc", Syncplay = "syncplay",

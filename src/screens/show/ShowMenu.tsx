@@ -62,6 +62,7 @@ export function ShowMenu({
   onPicture,
   title,
   anilist,
+  mal,
   onRefresh,
   onWrongShow,
 }: {
@@ -69,6 +70,7 @@ export function ShowMenu({
   onPicture: boolean;
   title: string;
   anilist: number | null;
+  mal: number | null;
   onRefresh: () => void;
   onWrongShow?: () => void;
 }) {
@@ -88,6 +90,11 @@ export function ShowMenu({
       {anilist !== null && (
         <MenuItem icon={<ExternalLink />} onClick={() => openPage(`https://anilist.co/anime/${anilist}`)}>
           {t('open_anilist')}
+        </MenuItem>
+      )}
+      {mal !== null && (
+        <MenuItem icon={<ExternalLink />} onClick={() => openPage(`https://myanimelist.net/anime/${mal}`)}>
+          {t('open_mal')}
         </MenuItem>
       )}
       <MenuItem icon={<RefreshCw />} onClick={onRefresh}>

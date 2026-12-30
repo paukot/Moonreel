@@ -7,6 +7,8 @@ import type { FavouriteKind } from '../bindings/FavouriteKind';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
+import type { MalNumbers } from '../bindings/MalNumbers';
+import type { MalProfile } from '../bindings/MalProfile';
 import type { ProfilePart } from '../bindings/ProfilePart';
 import type { ShowOnAnilist } from '../bindings/ShowOnAnilist';
 import type { SyncConflictRow } from '../bindings/SyncConflictRow';
@@ -60,6 +62,28 @@ const part = (name: string, shows: number, id: number | null = null, mean_score 
   minutes: shows * 290,
   mean_score,
 });
+
+export const malProfileFixture = (): MalProfile => ({
+  name: 'HarbourViewer',
+  shows: 187,
+  episodes: 2214,
+  days: 37.4,
+  mean_score: 7.42,
+  watching: 6,
+  completed: 141,
+  on_hold: 5,
+  dropped: 9,
+  planned: 26,
+});
+
+export const malNumbersFixture: MalNumbers = {
+  mal_id: 90001,
+  mean: 8.31,
+  rank: 214,
+  popularity: 87,
+  listed: 1_204_311,
+  scored: 640_128,
+};
 
 export const profileFixture = (): AnilistProfile => ({
   name: 'LanternWatcher',
@@ -151,6 +175,8 @@ export interface TrackersScene {
   favourites?: Favourite[];
   onAnilist?: ShowOnAnilist;
   notices?: AnilistNotice[];
+  malProfile?: MalProfile;
+  malNumbers?: MalNumbers | null;
 }
 
 const tell = (tracker: TrackerKind, step: SyncStep) => void emit('moonreel://trackers/sync', { tracker, step });
@@ -158,6 +184,7 @@ const tell = (tracker: TrackerKind, step: SyncStep) => void emit('moonreel://tra
 export function trackersMock(scene: TrackersScene = {}) {
   const { builtIn = true, comparison = comparisonFixture, missing = {} } = scene;
   const { profile = profileFixture(), notices = noticesFixture() } = scene;
+  const { malProfile = malProfileFixture(), malNumbers = malNumbersFixture } = scene;
   let {
     accounts = [],
     queues = [],
@@ -235,6 +262,8 @@ export function trackersMock(scene: TrackersScene = {}) {
       onAnilist = { ...onAnilist, votes: [...others, { anilist_id, vote: vote as Vote }] };
       return null;
     },
+    trackers_mal_profile: (): MalProfile => malProfile,
+    trackers_mal_show: (): MalNumbers | null => malNumbers,
     trackers_notifications: (): AnilistNotice[] => {
       accounts = accounts.map((a) => ({ ...a, unread: 0 }));
       return notices;

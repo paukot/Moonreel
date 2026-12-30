@@ -7,6 +7,8 @@ import type { FavouriteKind } from '../bindings/FavouriteKind';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
+import type { MalNumbers } from '../bindings/MalNumbers';
+import type { MalProfile } from '../bindings/MalProfile';
 import type { ShowOnAnilist } from '../bindings/ShowOnAnilist';
 import type { SyncConflictRow } from '../bindings/SyncConflictRow';
 import type { SyncReport } from '../bindings/SyncReport';
@@ -42,6 +44,9 @@ export const trackersCommands = {
   trackers_show: (anilistId: number) => invoke<ShowOnAnilist>('trackers_show', { anilistId }),
   trackers_recommend: (anilistId: number, recommended: number, vote: Vote) =>
     invoke<null>('trackers_recommend', { anilistId, recommended, vote }),
+  trackers_mal_profile: () => invoke<MalProfile>('trackers_mal_profile'),
+  /** Nothing for a show that MyAnimeList does not have. */
+  trackers_mal_show: (anilistId: number) => invoke<MalNumbers | null>('trackers_mal_show', { anilistId }),
   /** AniList takes them for read by this. */
   trackers_notifications: () => invoke<AnilistNotice[]>('trackers_notifications'),
 } satisfies Partial<Record<CommandName, unknown>>;

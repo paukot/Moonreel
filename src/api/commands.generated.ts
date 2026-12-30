@@ -91,6 +91,8 @@ export const COMMAND_NAMES = [
   'trackers_disconnect',
   'trackers_favourites',
   'trackers_finish_login',
+  'trackers_mal_profile',
+  'trackers_mal_show',
   'trackers_missing',
   'trackers_notifications',
   'trackers_profile',

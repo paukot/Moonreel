@@ -342,6 +342,7 @@
     "connected_as": "Signed in as {{username}}",
     "not_connected": "Not connected",
     "needs_auth": "Sign in again to resume syncing.",
+    "mal_lacks": "MyAnimeList lets other apps sync your list, but not your favourites, notifications or friends.",
     "never_synced": "Not synced yet",
     "client_revoked": "{{service}} no longer accepts this client ID. Sign in with another one.",
     "until": "Signed in until {{date}}",

@@ -1,9 +1,11 @@
 {
   "title": "Profile",
-  "no_account": "Connect AniList to see its statistics and your favourites here.",
+  "no_account": "Connect AniList or MyAnimeList to see your statistics here.",
   "to_accounts": "Open Accounts",
   "since": "On AniList since {{date}}",
   "open": "Open on AniList",
+  "open_mal": "Open on MyAnimeList",
+  "mal_lists": "Lists on MyAnimeList",
   "here": "Here: {{value}}",
   "shows": "Shows",
   "episodes": "Episodes",

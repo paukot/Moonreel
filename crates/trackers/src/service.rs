@@ -86,6 +86,8 @@ pub enum SyncStep {
     Queue,
     /// The favourites of the account were read again.
     Favourites,
+    /// What the account is suggested was read again.
+    Suggestions,
 }
 
 /// A show needs the user.

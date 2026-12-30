@@ -69,8 +69,8 @@ pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};
 pub use stats::{DayWatched, ScoreShare, ShowWatched, StatsRange, TimeShare, WatchStats};
 pub use trackers::{
-    AccountLook, EntryDetails, ScoreFormat, SyncConflictKind, SyncConflictRow, TrackerAccount,
-    TrackerAccountStatus, TrackerKind, TrackerLink, account_answers,
+    AccountLook, EntryDetails, SUGGESTIONS, ScoreFormat, SyncConflictKind, SyncConflictRow,
+    TrackerAccount, TrackerAccountStatus, TrackerKind, TrackerLink, account_answers,
 };
 
 #[cfg(test)]

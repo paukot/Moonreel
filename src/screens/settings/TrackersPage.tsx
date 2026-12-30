@@ -180,6 +180,7 @@ function TrackerCard({
           )}
         </div>
 
+        {kind === 'mal' && <p className="text-caption text-text-secondary">{t('trackers.mal_lacks')}</p>}
         {(!connected || ends) && <SignIn tracker={kind} service={serviceName} ownClient />}
         {account &&
           (connected && account.last_synced_at === null ? (

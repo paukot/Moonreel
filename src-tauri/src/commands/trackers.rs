@@ -8,6 +8,7 @@ use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::{Favourite, FavouriteKind, SyncConflictRow, TrackerAccount, TrackerKind};
 use moonreel_trackers::account::{AnilistNotice, AnilistProfile, ShowOnAnilist, Vote};
+use moonreel_trackers::mal_account::{MalNumbers, MalProfile};
 use moonreel_trackers::{
     ConflictChoice, ListComparison, LoginStart, SyncReport, anilist, loopback, mal,
 };
@@ -212,7 +213,7 @@ pub async fn trackers_profile(
     state: State<'_, AppState>,
 ) -> Result<AnilistProfile, CommandError> {
     guarded(async {
-        crate::trackers::refresh_favourites(&app);
+        crate::trackers::refresh_accounts(&app);
         Ok(state.trackers()?.anilist.profile().await?)
     })
     .await
@@ -243,6 +244,22 @@ pub async fn trackers_set_favourite(
         Ok(())
     })
     .await
+}
+
+/// The MyAnimeList account with its numbers, as of the last hour.
+#[tauri::command]
+pub async fn trackers_mal_profile(state: State<'_, AppState>) -> Result<MalProfile, CommandError> {
+    guarded(async { Ok(state.trackers()?.mal.profile().await?) }).await
+}
+
+/// What MyAnimeList's users think of a show, as of the last week. Nothing for one that is not
+/// there.
+#[tauri::command]
+pub async fn trackers_mal_show(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<Option<MalNumbers>, CommandError> {
+    guarded(async { Ok(state.trackers()?.mal.show(anilist_id).await?) }).await
 }
 
 /// What the account has to do with one show.

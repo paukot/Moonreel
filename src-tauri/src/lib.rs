@@ -168,6 +168,8 @@ pub fn run() -> tauri::Result<()> {
             commands::trackers::trackers_disconnect,
             commands::trackers::trackers_finish_login,
             commands::trackers::trackers_missing,
+            commands::trackers::trackers_mal_profile,
+            commands::trackers::trackers_mal_show,
             commands::trackers::trackers_profile,
             commands::trackers::trackers_favourites,
             commands::trackers::trackers_set_favourite,

@@ -14,6 +14,8 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 - With an AniList account: a profile page with your statistics and favourites, a heart on shows, studios,
   people and characters, what the people you follow made of a show, a vote on recommendations, AniList's
   notifications in the bell, and the rows Recommended for you and Favourites on disk on Home.
+- With a MyAnimeList account: its statistics on the profile page, the row Suggested by MyAnimeList on Home,
+  and its score, rank and popularity among the details of a show.
 - The window can be made as small as 640 by 480, and every screen fits it. With little room the
   pages are in one menu, and the settings are chosen from a list above the page.
 - A new Home. At the top stands the show you are watching if it is on your computer, and next to it

@@ -138,13 +138,14 @@ first: it is meant for rows that are not in view yet.
 
 | Name | Shows | From | Out of date after |
 |---|---|---|---|
-| `continue` | Continue watching | This computer | Never: worked out each time, like the six below |
+| `continue` | Continue watching | This computer | Never: worked out each time, like the seven below |
 | `up_next` | On the Watching list, not in `continue`, with the next episode on disk | This computer | |
 | `new_on_disk` | With the file that was added last first, 20 | This computer | |
 | `collection:<name>` | That collection of the user's, the one added last first | This computer | |
 | `ready_to_start` | Planned, nothing watched, and on disk | This computer | |
 | `rewatch` | Completed and not watched for 90 days, the best scored first, 20 | This computer | |
 | `favourites`, `favourites_on_disk` | The favourite shows of the AniList account, all or those on disk | This computer | |
+| `suggested` | What MyAnimeList suggests to its account, of what is on no list ([below](#the-myanimelist-account)) | This computer | |
 | `trending`, `top10` | `sort: TRENDING_DESC`, 20; the first ten of these | AniList | 1 h |
 | `season` | `season:`, `seasonYear:`, `sort: POPULARITY_DESC`, 50 | AniList | 6 h, or a new season |
 | `upcoming` | The same of the next season, 20 | AniList | 6 h, or a new season |
@@ -446,7 +447,7 @@ An account has one of three statuses:
 |---|---|
 | `connected` | A sign-in succeeded; a sync ran to its end |
 | `needs_auth` | A request found no stored token, or the service answered 401. The page says "Sign in again to resume syncing" |
-| `client_revoked` | MyAnimeList answered 401 or 403 and named the client. The page points at the client-ID field |
+| `client_revoked` | MyAnimeList answered 401 or 403 and named the client. The page opens the client-ID field |
 
 Only a `connected` account is synced by itself, and only after its
 [first sync](#the-first-sync). "Sync now" runs for any account, and sets
@@ -767,7 +768,7 @@ The page asks for it with a checkbox that begins empty.
 ### The AniList account
 
 What an account holds beside its list (`crates/trackers/src/account.rs`). Without one no control of
-these is there and nothing is asked. MyAnimeList's API has none of it.
+these is there and nothing is asked.
 
 | Command | Asks AniList for | Asked |
 |---|---|---|
@@ -787,6 +788,23 @@ these is there and nothing is asked. MyAnimeList's API has none of it.
 - What AniList marks as adult is left out here too, and `displayAdultContent` of the account is not
   read.
 - All of it goes through the one [rate limit](#rate-limit).
+
+### The MyAnimeList account
+
+What it adds beside its list (`crates/trackers/src/mal_account.rs`). Its API has no favourites, no
+notifications and nothing about other users, and Settings → Trackers says so. Nothing is sent but these
+questions.
+
+| Command | Asks MyAnimeList for | Asked |
+|---|---|---|
+| `trackers_mal_profile` | `GET /users/@me?fields=anime_statistics` | When the profile opens, at most once an hour |
+| `trackers_mal_show` | `GET /anime/{id}?fields=mean,rank,popularity,num_list_users,num_scoring_users` | When the details of a show open whose MyAnimeList ID is known, at most once in 7 days |
+| None: the row `suggested` | `GET /anime/suggestions?limit=50` | After a sync, after a sign-in and when the AniList profile opens, at most once in 6 hours |
+
+- The suggestions come with MyAnimeList's IDs. Those that `shows` does not know are looked up at AniList
+  in one go, and what AniList has no show for is left out.
+- MyAnimeList leaves adult shows out of its suggestions, and what AniList marks as adult is left out
+  here.
 
 ### Tracker errors
 

@@ -14,7 +14,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { showToast } from '../../components/ui/toasts';
 import { trackerErrorText } from './names';
-import { accountChanged, trackerClientsQuery } from './queries';
+import { accountChanged, trackerAccountsQuery, trackerClientsQuery } from './queries';
 import { signInOver, signInStarted, useSignInStore } from './signInStore';
 
 /** After this long without an answer the page says that there is another way. */
@@ -46,7 +46,12 @@ function Start({ tracker, service, ownClient }: { tracker: TrackerKind; service:
   const formId = useId();
   const settings = useSettings().data;
   const way = useQuery(trackerClientsQuery).data?.find((one) => one.tracker === tracker);
-  const [opened, setOpened] = useState(false);
+  // Another client is the only way on then.
+  const revoked = useQuery(trackerAccountsQuery).data?.some(
+    (one) => one.tracker === tracker && one.status === 'client_revoked',
+  );
+  const [turned, setTurned] = useState<boolean>();
+  const opened = turned ?? revoked ?? false;
   const [typed, setTyped] = useState<string>();
   const stored = settings?.[OWN_ID[tracker]] ?? '';
   const own = (typed ?? stored).trim();
@@ -74,7 +79,7 @@ function Start({ tracker, service, ownClient }: { tracker: TrackerKind; service:
       <Input
         className="max-w-96"
         label={t('trackers.client_id')}
-        hint={way.built_in ? t('trackers.client_id_empty') : undefined}
+        hint={way.built_in && !(revoked && stored === '') ? t('trackers.client_id_empty') : undefined}
         value={typed ?? stored}
         onValueChange={setTyped}
         spellCheck={false}
@@ -105,7 +110,7 @@ function Start({ tracker, service, ownClient }: { tracker: TrackerKind; service:
           {t('trackers.sign_in', { service })}
         </Button>
         {ownClient && way.built_in && stored === '' && (
-          <Button variant="ghost" aria-expanded={open} aria-controls={formId} onClick={() => setOpened(!opened)}>
+          <Button variant="ghost" aria-expanded={open} aria-controls={formId} onClick={() => setTurned(!opened)}>
             {t('trackers.own_client')}
           </Button>
         )}

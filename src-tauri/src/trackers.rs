@@ -24,6 +24,7 @@ use moonreel_trackers::anilist::AnilistTracker;
 use moonreel_trackers::identifiers::Identifiers;
 use moonreel_trackers::loopback::{self, Loopback, Words};
 use moonreel_trackers::mal::MalTracker;
+use moonreel_trackers::mal_account::MalAccount;
 use moonreel_trackers::secrets::{KeychainTokenStore, TokenStore};
 use moonreel_trackers::service::{
     ServiceEvent, ServiceParts, SyncStep, TrackerService, TrackerSync,
@@ -50,6 +51,8 @@ pub struct Trackers {
     pub service: TrackerService,
     /// What the AniList account holds beside its list.
     pub anilist: AnilistAccount,
+    /// What the MyAnimeList account adds beside its list.
+    pub mal: MalAccount,
     /// Waits for the browser at an address of this computer.
     listening: tokio::sync::Mutex<Option<JoinHandle<()>>>,
     connection: Connection,
@@ -75,19 +78,28 @@ impl Trackers {
         let mal = Line::new(connection.clone(), Limiter::one_every(MAL_REQUEST_EVERY));
         let anilist = Arc::new(AnilistTracker::new(anilist, tokens.clone()));
         let account = AnilistAccount::new(anilist.clone(), database.clone(), Box::new(unix_now));
+        let mal = Arc::new(MalTracker::new(mal, tokens.clone()));
+        let lookup = Arc::new(CatalogLookup(listings.catalog.clone()));
+        let mal_account = MalAccount::new(
+            mal.clone(),
+            lookup.clone(),
+            database.clone(),
+            Box::new(unix_now),
+        );
         let (service, events) = TrackerService::new(ServiceParts {
             database,
             settings,
             anilist,
-            mal: Arc::new(MalTracker::new(mal, tokens.clone())),
+            mal,
             tokens,
-            lookup: Arc::new(CatalogLookup(listings.catalog.clone())),
+            lookup,
             identifiers: Identifiers::built_in(),
             now: Box::new(unix_now),
         });
         let trackers = Self {
             service,
             anilist: account,
+            mal: mal_account,
             listening: tokio::sync::Mutex::default(),
             connection,
         };
@@ -233,29 +245,34 @@ async fn finish_by_link(app: &AppHandle, tracker: TrackerKind, link: &str) {
     let _ = app.emit(AUTH_CALLBACK_EVENT, AuthCallback { tracker, error });
 }
 
-/// Copies the favourites of the AniList account in the background, where that was not done for a
-/// while.
-pub fn refresh_favourites(app: &AppHandle) {
+/// Copies what Home shows of the accounts in the background, where that was not done for a while.
+pub fn refresh_accounts(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
         let Ok(trackers) = state.trackers() else {
             return;
         };
-        match trackers.anilist.refresh_favourites().await {
-            Ok(false) => {}
-            Ok(true) => {
-                if let Ok(catalog) = state.catalog() {
-                    catalog.shows_added();
+        let read = tokio::join!(
+            trackers.anilist.refresh_favourites(),
+            trackers.mal.refresh_suggestions(),
+        );
+        let read = [
+            (TrackerKind::Anilist, SyncStep::Favourites, read.0),
+            (TrackerKind::Mal, SyncStep::Suggestions, read.1),
+        ];
+        for (tracker, step, read) in read {
+            match read {
+                Ok(false) => {}
+                Ok(true) => {
+                    if let Ok(catalog) = state.catalog() {
+                        catalog.shows_added();
+                    }
+                    // An event that cannot be sent has no page to reach.
+                    let _ = app.emit(TRACKER_SYNC_EVENT, TrackerSync { tracker, step });
                 }
-                let told = TrackerSync {
-                    tracker: TrackerKind::Anilist,
-                    step: SyncStep::Favourites,
-                };
-                // An event that cannot be sent has no page to reach.
-                let _ = app.emit(TRACKER_SYNC_EVENT, told);
+                Err(error) => tracing::info!(%error, ?tracker, "the account was not read"),
             }
-            Err(error) => tracing::info!(%error, "the favourites were not read"),
         }
     });
 }
@@ -269,7 +286,7 @@ pub fn forward_events(app: &AppHandle, mut events: Events) {
             let _ = match event {
                 ServiceEvent::Sync(sync) => {
                     if matches!(sync.step, SyncStep::Finished { .. }) {
-                        refresh_favourites(&app);
+                        refresh_accounts(&app);
                     }
                     app.emit(TRACKER_SYNC_EVENT, sync)
                 }
@@ -286,7 +303,7 @@ pub fn forward_events(app: &AppHandle, mut events: Events) {
                     Ok(())
                 }
                 ServiceEvent::AccountsChanged => {
-                    refresh_favourites(&app);
+                    refresh_accounts(&app);
                     notifications::follow_trackers(&app).await;
                     Ok(())
                 }

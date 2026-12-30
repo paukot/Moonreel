@@ -16,7 +16,7 @@ function useAfter(ms: number): boolean {
 }
 
 // Named in full, so that the check of the translation files finds them.
-const WAITING = { source: 'asking_source', anilist: 'asking_anilist', computer: 'loading' } as const;
+const WAITING = { source: 'asking_source', anilist: 'asking_anilist', mal: 'asking_mal', computer: 'loading' } as const;
 
 /**
  * Drawn while something is loading. `children` are the shapes of what comes, `on` what is

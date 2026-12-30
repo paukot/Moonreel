@@ -132,6 +132,8 @@ The Kitsu client has no test.
 - **The two clients** against a mock server (`clients_test.rs`): what is sent and read for a
   list and for one entry, both grants to their end, the renewal of MyAnimeList's token before
   it ends and after a 401, and when AniList's token ends.
+- **What an account adds beside its list** (`account_test.rs`, `mal_account_test.rs`): what is asked and how
+  long an answer stays, and that nobody is asked without an account.
 - **The entry an AppImage writes for its links** (`scheme_test.rs` of the host), and the scheme in
   every desktop file of the repository (`scripts/packaging.test.mjs`).
 - **The token file** round trip (`sync_test.rs`).
@@ -197,7 +199,7 @@ hand, or brings its tests with it.
 
 | Area | What there is | What is missing |
 |---|---|---|
-| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync; both sign-ins to their end, the renewal of a token | A revoked client, a link opened by a real browser, the keychain and its file fallback, the tracker commands of the host, and any end-to-end flow. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
+| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync; both sign-ins to their end, the renewal of a token, a client that was taken back | A link opened by a real browser, the keychain and its file fallback, the tracker commands of the host, and any end-to-end flow. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
 | Library | Twelve tests | The matcher by itself; a corpus of real names with the outcome each should have; the watcher beyond one case |
 | Kitsu | None | The client, its two requests and its cache |
 | The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates; the video surface |

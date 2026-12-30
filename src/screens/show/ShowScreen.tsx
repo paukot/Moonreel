@@ -240,6 +240,7 @@ function Show({ show }: { show: WantedShow }) {
                 onWrongShow={known && !isLocal ? () => wrongShow(more.current) : undefined}
                 title={title}
                 anilist={known?.anilist_id ?? null}
+                mal={info?.mal_id ?? null}
                 onRefresh={() => {
                   if (!isLocal) void listing.refetch();
                   void files.refetch();

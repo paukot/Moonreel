@@ -19,6 +19,7 @@ import { studioPath } from '../../features/catalog/people';
 import { browsePath } from '../../features/browse/filters';
 import { fileTags } from '../../features/local/files';
 import { ANILIST_LISTS, FORMATS, genreName, SEASONS, SOURCES, STATUSES, titleLang } from '../../features/show/facts';
+import { useMalNumbers } from '../../features/trackers/mal';
 import { Following } from './Following';
 import { Part } from './Part';
 
@@ -214,6 +215,9 @@ function FactList({ info, files, className }: { info: ShowInfo; files: readonly 
   const file = files[0];
   const tags = file ? fileTags(file) : [];
 
+  const onMal = useMalNumbers(info.anilist_id);
+  const score = onMal?.mean && new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2 }).format(onMal.mean);
+
   const rows: [label: string, value: ReactNode, lang?: string][] = [
     [t('meta.format'), format && t(format)],
     [t('meta.episodes'), info.episodes_total !== null && number.format(info.episodes_total)],
@@ -239,6 +243,12 @@ function FactList({ info, files, className }: { info: ShowInfo; files: readonly 
     ],
     [t('meta.popularity'), info.popularity !== null && number.format(info.popularity)],
     [t('meta.favorites'), info.favourites !== null && number.format(info.favourites)],
+    [
+      t('meta.mal_score'),
+      score && (onMal.scored === null ? score : t('meta.mal_scored', { score, count: onMal.scored })),
+    ],
+    [t('meta.mal_rank'), onMal?.rank && t('ranking.place', { rank: number.format(onMal.rank) })],
+    [t('meta.mal_popularity'), onMal?.popularity && t('ranking.place', { rank: number.format(onMal.popularity) })],
     [t('meta.romaji'), info.title_romaji],
     [t('meta.english'), info.title_english],
     [t('meta.native'), info.title_native, titleLang(info.title_native ?? '')],

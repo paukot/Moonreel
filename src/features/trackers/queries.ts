@@ -48,6 +48,9 @@ export const trackerClientsQuery = queryOptions({
 export const PROFILE = ['trackers_profile'] as const;
 export const FAVOURITES = ['trackers_favourites'] as const;
 export const ON_ANILIST = ['trackers_show'] as const;
+/** The account on MyAnimeList, and what is thought there of a show. */
+export const MAL_PROFILE = ['trackers_mal_profile'] as const;
+export const MAL_SHOW = ['trackers_mal_show'] as const;
 
 const COMPARE = 'trackers_compare';
 
@@ -65,6 +68,10 @@ export function favouritesChanged(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['catalog_rows'] });
 }
 
+/** The host has read what MyAnimeList suggests. */
+export const suggestionsChanged = (client: QueryClient) =>
+  void client.invalidateQueries({ queryKey: ['catalog_rows'] });
+
 /** An account came or went, and what was put off for the one before does not hold. */
 export function accountChanged(client: QueryClient, tracker: TrackerKind): void {
   signInOver(tracker);
@@ -74,6 +81,8 @@ export function accountChanged(client: QueryClient, tracker: TrackerKind): void 
     // Another account has others, and none has none.
     for (const queryKey of [PROFILE, ON_ANILIST]) client.removeQueries({ queryKey });
     favouritesChanged(client);
+  } else {
+    for (const queryKey of [MAL_PROFILE, MAL_SHOW]) client.removeQueries({ queryKey });
   }
   // Which rows there are depends on the account.
   void client.invalidateQueries({ queryKey: ['catalog_taste'] });

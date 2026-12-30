@@ -24,6 +24,7 @@
   "more_info": "More info",
   "open_page": "Open page",
   "open_anilist": "Open on AniList",
+  "open_mal": "Open on MyAnimeList",
   "refresh_show": "Refresh",
   "copy_title": "Copy title",
   "copied": "Title copied",
@@ -117,6 +118,11 @@
       "SUMMER": "Summer",
       "FALL": "Fall"
     },
+    "mal_score": "MyAnimeList score",
+    "mal_scored_one": "{{score}} from {{count, number}} person",
+    "mal_scored_other": "{{score}} from {{count, number}} people",
+    "mal_rank": "Rank on MyAnimeList",
+    "mal_popularity": "Popularity on MyAnimeList",
     "facts": "Facts",
     "spoiler": "Spoiler"
   },

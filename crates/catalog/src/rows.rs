@@ -40,7 +40,7 @@ const BEST_FINISHED: u32 = 8;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, TS)]
 #[ts(export)]
 #[ts(
-    type = "\"continue\" | \"up_next\" | \"new_on_disk\" | \"ready_to_start\" | \"rewatch\" | \"trending\" | \"top10\" | \"season\" | \"popular\" | \"upcoming\" | \"airing_today\" | \"franchise_next\" | \"recommended\" | \"favourites\" | \"favourites_on_disk\" | `because:${number}` | `genre:${string}` | `collection:${string}`"
+    type = "\"continue\" | \"up_next\" | \"new_on_disk\" | \"ready_to_start\" | \"rewatch\" | \"trending\" | \"top10\" | \"season\" | \"popular\" | \"upcoming\" | \"airing_today\" | \"franchise_next\" | \"recommended\" | \"favourites\" | \"favourites_on_disk\" | \"suggested\" | `because:${number}` | `genre:${string}` | `collection:${string}`"
 )]
 pub enum RowId {
     /// Shows in the middle of being watched.
@@ -71,6 +71,8 @@ pub enum RowId {
     Favourites,
     /// Those that are on this computer.
     FavouritesOnDisk,
+    /// What MyAnimeList suggests to the user, of what is on no list.
+    Suggested,
     /// What is recommended beside a show, of what is on no list but Planning.
     Because(AnilistId),
     Genre(String),
@@ -96,6 +98,7 @@ impl fmt::Display for RowId {
             Self::Recommended => "recommended",
             Self::Favourites => "favourites",
             Self::FavouritesOnDisk => "favourites_on_disk",
+            Self::Suggested => "suggested",
             Self::Because(id) => return write!(f, "because:{}", id.0),
             Self::Genre(genre) => return write!(f, "genre:{genre}"),
             Self::Collection(name) => return write!(f, "collection:{name}"),
@@ -135,6 +138,7 @@ impl TryFrom<String> for RowId {
             Self::Recommended,
             Self::Favourites,
             Self::FavouritesOnDisk,
+            Self::Suggested,
         ];
         if let Some(id) = named.into_iter().find(|id| id.to_string() == name) {
             return Ok(id);
@@ -361,6 +365,7 @@ impl Catalog {
                 shows.retain(|id| on_disk.contains(id));
                 Standing::local(shows)
             }
+            RowId::Suggested => Standing::local(self.database.suggested_shows().await?),
             RowId::Rewatch => {
                 let before = unix_now() - REWATCH_AFTER;
                 let count = u32::try_from(LOCAL_COUNT).unwrap_or(u32::MAX);
@@ -461,6 +466,7 @@ impl Catalog {
             | RowId::Rewatch
             | RowId::Favourites
             | RowId::FavouritesOnDisk
+            | RowId::Suggested
             | RowId::Collection(_) => return Ok(None),
         }))
     }
@@ -497,7 +503,7 @@ fn belongs(id: &RowId, card: &ShowCard) -> bool {
         | RowId::ReadyToStart
         | RowId::Rewatch
         | RowId::FavouritesOnDisk => true,
-        RowId::Recommended => card.status.is_none() && info.is_some(),
+        RowId::Recommended | RowId::Suggested => card.status.is_none() && info.is_some(),
         RowId::Because(_) => is_new && info.is_some(),
         // Before it is out there is nothing to go on with.
         RowId::FranchiseNext => {
