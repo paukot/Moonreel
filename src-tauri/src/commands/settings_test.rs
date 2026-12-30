@@ -106,3 +106,21 @@ fn a_chosen_program_is_kept_only_if_it_works_and_is_not_listed_once_gone() {
     assert_eq!(state.settings().mpv_path, "");
     block_on(state.close());
 }
+
+#[test]
+fn the_folder_watcher_hears_of_its_switch_however_it_is_turned() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let key = "library.watch_folders";
+    let changes = state.roots_changes();
+    let first = *changes.borrow();
+
+    let by_default = state.settings().library_watch_folders;
+    set(&state, key, json!(!by_default)).unwrap();
+    assert_eq!(*changes.borrow(), first + 1);
+    set(&state, "library.auto_add", json!(false)).unwrap();
+    assert_eq!(*changes.borrow(), first + 1);
+    block_on(super::reset(&state, None)).unwrap();
+    assert_eq!(*changes.borrow(), first + 2);
+    block_on(state.close());
+}

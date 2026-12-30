@@ -20,16 +20,6 @@ const SCOPES = {
   all: ['dialog.all', 'dialog.all_kept'],
 } as const satisfies Record<ClearScope, readonly [string, string]>;
 
-/** Everything that shows what a scope can forget. */
-const SHOWN = [
-  ['history_list'],
-  ['library_list'],
-  ['catalog_show'],
-  ['catalog_rows'],
-  ['catalog_taste'],
-  ['history_recent_searches'],
-];
-
 export function ClearDialog({
   trigger,
 }: {
@@ -45,7 +35,8 @@ export function ClearDialog({
     // On the mutation itself, so that it happens also after the page was left.
     onSuccess: () => {
       setOpen(false);
-      for (const queryKey of SHOWN) void client.invalidateQueries({ queryKey });
+      // The host tells of everything else that was forgotten.
+      void client.invalidateQueries({ queryKey: ['history_recent_searches'] });
     },
     onError: (error) => {
       const { title, body } = errorText(toIpcError(error));

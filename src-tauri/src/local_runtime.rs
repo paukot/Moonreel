@@ -13,6 +13,8 @@ pub struct LocalRuntime {
     thumb_limit: Arc<Semaphore>,
     scan_in_progress: AtomicBool,
     roots_generation: watch::Sender<u64>,
+    /// The setting `library.watch_folders`, as the watcher last heard it.
+    watches: AtomicBool,
 }
 
 impl Default for LocalRuntime {
@@ -27,6 +29,7 @@ impl LocalRuntime {
             thumb_limit: Arc::new(Semaphore::new(3)),
             scan_in_progress: AtomicBool::new(false),
             roots_generation: watch::Sender::new(0),
+            watches: AtomicBool::new(false),
         }
     }
 
@@ -44,6 +47,13 @@ impl LocalRuntime {
             .map(|_| ScanGuard {
                 flag: &self.scan_in_progress,
             })
+    }
+
+    /// Tells the folder watcher when it is switched on or off.
+    pub fn set_watches(&self, watches: bool) {
+        if self.watches.swap(watches, Ordering::SeqCst) != watches {
+            self.notify_roots_changed();
+        }
     }
 
     /// Signals the background folder watcher to reload enabled roots.

@@ -375,7 +375,10 @@ export function libraryMock(settings: () => Settings) {
     history_clear: ({ scope }: Record<string, unknown>) => {
       const what = scope as ClearScope;
       if (what === 'searches' || what === 'all') searches = [];
-      if (what !== 'searches') history = [];
+      if (what !== 'searches') {
+        history = [];
+        changed(null);
+      }
       if (what === 'progress' || what === 'all') {
         for (const id of marks.keys()) marks.set(id, []);
         for (const { show } of continueFixture()) hidden.add(show.anilist_id);

@@ -100,6 +100,8 @@ step with your list in full.
   settled.
 - New entries on MyAnimeList arrive with the next sync also when AniList could not be asked about them before.
 - A sign-in that was renewed while the keychain was locked is no longer forgotten once it opens.
+- Clearing the history also empties the statistics that are on screen.
+- Resetting the settings turns watching the folders back on at once.
 - The titles of a show's later episodes no longer stay away for a week when Kitsu failed halfway.
 - Playing an extra, such as an opening or a trailer, no longer marks episode 1 as watched or changes where it
   was left, and Replay plays the same file again.

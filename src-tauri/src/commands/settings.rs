@@ -31,9 +31,6 @@ pub(crate) async fn set(state: &AppState, key: &str, value: &Value) -> Result<()
     check_here(state, key, value).await?;
     state.settings_store()?.set_from_page(key, value).await?;
     state.apply_settings().await;
-    if key == "library.watch_folders" {
-        state.notify_roots_changed();
-    }
     Ok(())
 }
 

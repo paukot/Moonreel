@@ -447,6 +447,7 @@ impl AppState {
     pub async fn apply_settings(&self) {
         let settings = self.settings();
         self.logging.set_level(settings.log_level);
+        self.local.set_watches(settings.library_watch_folders);
         self.video_surface
             .set_light_theme(settings.theme == moonreel_storage::settings::Theme::Light);
         if let Some(listings) = &self.listings {

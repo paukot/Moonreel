@@ -158,10 +158,18 @@ pub async fn history_remove(
 
 #[tauri::command]
 pub async fn history_clear(
+    app: AppHandle,
     state: State<'_, AppState>,
     scope: ClearScope,
 ) -> Result<(), CommandError> {
-    guarded(clear(&state, scope)).await
+    guarded(async {
+        clear(&state, scope).await?;
+        if !matches!(scope, ClearScope::Searches) {
+            library_changed(&app, None);
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Takes a show out of Continue watching until it is watched again.
