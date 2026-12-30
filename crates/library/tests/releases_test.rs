@@ -7,10 +7,117 @@
 use std::collections::BTreeMap;
 use std::fs;
 
+use async_trait::async_trait;
 use moonreel_common::ids::AnilistId;
-use moonreel_library::LibraryService;
-use moonreel_storage::{Database, GroupKind, MatchStatus, NewLocalGroup};
+use moonreel_library::{CandidateShow, LibraryError, LibraryService, MetadataLookup, RelatedShow};
+use moonreel_storage::{Database, GroupKind, LocalGroup, MatchStatus, NewLocalGroup};
 use tempfile::TempDir;
+
+/// One entry of AniList: ID, format, status, episodes, the titles, and the ID of its sequel.
+type Entry = (
+    u32,
+    &'static str,
+    &'static str,
+    Option<u32>,
+    &'static [&'static str],
+    Option<u32>,
+);
+
+const OUT: &str = "FINISHED";
+const COMING: &str = "NOT_YET_RELEASED";
+
+/// The shows of the releases below with those beside them, romaji title first.
+#[rustfmt::skip]
+const ANILIST: &[Entry] = &[
+    (16498, "TV", OUT, Some(25), &["Shingeki no Kyojin", "Attack on Titan", "AoT"], Some(20958)),
+    (20958, "TV", OUT, Some(12), &["Shingeki no Kyojin Season 2", "Attack on Titan Season 2"], Some(99147)),
+    (99147, "TV", OUT, Some(12), &["Shingeki no Kyojin Season 3", "Attack on Titan Season 3"], Some(104578)),
+    (104578, "TV", OUT, Some(10), &["Shingeki no Kyojin Season 3 Part 2", "Attack on Titan Season 3 Part 2"], Some(110277)),
+    (110277, "TV", OUT, Some(16), &["Shingeki no Kyojin: The Final Season", "Attack on Titan Final Season"], Some(131681)),
+    (131681, "TV", OUT, Some(12), &["Shingeki no Kyojin: The Final Season Part 2", "Attack on Titan Final Season Part 2"], Some(146984)),
+    (146984, "SPECIAL", OUT, Some(1), &["Shingeki no Kyojin: The Final Season - Kanketsu-hen Zenpen"], Some(162314)),
+    (162314, "SPECIAL", OUT, Some(1), &["Shingeki no Kyojin: The Final Season - Kanketsu-hen Kouhen"], None),
+    (171748, "TV", OUT, Some(12), &["SHY: Tokyo Dakkan-hen", "SHY Season 2"], None),
+    (217136, "TV", COMING, None, &["Grand Blue Season 4"], None),
+    (161645, "TV", OUT, Some(24), &["Kusuriya no Hitorigoto", "The Apothecary Diaries"], Some(176301)),
+    (176301, "TV", OUT, Some(24), &["Kusuriya no Hitorigoto 2nd Season", "The Apothecary Diaries Season 2"], Some(195516)),
+    (195516, "TV", OUT, Some(12), &["Kusuriya no Hitorigoto 3rd Season", "The Apothecary Diaries Season 3"], Some(200927)),
+    (200927, "TV", COMING, Some(12), &["Kusuriya no Hitorigoto 3rd Season Part 2", "The Apothecary Diaries Season 3 Cour 2"], None),
+    (97940, "TV", OUT, Some(170), &["Black Clover"], Some(195604)),
+    (195604, "TV", OUT, Some(13), &["Black Clover 2nd Season", "Black Clover Season 2"], Some(221654)),
+    (221654, "TV", COMING, None, &["Black Clover Final Season"], None),
+    (101280, "TV", OUT, Some(24), &["Tensei Shitara Slime Datta Ken", "That Time I Got Reincarnated as a Slime"], None),
+    (182205, "TV", OUT, Some(24), &["Tensei Shitara Slime Datta Ken 4th Season Part 1 & 2", "That Time I Got Reincarnated as a Slime Season 4"], Some(217331)),
+    (217331, "TV", COMING, None, &["Tensei Shitara Slime Datta Ken 4th Season Part 3 & Part 4"], Some(221468)),
+    (221468, "TV", COMING, None, &["Tensei Shitara Slime Datta Ken 4th Season Part 5"], None),
+    (113415, "TV", OUT, Some(24), &["Jujutsu Kaisen", "JUJUTSU KAISEN"], Some(145064)),
+    (145064, "TV", OUT, Some(23), &["Jujutsu Kaisen 2nd Season", "JUJUTSU KAISEN Season 2"], Some(172463)),
+    (172463, "TV", OUT, Some(12), &["Jujutsu Kaisen: Shimetsu Kaiyuu - Zenpen", "JUJUTSU KAISEN Season 3: The Culling Game Part 1", "Jujutsu Kaisen 3rd Season"], None),
+    (120377, "ONA", OUT, Some(10), &["Cyberpunk: Edgerunners"], Some(195539)),
+    (195539, "ONA", OUT, Some(10), &["Cyberpunk: Edgerunners 2", "Cyberpunk: Edgerunners II"], None),
+    (21507, "TV", OUT, Some(12), &["Mob Psycho 100"], Some(101338)),
+    (101338, "TV", OUT, Some(13), &["Mob Psycho 100 II"], Some(140439)),
+    (140439, "TV", OUT, Some(12), &["Mob Psycho 100 III"], None),
+    (339, "TV", OUT, Some(13), &["Serial Experiments Lain"], None),
+    (5114, "TV", OUT, Some(64), &["Hagane no Renkinjutsushi: FULLMETAL ALCHEMIST", "Fullmetal Alchemist: Brotherhood"], None),
+    (6421, "OVA", OUT, Some(4), &["Hagane no Renkinjutsushi: FULLMETAL ALCHEMIST OVA Collection", "Fullmetal Alchemist: Brotherhood OVA Collection"], None),
+    (154587, "TV", OUT, Some(28), &["Sousou no Frieren", "Frieren: Beyond Journey\u{2019}s End"], Some(182255)),
+    (182255, "TV", OUT, Some(10), &["Sousou no Frieren 2nd Season", "Frieren: Beyond Journey\u{2019}s End Season 2"], None),
+    (9756, "TV", OUT, Some(12), &["Mahou Shoujo Madoka\u{2606}Magica", "Puella Magi Madoka Magica"], None),
+    (116589, "TV", OUT, Some(11), &["86: Eighty Six", "86 EIGHTY-SIX"], Some(131586)),
+    (131586, "TV", OUT, Some(12), &["86: Eighty Six Part 2", "86 EIGHTY-SIX Part 2"], None),
+    (206814, "TV", "RELEASING", None, &["Dragon Ball Super: Beerus"], None),
+];
+
+struct AniList;
+
+fn entry(id: AnilistId) -> &'static Entry {
+    ANILIST.iter().find(|entry| entry.0 == id.0).unwrap()
+}
+
+#[async_trait]
+impl MetadataLookup for AniList {
+    /// Every show that has one of the longer words asked for: more than AniList would find.
+    async fn search_titles(
+        &self,
+        titles: &[String],
+    ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+        let found = |asked: &String| {
+            let asked = asked.to_lowercase();
+            let words: Vec<&str> = asked.split_whitespace().collect();
+            let hits = ANILIST.iter().filter(|entry| {
+                let titles = entry.4.join(" ").to_lowercase();
+                words.iter().any(|word| titles.contains(word))
+            });
+            hits.map(|(id, format, status, _, titles, _)| CandidateShow {
+                anilist_id: AnilistId(*id),
+                title_romaji: Some(titles[0].into()),
+                title_english: titles.get(1).map(ToString::to_string),
+                title_native: None,
+                synonyms: titles.iter().skip(2).map(ToString::to_string).collect(),
+                format: Some((*format).into()),
+                status: Some((*status).into()),
+                season_year: None,
+            })
+            .collect()
+        };
+        Ok(titles.iter().map(found).collect())
+    }
+
+    async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
+        let sequel = entry(id).5.map(|id| entry(AnilistId(id)));
+        Ok(sequel
+            .map(|(id, format, _, _, titles, _)| RelatedShow {
+                anilist_id: AnilistId(*id),
+                relation: "SEQUEL".into(),
+                format: Some((*format).into()),
+                title_romaji: Some(titles[0].into()),
+                title_english: titles.get(1).map(ToString::to_string),
+            })
+            .into_iter()
+            .collect())
+    }
+}
 
 /// A library folder with these files, all of them empty.
 async fn library_of(files: &[String]) -> (TempDir, Database, LibraryService) {
@@ -25,6 +132,16 @@ async fn library_of(files: &[String]) -> (TempDir, Database, LibraryService) {
     let service = LibraryService::new(db.clone());
     service.add_root(&root).await.unwrap();
     (tmp, db, service)
+}
+
+async fn groups_of(db: &Database) -> BTreeMap<String, LocalGroup> {
+    let mut groups = BTreeMap::new();
+    let mut id = 1;
+    while let Some(group) = db.local_group(id).await.unwrap() {
+        groups.insert(group.rel_path.clone(), group);
+        id += 1;
+    }
+    groups
 }
 
 #[tokio::test]
@@ -113,4 +230,128 @@ async fn a_match_for_another_reading_of_the_name_is_to_check() {
         let other = db.upsert_local_group(&after, 3).await.unwrap();
         assert_eq!((other.match_status, other.anilist_id), (expected, id));
     }
+}
+
+#[tokio::test]
+async fn each_release_is_matched_with_its_own_season() {
+    use MatchStatus::{Matched, NeedsReview, Unmatched};
+    let cases = [
+        (
+            "[Trix] Shingeki no Kyojin - AV1/Season 1",
+            Matched,
+            Some(16498),
+        ),
+        (
+            "[Trix] Shingeki no Kyojin - AV1/Season 2",
+            Matched,
+            Some(20958),
+        ),
+        (
+            "[Trix] Shingeki no Kyojin - AV1/Season 3",
+            Matched,
+            Some(99147),
+        ),
+        // Four seasons on, with "Season 3 Part 2" on the way.
+        (
+            "[Trix] Shingeki no Kyojin - AV1/Season 4",
+            Matched,
+            Some(110277),
+        ),
+        // No OVA of it is known, and it is not the series.
+        ("[Trix] Shingeki no Kyojin - AV1/OVAs", Unmatched, None),
+        (
+            "[Erai-raws] Tensei Shitara Slime Datta Ken 4th Season [1080p]",
+            Matched,
+            Some(182205),
+        ),
+        (
+            "[Erai-raws] Kusuriya no Hitorigoto 3rd Season [1080p]",
+            Matched,
+            Some(195516),
+        ),
+        ("[SubsPlease] Black Clover (1080p)", Matched, Some(97940)),
+        (
+            "[Judas] Jujutsu Kaisen (Season 03) [1080p][HEVC x265 10bit]",
+            Matched,
+            Some(172463),
+        ),
+        (
+            "Cyberpunk.Edgerunners.S02.1080p.WEB-DL.H.264-ToonsHub",
+            Matched,
+            Some(195539),
+        ),
+        ("Cyberpunk Edgerunners 2 S01", Matched, Some(195539)),
+        ("[Judas] Mob Psycho 100 S1", Matched, Some(21507)),
+        ("[Judas] Mob Psycho 100 S2", Matched, Some(101338)),
+        (
+            "[Judas] Mob Psycho 100 (Season 3) [1080p]",
+            Matched,
+            Some(140439),
+        ),
+        (
+            "[Reaktor] Serial Experiments Lain - Complete [1080p]",
+            Matched,
+            Some(339),
+        ),
+        (
+            "[Reaktor] Fullmetal Alchemist Brotherhood + OVA Complete v2 [1080p]",
+            Matched,
+            Some(5114),
+        ),
+        (
+            "[Reaktor] Fullmetal Alchemist Brotherhood + OVA Complete v2 [1080p]/OVA",
+            Matched,
+            Some(6421),
+        ),
+        (
+            "[ToonsHub] Frieren - Beyond Journey's End S01 [2160p] [Part 1]",
+            Matched,
+            Some(154587),
+        ),
+        (
+            "[Erai-raws] Sousou no Frieren 2nd Season [1080p]",
+            Matched,
+            Some(182255),
+        ),
+        ("Mahou Shoujo Madoka Magica", Matched, Some(9756)),
+        (
+            "[SubsPlease] Dragon Ball Super - Beerus (1080p)",
+            Matched,
+            Some(206814),
+        ),
+        // A short name is likely this show, and is to check.
+        ("86/86", NeedsReview, Some(116589)),
+        ("86/86 Part 2", NeedsReview, Some(131586)),
+        // AniList finds nothing without the apostrophe.
+        (
+            "JoJos.Bizarre.Adventure.S06.1080p.NF.WEB-DL.H.264-ToonsHub",
+            Unmatched,
+            None,
+        ),
+    ];
+    let files: Vec<String> = cases
+        .iter()
+        .map(|(folder, ..)| format!("{folder}/S01E01.mkv"))
+        .collect();
+    let (_tmp, db, service) = library_of(&files).await;
+    service.scan_all(Some(&AniList), None).await.unwrap();
+
+    let groups: BTreeMap<_, _> = groups_of(&db).await;
+    let wrong: Vec<_> = cases
+        .iter()
+        .filter(|(folder, status, id)| {
+            let group = &groups[*folder];
+            (group.match_status, group.anilist_id) != (*status, id.map(AnilistId))
+        })
+        .map(|(folder, ..)| {
+            let group = &groups[*folder];
+            (
+                folder,
+                group.match_status,
+                group.anilist_id,
+                group.confidence,
+            )
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

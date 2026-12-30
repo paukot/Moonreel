@@ -48,6 +48,7 @@ fn to_candidate(s: ShowData) -> CandidateShow {
         title_native: s.title_native,
         synonyms: s.synonyms,
         format: s.format,
+        status: s.status,
         season_year: s.season_year,
     }
 }
@@ -85,6 +86,8 @@ impl MetadataLookup for CatalogLookup {
                 anilist_id: r.anilist_id,
                 relation: r.relation,
                 format: r.format,
+                title_romaji: r.title_romaji,
+                title_english: r.title_english,
             })
             .collect())
     }

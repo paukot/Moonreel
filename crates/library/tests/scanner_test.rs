@@ -31,6 +31,7 @@ impl MetadataLookup for FakeLookup {
                     title_native: None,
                     synonyms: vec![],
                     format: Some("TV".into()),
+                    status: None,
                     season_year: Some(2021),
                 }]);
             } else if low.contains("make a girl") {
@@ -41,6 +42,7 @@ impl MetadataLookup for FakeLookup {
                     title_native: None,
                     synonyms: vec![],
                     format: Some("MOVIE".into()),
+                    status: None,
                     season_year: Some(2025),
                 }]);
             } else {
@@ -56,6 +58,8 @@ impl MetadataLookup for FakeLookup {
                 anilist_id: AnilistId(131586),
                 relation: "SEQUEL".into(),
                 format: Some("TV".into()),
+                title_romaji: None,
+                title_english: None,
             }])
         } else {
             Ok(vec![])
@@ -279,6 +283,7 @@ async fn season_2_follows_sequel_even_when_season_1_title_contains_year_2024() {
                         title_native: None,
                         synonyms: vec![],
                         format: Some("TV".into()),
+                        status: None,
                         season_year: Some(2024),
                     }]
                 })
@@ -291,6 +296,8 @@ async fn season_2_follows_sequel_even_when_season_1_title_contains_year_2024() {
                     anilist_id: AnilistId(5002),
                     relation: "SEQUEL".into(),
                     format: Some("TV".into()),
+                    title_romaji: None,
+                    title_english: None,
                 }])
             } else {
                 Ok(vec![])
@@ -345,6 +352,7 @@ fn starlight(synonyms: &[&str]) -> CandidateShow {
         title_native: None,
         synonyms: synonyms.iter().map(ToString::to_string).collect(),
         format: Some("TV".into()),
+        status: None,
         season_year: None,
     }
 }
@@ -411,6 +419,8 @@ async fn a_part_that_anilist_calls_otherwise_is_found_from_the_plain_title() {
                 anilist_id: AnilistId(167420),
                 relation: "SEQUEL".into(),
                 format: Some("TV".into()),
+                title_romaji: None,
+                title_english: None,
             }])
         }
     }
@@ -447,6 +457,8 @@ async fn a_synonym_that_names_the_season_is_not_followed_further() {
                 anilist_id: AnilistId(5003),
                 relation: "SEQUEL".into(),
                 format: Some("TV".into()),
+                title_romaji: None,
+                title_english: None,
             }])
         }
     }

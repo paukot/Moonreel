@@ -154,14 +154,27 @@ missing files, never a file.
 Only groups that are neither matched nor set by hand are matched. A group that
 `needs_review` is tried again at every scan.
 
-1. **Ask.** The titles go to AniList ten at a time. A group with a part or a season above
-   1 asks for `<title> Part <n>` or `<title> Season <n>`.
+1. **Ask.** The titles go to AniList ten at a time. A group with a season or a part above
+   1 asks for `<title> Season <n> Part <n>`, an OVA group for `<title> OVA`.
    When no answer to that scores 0.65, the plain title is asked for as well: AniList may
    call the same part "2nd Season" or "Cour 2", and step 3 gets there from the first one.
 2. **Score** every candidate from 0 to 1. The title score is the best over the English,
-   romaji and native titles and the synonyms, each compared with the plain title and with
-   the title asked for: 55 % Damerau-Levenshtein similarity and 45 % shared words. Titles
-   are compared without case, accents and punctuation. Then:
+   romaji and native titles and the synonyms: 55 % Damerau-Levenshtein similarity and 45 %
+   shared words. Titles are compared without case, accents and signs: an apostrophe leaves
+   nothing behind (`JoJo's` is `JoJos`), any other sign parts two words.
+
+   The season and part are read off the end of each title first (`Season 3`, `3rd Season`,
+   `Part 2`, `Cour 2`, `III`, `2`), so the names are compared alone, and then the numbers:
+
+   | The candidate's title says | The title score is |
+   |---|---|
+   | The season and part of the folder, however it writes them | As it is |
+   | "Part 2" for season 2, or the other way round | At most 0.92 |
+   | No number, where the folder has one: the way goes on in step 3 | At most 0.90 |
+   | Another season or part | At most 0.60 |
+   | The folder's name before a colon (`86: Eighty Six` for `86`), for a series | At least 0.68, so that it is to check |
+
+   Then:
 
    | Rule | Change |
    |---|---|
@@ -173,10 +186,13 @@ Only groups that are neither matched nor set by hand are matched. A group that
    | Series group, candidate is a movie | −0.08 |
    | OVA group, candidate is an OVA | +0.08 |
    | Special group, candidate is a special | +0.06 |
+   | OVA or special group, candidate is a TV series: its episodes have the same numbers | −0.40 |
+   | The candidate has not aired yet | −0.20 |
 
 3. **Follow sequels.** For a group with season *n* or part *n* above 1, where the best
-   candidate's title does not name that number itself, the matcher follows the `SEQUEL`
-   relation *n* − 1 times, through TV, short TV and ONA entries only. When there is no
+   candidate's titles do not name that number, the matcher follows the `SEQUEL` relation
+   *n* − 1 times, through TV, short TV and ONA entries only. On the way to a season, an
+   entry that AniList calls a second part ("Season 3 Part 2") does not count. When there is no
    such entry, or AniList does not answer, the group gets at most `needs_review`, which
    the next scan tries again.
 4. **Tier**, by the score of the best candidate:
