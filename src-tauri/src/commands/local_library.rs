@@ -227,7 +227,12 @@ pub async fn local_scan(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<ScanSummary>, CommandError> {
-    crate::error::guarded(async { run_local_scan(&app, &state, true).await }).await
+    crate::error::guarded(async {
+        let db = state.database()?.clone();
+        LibraryService::new(db).ask_again().await?;
+        run_local_scan(&app, &state, true).await
+    })
+    .await
 }
 
 #[tauri::command]

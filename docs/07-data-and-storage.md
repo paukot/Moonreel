@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 23 migrations leave it: 27 tables. Columns that a later migration
+The schema as the 24 migrations leave it: 27 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only three foreign keys
 exist, two in the local library and one of the collections; no table refers to `shows`.
@@ -364,6 +364,7 @@ CREATE TABLE local_groups (
   confidence      REAL,
   manual          INTEGER NOT NULL DEFAULT 0,
   updated_at      INTEGER NOT NULL,
+  asked_at        INTEGER,                           -- when AniList last answered what the group is, as its name is read now; NULL: not yet (04)
   UNIQUE (root_id, rel_path)
 );
 CREATE INDEX local_groups_anilist ON local_groups(anilist_id);

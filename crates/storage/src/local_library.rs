@@ -75,6 +75,10 @@ pub struct LocalGroup {
     pub confidence: Option<f64>,
     pub manual: bool,
     pub updated_at: i64,
+    /// When AniList last answered what this is, as its name is read now.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub asked_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -191,6 +195,7 @@ struct GroupRow {
     confidence: Option<f64>,
     manual: bool,
     updated_at: i64,
+    asked_at: Option<i64>,
 }
 
 impl From<GroupRow> for LocalGroup {
@@ -212,6 +217,7 @@ impl From<GroupRow> for LocalGroup {
             confidence: row.confidence,
             manual: row.manual,
             updated_at: row.updated_at,
+            asked_at: row.asked_at,
         }
     }
 }
@@ -368,6 +374,11 @@ impl Database {
                      IS NOT (excluded.parsed_title, excluded.parsed_season,
                              excluded.parsed_part, excluded.inferred_kind)
                  THEN 'needs_review' ELSE match_status END,
+               asked_at = CASE
+                 WHEN (parsed_title, parsed_season, parsed_part, parsed_year, inferred_kind)
+                   IS NOT (excluded.parsed_title, excluded.parsed_season, excluded.parsed_part,
+                           excluded.parsed_year, excluded.inferred_kind)
+                 THEN NULL ELSE asked_at END,
                parsed_title = excluded.parsed_title,
                parsed_season = excluded.parsed_season,
                parsed_part = excluded.parsed_part,
@@ -450,6 +461,24 @@ impl Database {
         .bind(group_id)
         .execute(self.writer()?)
         .await?;
+        Ok(())
+    }
+
+    /// Notes that AniList answered what a group is.
+    pub async fn set_group_asked(&self, group_id: i64, now: i64) -> Result<(), StorageError> {
+        sqlx::query("UPDATE local_groups SET asked_at = ? WHERE id = ?")
+            .bind(now)
+            .bind(group_id)
+            .execute(self.writer()?)
+            .await?;
+        Ok(())
+    }
+
+    /// Lets the next scan ask for every group again.
+    pub async fn forget_groups_asked(&self) -> Result<(), StorageError> {
+        sqlx::query("UPDATE local_groups SET asked_at = NULL WHERE asked_at IS NOT NULL")
+            .execute(self.writer()?)
+            .await?;
         Ok(())
     }
 

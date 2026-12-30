@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use async_trait::async_trait;
 use moonreel_common::ids::AnilistId;
@@ -10,7 +11,7 @@ use moonreel_library::{
     CandidateShow, EpisodeCount, LibraryError, LibraryService, MetadataLookup, RelatedShow,
     ScanPhase,
 };
-use moonreel_storage::{Database, MatchStatus, MediaFileKind};
+use moonreel_storage::{Database, MatchStatus, MediaFileKind, NewLocalGroup};
 use tempfile::TempDir;
 
 struct FakeLookup;
@@ -384,7 +385,7 @@ async fn library_of(folders: &[&str]) -> (TempDir, Database, LibraryService) {
 }
 
 #[tokio::test]
-async fn a_season_that_cannot_be_found_is_left_to_check_and_tried_again() {
+async fn a_season_that_cannot_be_found_is_left_to_check() {
     for fails in [true, false] {
         let (tmp, _db, service) = library_of(&["Anime/Starlight Season 2"]).await;
         service.add_root(&tmp.path().join("Anime")).await.unwrap();
@@ -396,6 +397,113 @@ async fn a_season_that_cannot_be_found_is_left_to_check_and_tried_again() {
         assert_eq!(groups.len(), 1, "fails: {fails}");
         assert_eq!(groups[0].match_status, MatchStatus::NeedsReview);
         assert_eq!(groups[0].anilist_id, Some(AnilistId(5001)));
+    }
+}
+
+/// Knows the first season alone, and counts how often it is asked for titles.
+#[derive(Default)]
+struct Counting {
+    searches: AtomicU32,
+    sequels_fail: bool,
+}
+
+impl Counting {
+    fn searches(&self) -> u32 {
+        self.searches.swap(0, Ordering::Relaxed)
+    }
+}
+
+#[async_trait]
+impl MetadataLookup for Counting {
+    async fn search_titles(
+        &self,
+        titles: &[String],
+    ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+        self.searches.fetch_add(1, Ordering::Relaxed);
+        Ok(titles.iter().map(|_| vec![starlight(&[])]).collect())
+    }
+
+    async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+        Ok(EpisodeCount::Unknown)
+    }
+
+    async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
+        if self.sequels_fail {
+            return Err(LibraryError::Lookup("offline".into()));
+        }
+        Ok(vec![])
+    }
+}
+
+#[tokio::test]
+async fn what_was_answered_is_not_asked_again_at_every_scan() {
+    // One that is to check, and one that nothing fits.
+    let (tmp, db, service) = library_of(&["Anime/Starlight Season 2", "Anime/Nobody Knows"]).await;
+    service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    let lookup = Counting::default();
+    service.scan_all(Some(&lookup), None).await.unwrap();
+    assert!(lookup.searches() > 0);
+    service.scan_all(Some(&lookup), None).await.unwrap();
+    assert_eq!(lookup.searches(), 0);
+
+    // A new folder is asked for, and the others are not.
+    let new = tmp.path().join("Anime/Starlight");
+    fs::create_dir_all(&new).unwrap();
+    fs::write(new.join("Episode - 01.mkv"), b"ep1").unwrap();
+    let summary = service.scan_all(Some(&lookup), None).await.unwrap();
+    assert_eq!((lookup.searches(), summary.groups_matched), (1, 1));
+
+    // Asked for by hand.
+    service.ask_again().await.unwrap();
+    service.scan_all(Some(&lookup), None).await.unwrap();
+    assert!(lookup.searches() > 0);
+
+    // A day later, and with a clock that was set back.
+    let now = moonreel_common::time::unix_now();
+    for asked_at in [now - 24 * 3600, now + 3600] {
+        for group in service.unmatched_groups().await.unwrap() {
+            db.set_group_asked(group.id, asked_at).await.unwrap();
+        }
+        service.scan_all(Some(&lookup), None).await.unwrap();
+        assert!(lookup.searches() > 0);
+    }
+}
+
+#[tokio::test]
+async fn a_folder_is_asked_for_again_when_it_is_read_otherwise() {
+    let (tmp, db, service) = library_of(&["Anime/Nobody Knows"]).await;
+    let root = service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    let lookup = Counting::default();
+    service.scan_all(Some(&lookup), None).await.unwrap();
+    assert!(lookup.searches() > 0);
+
+    // As an older Moonreel may have read it.
+    let group = service.unmatched_groups().await.unwrap().remove(0);
+    let read = NewLocalGroup {
+        root_id: root.id,
+        rel_path: group.rel_path,
+        parsed_title: group.parsed_title,
+        parsed_season: group.parsed_season,
+        parsed_part: group.parsed_part,
+        parsed_year: Some(1999),
+        inferred_kind: group.inferred_kind,
+    };
+    db.upsert_local_group(&read, 1).await.unwrap();
+    service.scan_all(Some(&lookup), None).await.unwrap();
+    assert!(lookup.searches() > 0);
+}
+
+#[tokio::test]
+async fn a_season_whose_sequels_could_not_be_read_is_asked_for_at_the_next_scan() {
+    let (tmp, _db, service) = library_of(&["Anime/Starlight Season 2"]).await;
+    service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    let lookup = Counting {
+        sequels_fail: true,
+        ..Counting::default()
+    };
+    for _ in 0..2 {
+        service.scan_all(Some(&lookup), None).await.unwrap();
+        assert!(lookup.searches() > 0);
     }
 }
 

@@ -165,9 +165,10 @@ async fn the_number_in_a_file_name_is_kept_from_version_22_on() {
     let (_folder, file) = folder();
     Database::open(&file).await.unwrap().close().await;
     let mut connection = plain_connection(&file).await;
-    // Version 23 adds one column and nothing else.
+    // Versions 23 and 24 add one column each and nothing else.
     sqlx::raw_sql(
         "ALTER TABLE local_files DROP COLUMN file_episode;
+         ALTER TABLE local_groups DROP COLUMN asked_at;
          INSERT INTO library_roots (id, path, label) VALUES (1, '/anime', 'Anime');
          INSERT INTO local_groups (id, root_id, rel_path, parsed_title, inferred_kind, updated_at)
            VALUES (1, 1, 'Show', 'Show', 'series', 1);
@@ -190,4 +191,8 @@ async fn the_number_in_a_file_name_is_kept_from_version_22_on() {
         .collect();
     let half = Some(EpisodeNumber("13.5".into()));
     assert_eq!(numbers, [(half.clone(), half), (None, None)]);
+    // Nobody noted whether AniList was asked for the folder, so it is.
+    let groups = database.unmatched_local_groups().await.unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].asked_at, None);
 }

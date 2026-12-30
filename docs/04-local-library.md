@@ -27,7 +27,7 @@ the [end](#not-built).
 |---|---|---|
 | Start of the app | Yes, once the first-run notice is accepted | Only if `library.auto_scan_on_startup` is on (default). On a first run the folders are walked at once without matching, and matched after the notice is accepted |
 | A change inside a watched folder | Yes, once the notice is accepted | Only if `library.watch_folders` is on (default). See [The watcher](#the-watcher) |
-| "Scan" in My Library or in the settings (`local_scan`) | Yes | |
+| "Scan" in My Library or in the settings (`local_scan`) | Yes | Also asks for the groups that AniList answered within the last day |
 
 Only one scan runs at a time. A scan that is asked for while another runs returns at
 once with no summary, and the page says nothing of it; it is not queued.
@@ -154,8 +154,12 @@ missing files, never a file.
 
 ### 4. Match
 
-Only groups that are neither matched nor set by hand are matched. A group that
-`needs_review` is tried again at every scan.
+Only groups that are neither matched nor set by hand are matched. Once AniList has answered
+for one, `local_groups.asked_at` keeps the time, and the scans that start by themselves ask
+for it again only after a day: a download changes the folder every few seconds, and AniList
+allows few requests. It is asked for at the next scan when its folder is read as another
+title, season, part, year or kind, when AniList did not answer, and when the scan was
+started by hand.
 
 1. **Ask.** The titles go to AniList ten at a time. A group with a season or a part above
    1 asks for `<title> Season <n> Part <n>`, an OVA group for `<title> OVA`.
@@ -195,8 +199,7 @@ Only groups that are neither matched nor set by hand are matched. A group that
    candidate's titles do not name that number, the matcher follows the `SEQUEL` relation
    *n* − 1 times, through TV, short TV and ONA entries only. On the way to a season, an
    entry that AniList calls a second part ("Season 3 Part 2") does not count. When there is no
-   such entry, or AniList does not answer, the group gets at most `needs_review`, which
-   the next scan tries again.
+   such entry, or AniList does not answer, the group gets at most `needs_review`.
 4. **Tier**, by the score of the best candidate:
 
    | Score | Status | Result |

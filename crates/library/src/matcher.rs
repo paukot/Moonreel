@@ -15,6 +15,8 @@ use crate::title::{Fit, Title, normalize_title};
 const HIGH_CONFIDENCE: f64 = 0.85;
 const REVIEW_CONFIDENCE: f64 = 0.65;
 const BATCH_SIZE: usize = 10;
+/// AniList gets new shows and titles, but not from one change in a folder to the next.
+const ASK_AGAIN_AFTER: i64 = 24 * 3600;
 /// How far sequels are followed: two shows may name each other.
 pub(crate) const MOST_SEQUELS: usize = 30;
 
@@ -94,31 +96,44 @@ pub trait MetadataLookup: Send + Sync {
     async fn episodes(&self, id: AnilistId) -> Result<EpisodeCount, LibraryError>;
 }
 
+/// Whether AniList is asked what a group is.
+fn is_to_ask(group: &LocalGroup, now: i64) -> bool {
+    let answered = group
+        .asked_at
+        .is_some_and(|asked| (0..ASK_AGAIN_AFTER).contains(&(now - asked)));
+    !group.manual && group.match_status != MatchStatus::Matched && !answered
+}
+
 /// Matches all unlinked, non-manual groups in `groups` against AniList and persists results.
 pub async fn match_groups(
     database: &Database,
     lookup: &dyn MetadataLookup,
     groups: &[LocalGroup],
 ) -> Result<(u32, u32), LibraryError> {
-    let to_match: Vec<&LocalGroup> = groups
-        .iter()
-        .filter(|g| !g.manual && g.match_status != MatchStatus::Matched)
-        .collect();
+    let now = unix_now();
+    let to_match: Vec<&LocalGroup> = groups.iter().filter(|g| is_to_ask(g, now)).collect();
 
     let mut matched_count = 0u32;
     let mut unmatched_count = 0u32;
-    let now = unix_now();
 
     for chunk in to_match.chunks(BATCH_SIZE) {
         let batches = find_candidates(lookup, chunk).await?;
 
         for (group, candidates) in chunk.iter().zip(batches) {
             let best = pick_best_candidate(group, &candidates);
+            let mut answered = true;
             if let Some(best) = best {
                 let score = best.score;
-                let season_id = follow_seasons(lookup, group, best).await;
+                let season_id = match follow_seasons(lookup, group, best).await {
+                    Ok(id) => id,
+                    Err(error) => {
+                        tracing::warn!(group = group.id, %error, "the sequels of a show could not be read");
+                        answered = false;
+                        None
+                    }
+                };
                 let chosen_id = season_id.unwrap_or(best.id);
-                // A season that was not found is no sure match: the next scan tries again.
+                // A season that was not found is no sure match.
                 let status = if score >= HIGH_CONFIDENCE && season_id.is_some() {
                     matched_count += 1;
                     MatchStatus::Matched
@@ -142,6 +157,9 @@ pub async fn match_groups(
                 database
                     .set_group_match(group.id, None, MatchStatus::Unmatched, None, false, now)
                     .await?;
+            }
+            if answered {
+                database.set_group_asked(group.id, now).await?;
             }
         }
     }
@@ -313,18 +331,21 @@ async fn follow_seasons(
     lookup: &dyn MetadataLookup,
     group: &LocalGroup,
     best: Best,
-) -> Option<AnilistId> {
+) -> Result<Option<AnilistId>, LibraryError> {
     if best.numbered {
-        return Some(best.id);
+        return Ok(Some(best.id));
     }
     let mut seasons = group.parsed_season.unwrap_or(1).max(1) - 1;
     let mut parts = group.parsed_part.unwrap_or(1).max(1) - 1;
     let mut current = best.id;
     for _ in 0..MOST_SEQUELS {
         if (seasons, parts) == (0, 0) {
-            return Some(current);
+            return Ok(Some(current));
         }
-        let sequel = sequel_of(lookup, group, current).await?;
+        let related = lookup.relations(current).await?;
+        let Some(sequel) = related.iter().find(|show| show.is_next_season()) else {
+            return Ok(None);
+        };
         current = sequel.anilist_id;
         if seasons == 0 {
             parts -= 1;
@@ -333,21 +354,7 @@ async fn follow_seasons(
             seasons -= 1;
         }
     }
-    None
-}
-
-async fn sequel_of(
-    lookup: &dyn MetadataLookup,
-    group: &LocalGroup,
-    id: AnilistId,
-) -> Option<RelatedShow> {
-    match lookup.relations(id).await {
-        Ok(related) => related.into_iter().find(RelatedShow::is_next_season),
-        Err(error) => {
-            tracing::warn!(group = group.id, %error, "the sequels of a show could not be read");
-            None
-        }
-    }
+    Ok(None)
 }
 
 fn combined_similarity(a: &str, b: &str) -> f64 {

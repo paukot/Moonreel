@@ -100,7 +100,14 @@ impl LibraryService {
         Ok(self.database.unmatched_local_groups().await?)
     }
 
+    /// Lets the next scan ask again what the unlinked groups are, also those that AniList
+    /// answered a short while ago.
+    pub async fn ask_again(&self) -> Result<(), LibraryError> {
+        Ok(self.database.forget_groups_asked().await?)
+    }
+
     /// Scans all enabled library roots read-only and matches unlinked groups via `lookup`.
+    /// A group that AniList answered within the last day is not asked for.
     ///
     /// A lookup that fails ends the matching and not the scan: the files of every folder are
     /// found first, and then the error is given.
