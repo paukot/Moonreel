@@ -61,11 +61,10 @@ it.each([
   expect(cancel.compareDocumentPosition(bar())).toBe(position);
 });
 
-it('asks before it stops downloads and playback, and does nothing without a yes', async () => {
+it('asks before it stops playback, and does nothing without a yes', async () => {
   const user = await open(['update-busy']);
   await press(user, 'Install and restart');
   const dialog = within(await screen.findByRole('dialog', { name: 'Install Moonreel 0.2.0 now?' }));
-  dialog.getByText('2 downloads will stop and go on after the restart.');
   dialog.getByText('Playback will stop.');
   const cancel = dialog.getByRole('button', { name: 'Cancel' });
   await waitFor(() => expect(document.activeElement).toBe(cancel));
@@ -85,7 +84,7 @@ it('restarts into an installed version only after a yes', async () => {
 
   await press(user, 'Restart now');
   const dialog = within(await screen.findByRole('dialog', { name: 'Restart Moonreel now?' }));
-  dialog.getByText('1 download will stop and go on after the restart.');
+  dialog.getByText('Playback will stop.');
   await user.click(dialog.getByRole('button', { name: 'Restart now' }));
 
   await screen.findByText('Moonreel restarts with version 0.2.0.');

@@ -723,7 +723,7 @@ const updateScenarios = {
   'update-announce': { update: { known: { offer: { ...appOfferFixture, can_install: false } } } },
   /** With nothing that says what is new. */
   'update-bare': { update: { known: { offer: { ...appOfferFixture, changes: undefined } } } },
-  'update-busy': { update: { known: { offer: appOfferFixture }, busy: { downloads: 2, playing: 1 } } },
+  'update-busy': { update: { known: { offer: appOfferFixture }, busy: true } },
   'update-loading': {
     update: {
       known: {
@@ -736,7 +736,7 @@ const updateScenarios = {
   'update-installed': {
     update: {
       known: { offer: appOfferFixture, state: { kind: 'installed' } },
-      busy: { downloads: 1, playing: 0 },
+      busy: true,
     },
   },
   'update-restarting': { update: { known: { offer: appOfferFixture, state: { kind: 'restarting' } } } },

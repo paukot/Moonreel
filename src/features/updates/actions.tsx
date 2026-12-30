@@ -60,16 +60,13 @@ function RestartingButton({
 }) {
   const { t } = useTranslation(['notices', 'common']);
   const [asking, setAsking] = useState(false);
-  const [stops, setStops] = useState({ downloads: 0, playing: 0 });
   const restart = useMutation({
     mutationFn: run,
     // What came of it is told by the state, also that nothing did.
     onSuccess: () => setAsking(false),
     onError: (error) => {
-      const { code, params } = toIpcError(error);
-      const isBusy = code === 'updates.app_busy';
-      if (isBusy) setStops({ downloads: Number(params?.downloads ?? 0), playing: Number(params?.playing ?? 0) });
-      else toastError(error);
+      const isBusy = toIpcError(error).code === 'updates.app_busy';
+      if (!isBusy) toastError(error);
       setAsking(isBusy);
     },
   });
@@ -92,8 +89,7 @@ function RestartingButton({
           </>
         }
       >
-        {stops.downloads > 0 && <p>{t('app_update.stops_downloads', { count: stops.downloads })}</p>}
-        {stops.playing > 0 && <p>{t('app_update.stops_playback')}</p>}
+        <p>{t('app_update.stops_playback')}</p>
       </Dialog>
     </>
   );

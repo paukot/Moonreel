@@ -135,7 +135,7 @@ where they are shown. What causes each code is in
 |---|---|---|---|
 | `updates.app_check_failed` | | Could not check for app updates. | Retry. Silent unless the user pressed "Check now" |
 | `updates.app_install_failed` | `reason`: `download`, `signature`, `not_writable`, `replaced` or `disk`; `path` with the third and fourth | The update could not be installed. For a reason: The new version could not be downloaded. / The downloaded file is not one the project has signed. / Moonreel may not replace {path}. / {path} has changed since Moonreel started. Restart Moonreel and try again. / The new version could not be saved. Check that there is enough free space. | [Open download page]. The old version is in its place in every case |
-| `updates.app_busy` | `downloads`, `playing` | Downloads or playback would stop. | Never shown as an error: the page asks before it goes on ([12](12-updates.md#the-app)) |
+| `updates.app_busy` | | Playback would stop. | Never shown as an error: the page asks before it goes on ([12](12-updates.md#the-app)) |
 | `updates.app_unsupported_install` | | This copy of Moonreel cannot update itself. | [Open download page] |
 
 ### storage

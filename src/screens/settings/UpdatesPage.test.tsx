@@ -105,7 +105,6 @@ it('ends the question when the installation fails before its download', async ()
         if (!confirmed) {
           return Promise.reject({
             code: 'updates.app_busy',
-            params: { downloads: 1, playing: 0 },
             retryable: false,
           });
         }

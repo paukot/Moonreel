@@ -39,8 +39,6 @@
     "ask": "Install Moonreel {{version}} now?",
     "restart": "Restart now",
     "ask_restart": "Restart Moonreel now?",
-    "stops_downloads_one": "{{count}} download will stop and go on after the restart.",
-    "stops_downloads_other": "{{count}} downloads will stop and go on after the restart.",
     "stops_playback": "Playback will stop."
   },
   "signed_in": "Signed in to {{service}}.",

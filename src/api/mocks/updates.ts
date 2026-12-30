@@ -26,8 +26,8 @@ export interface AppUpdateScene {
   known?: Partial<AppUpdate>;
   /** What a check answers instead of what is known. */
   check?: () => unknown;
-  /** What the restart would stop. */
-  busy?: { downloads: number; playing: number };
+  /** The restart would stop playback. */
+  busy?: boolean;
 }
 
 export function updatesMock({ known, check, busy }: AppUpdateScene) {
@@ -44,7 +44,7 @@ export function updatesMock({ known, check, busy }: AppUpdateScene) {
   };
   const asks = (confirmed: unknown) => {
     if (!busy || confirmed === true) return undefined;
-    const error: CommandError = { code: 'updates.app_busy', params: busy, retryable: false };
+    const error: CommandError = { code: 'updates.app_busy', retryable: false };
     return Promise.reject(error);
   };
   return {

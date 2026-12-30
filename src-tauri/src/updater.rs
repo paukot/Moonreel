@@ -94,46 +94,25 @@ pub fn forward_events(app: &AppHandle, updates: &AppUpdates) {
     });
 }
 
-/// What a restart would interrupt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Busy {
-    downloads: u32,
-    plays: bool,
+/// Whether a restart would cut off what plays.
+fn stops_playback(state: &AppState) -> bool {
+    state.player().is_ok_and(|player| {
+        let session = player.snapshots();
+        let session = session.borrow();
+        session
+            .as_ref()
+            .is_some_and(PlayerSnapshot::ends_with_the_app)
+    })
 }
 
-impl Busy {
-    pub async fn now(state: &AppState) -> Result<Self, CommandError> {
-        Ok(Self {
-            downloads: 0,
-            plays: state.player().is_ok_and(|player| {
-                let session = player.snapshots();
-                let session = session.borrow();
-                session
-                    .as_ref()
-                    .is_some_and(PlayerSnapshot::ends_with_the_app)
-            }),
-        })
+/// Whether playback stops by a restart that the user has agreed to. An error for the page to ask
+/// about where they have not `confirmed` it.
+pub fn agreed_stop(state: &AppState, confirmed: bool) -> Result<bool, CommandError> {
+    let stops = stops_playback(state);
+    if stops && !confirmed {
+        return Err(CommandError::new("updates.app_busy"));
     }
-
-    /// As an error for the page to ask about.
-    pub fn ask(self) -> Result<(), CommandError> {
-        if self.downloads == 0 && !self.plays {
-            return Ok(());
-        }
-        Err(CommandError::new("updates.app_busy")
-            .with_number("downloads", self.downloads.into())
-            .with_number("playing", u8::from(self.plays).into()))
-    }
-
-    /// Whether the user, who agreed to `agreed`, knows that this stops. One more download is no
-    /// news to somebody who let others stop: all of them go on after the restart.
-    #[cfg_attr(
-        not(any(feature = "managed-downloads", test)),
-        expect(dead_code, reason = "such a build installs nothing")
-    )]
-    fn is_known_from(self, agreed: Self) -> bool {
-        (self.downloads == 0 || agreed.downloads > 0) && (!self.plays || agreed.plays)
-    }
+    Ok(stops)
 }
 
 /// Starts the version that was installed before. Nothing without one.
@@ -159,7 +138,7 @@ pub use install::{install, plugin};
 
 /// A build that downloads no programs only says that there is a newer version.
 #[cfg(not(feature = "managed-downloads"))]
-pub fn install(_app: &AppHandle, _state: &AppState, _agreed: Busy) -> Result<(), CommandError> {
+pub fn install(_app: &AppHandle, _state: &AppState, _agreed: bool) -> Result<(), CommandError> {
     Err(CommandError::new("updates.app_unsupported_install"))
 }
 
@@ -175,7 +154,7 @@ mod install {
     use tauri_plugin_updater::{Error, UpdaterExt};
     use tokio::sync::Notify;
 
-    use super::Busy;
+    use super::stops_playback;
     use crate::lifecycle;
     use crate::state::AppState;
 
@@ -192,7 +171,7 @@ mod install {
     /// Begins to put the offered version in the place of this one. What becomes of it is told
     /// by the status. At its end Moonreel starts again, unless that would stop what the user has
     /// not `agreed` to.
-    pub fn install(app: &AppHandle, state: &AppState, agreed: Busy) -> Result<(), CommandError> {
+    pub fn install(app: &AppHandle, state: &AppState, agreed: bool) -> Result<(), CommandError> {
         let updater = state.updater()?;
         let (Some(image), Some(key), Some(http)) = (
             updater.image.clone(),
@@ -230,7 +209,7 @@ mod install {
         image: RunningImage,
         key: &str,
         http: HttpClient,
-        agreed: Busy,
+        agreed: bool,
     ) {
         let version = install.version.clone();
         tracing::info!(version, "a newer Moonreel is being fetched");
@@ -248,7 +227,7 @@ mod install {
             .unwrap_or_else(|error| Err(AppInstallError::Disk(error.to_string())));
         match written {
             Ok(()) => {
-                let restarts = begin_restart(app, agreed).await;
+                let restarts = begin_restart(app, agreed);
                 tracing::info!(version, restarts, "the newer Moonreel is there");
                 install.is_installed(restarts);
             }
@@ -258,10 +237,9 @@ mod install {
 
     /// False when that has to wait: something began while the version was fetched, or the app is
     /// ending already.
-    async fn begin_restart(app: &AppHandle, agreed: Busy) -> bool {
+    fn begin_restart(app: &AppHandle, agreed: bool) -> bool {
         let state = app.state::<AppState>();
-        let busy = Busy::now(&state).await;
-        if !busy.is_ok_and(|busy| busy.is_known_from(agreed)) {
+        if stops_playback(&state) && !agreed {
             return false;
         }
         // From here on nothing else may remove or replace the data and end the app.
