@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Bookmark, HardDrive, Info, Play, Plus } from 'lucide-react';
-import { use, useState, type ReactNode } from 'react';
+import { use, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../api/bindings/LibraryStatus';
 import type { PictureSource } from '../api/images';
@@ -13,6 +13,7 @@ import { Menu } from './ui/Menu';
 import { Preview } from './ui/previewStore';
 import { Skeleton } from './ui/Skeleton';
 import { ListStatuses } from './WatchlistButton';
+import { useUsablePictures } from './useUsablePictures';
 
 export interface PreviewCardProps {
   /** The show's title: data, never translated. */
@@ -64,9 +65,7 @@ export function PreviewCard({
 }: PreviewCardProps) {
   const { t } = useTranslation(['show', 'common']);
   const { titleId, close } = use(Preview);
-  // The addresses that failed, so that a new one is tried and no old one again.
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  const usable = (image?: PictureSource) => (image && !failed.has(image.src) ? image : undefined);
+  const [usable, fail] = useUsablePictures();
   const wide = usable(banner);
   const cover = wide ? undefined : usable(poster);
   const image = wide ?? cover;
@@ -87,7 +86,7 @@ export function PreviewCard({
               image={image}
               width={cover ? { base: 19 } : { base: 120 }}
               className="size-full"
-              onFail={() => setFailed((before) => new Set(before).add(image.src))}
+              onFail={() => fail(image)}
             />
           </span>
         )}
@@ -110,7 +109,7 @@ export function PreviewCard({
               />
             }
           >
-            <ListStatuses status={status} onStatus={onStatus} />
+            <ListStatuses label={t('watchlist.status')} status={status} onStatus={onStatus} />
           </Menu>
           {favourite}
           <IconButton label={t('more_info')} icon={<Info />} variant="on-video" onClick={leavingFor(onMore)} />

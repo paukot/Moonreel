@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { use, useId, useState } from 'react';
+import { use, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AnilistId } from '../api/bindings/AnilistId';
 import type { PictureSource } from '../api/images';
@@ -8,6 +8,7 @@ import { Picture } from './Picture';
 import { ProgressBar } from './ui/ProgressBar';
 import { Skeleton } from './ui/Skeleton';
 import { Tooltip } from './ui/Tooltip';
+import { useUsablePictures } from './useUsablePictures';
 
 /** Room for three lines, so that the cards of a row are as tall. */
 const WORDS =
@@ -47,9 +48,8 @@ export function LandscapeCard({
   const place = use(CardPlace);
   // The card is in the title's language; what the interface says on it is not.
   const own = lang && i18n.language;
-  // Which address failed, so that a new one is tried again.
-  const [failed, setFailed] = useState<string>();
-  const shown = image?.src === failed ? undefined : image;
+  const [usable, fail] = useUsablePictures();
+  const shown = usable(image);
 
   return (
     <Tooltip label={`${title}\n${episode}`}>
@@ -69,7 +69,7 @@ export function LandscapeCard({
               image={shown}
               width={place?.width ?? { base: 80 }}
               className="size-full"
-              onFail={() => setFailed(shown.src)}
+              onFail={() => fail(shown)}
             />
           ) : (
             // The line below says it in words.

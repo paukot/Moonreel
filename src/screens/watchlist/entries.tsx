@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, Ellipsis, Info, Pencil, Play, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { coverOf } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { Picture } from '../../components/Picture';
@@ -14,11 +13,12 @@ import { cn } from '../../components/ui/cn';
 import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { Menu, MenuGroup, MenuItem } from '../../components/ui/Menu';
+import { ListStatuses } from '../../components/WatchlistButton';
 import type { Named } from '../../features/library/arrange';
 import { useScale, useScoreText } from '../../features/library/score';
 import { play } from '../../features/player/play';
-import { FORMATS, LIST_STATUSES, titleLang } from '../../features/show/facts';
+import { FORMATS, titleLang } from '../../features/show/facts';
 import { showPath } from '../../features/show/show';
 import { useShowActions } from '../../features/show/useShowActions';
 
@@ -63,13 +63,7 @@ export function EntryMenu({ item, onEdit, onRemove }: EntryProps) {
         {t('show:watchlist.remove')}
       </MenuItem>
       <MenuGroup label={t('menu.status')}>
-        <MenuRadioGroup value={item.entry.status} onValueChange={(next) => actions.setStatus(next as LibraryStatus)}>
-          {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((status) => (
-            <MenuRadioItem key={status} value={status}>
-              {t(LIST_STATUSES[status])}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+        <ListStatuses status={item.entry.status} onStatus={actions.setStatus} />
       </MenuGroup>
     </>
   );

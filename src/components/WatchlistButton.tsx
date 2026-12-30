@@ -14,20 +14,19 @@ import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from './ui/Menu';
 
 /** The lists a show can be on, as the entries of a menu. */
 export function ListStatuses({
+  label,
   status: current,
   onStatus,
 }: {
+  /** Where no `MenuGroup` around it says what it is. */
+  label?: string;
   /** Null for a show that is on none. */
   status: LibraryStatus | null;
   onStatus: (status: LibraryStatus) => void;
 }) {
   const { t } = useTranslation(['show', 'common']);
   return (
-    <MenuRadioGroup
-      aria-label={t('watchlist.status')}
-      value={current}
-      onValueChange={(next) => onStatus(next as LibraryStatus)}
-    >
+    <MenuRadioGroup aria-label={label} value={current} onValueChange={(next) => onStatus(next as LibraryStatus)}>
       {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((status) => (
         <MenuRadioItem key={status} value={status}>
           {t(LIST_STATUSES[status])}
@@ -69,7 +68,7 @@ export function WatchlistButton({
           </Button>
         }
       >
-        <ListStatuses status={entry?.status ?? null} onStatus={onStatus} />
+        <ListStatuses label={t('watchlist.status')} status={entry?.status ?? null} onStatus={onStatus} />
         {onEdit && (
           <MenuItem icon={<Pencil />} onClick={onEdit}>
             {t('watchlist.edit')}

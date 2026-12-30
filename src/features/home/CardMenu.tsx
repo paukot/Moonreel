@@ -7,14 +7,13 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
-import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import type { QueueItem } from '../../api/bindings/QueueItem';
 import { commands } from '../../api/commands';
 import { toastError } from '../../app/toastError';
-import { MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { MenuGroup, MenuItem } from '../../components/ui/Menu';
+import { ListStatuses } from '../../components/WatchlistButton';
 import { editEntry } from '../library/listStore';
 import { QueueItems } from '../player/QueueItems';
-import { LIST_STATUSES } from '../show/facts';
 import { catalogQuery, showPath } from '../show/show';
 import { useShowActions } from '../show/useShowActions';
 
@@ -77,13 +76,7 @@ export function CardMenu({
         {t('show:watchlist.edit')}
       </MenuItem>
       <MenuGroup label={t('menu.watchlist')}>
-        <MenuRadioGroup value={status ?? null} onValueChange={(next) => actions.setStatus(next as LibraryStatus)}>
-          {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((one) => (
-            <MenuRadioItem key={one} value={one}>
-              {t(LIST_STATUSES[one])}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+        <ListStatuses status={status ?? null} onStatus={actions.setStatus} />
       </MenuGroup>
     </>
   );

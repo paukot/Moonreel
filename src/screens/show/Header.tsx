@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { PictureSource } from '../../api/images';
 import { ArtBehind, ON_ART } from '../../components/ArtBehind';
 import { Picture } from '../../components/Picture';
 import { cn } from '../../components/ui/cn';
+import { useUsablePictures } from '../../components/useUsablePictures';
 
 /** The top of a show page: what it is on its wide picture, or beside its poster where it has none. */
 export function Header({
@@ -21,10 +22,7 @@ export function Header({
   words: (onPicture: boolean) => ReactNode;
   actions: (onPicture: boolean) => ReactNode;
 }) {
-  // The addresses that failed, so that a new one is tried and no old one again.
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  const usable = (image?: PictureSource) => (image && !failed.has(image.src) ? image : undefined);
-  const fail = (image: PictureSource) => setFailed((before) => new Set(before).add(image.src));
+  const [usable, fail] = useUsablePictures();
   const wide = usable(banner);
   const cover = usable(poster);
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Check, HardDrive } from 'lucide-react';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PictureSource } from '../api/images';
 import { Facts } from './Facts';
@@ -8,6 +8,7 @@ import { Picture } from './Picture';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
 import { Tooltip } from './ui/Tooltip';
+import { useUsablePictures } from './useUsablePictures';
 
 export interface EpisodeRowProps {
   /** As the source writes it, so "12.5" stays "12.5". */
@@ -62,8 +63,8 @@ export function EpisodeRow({
   wrap,
 }: EpisodeRowProps) {
   const { t } = useTranslation(['show', 'a11y', 'local']);
-  const [failed, setFailed] = useState<string>();
-  const frame = thumbnail?.src === failed ? undefined : thumbnail;
+  const [usable, fail] = useUsablePictures();
+  const frame = usable(thumbnail);
   const { box, width } = FRAMES[roomy ? 'large' : 'small'];
   // Muted text is too faint on the ticked row's fill.
   const quiet = selected ? 'text-text-secondary' : 'text-text-muted';
@@ -95,7 +96,7 @@ export function EpisodeRow({
               className="flex aspect-video items-center justify-center bg-surface-3 text-text-muted"
             >
               {frame ? (
-                <Picture image={frame} width={width} lazy className="size-full" onFail={() => setFailed(frame.src)} />
+                <Picture image={frame} width={width} lazy className="size-full" onFail={() => fail(frame)} />
               ) : (
                 absent && <HardDrive className="opacity-50" />
               )}

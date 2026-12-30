@@ -36,6 +36,7 @@ import { useNaming } from '../../features/show/named';
 import { showPath } from '../../features/show/show';
 import { ClearDialog } from './ClearDialog';
 import { dayBefore, dayOf, useToday } from '../../features/days';
+import { useUsablePictures } from '../../components/useUsablePictures';
 
 const PAGE = 100;
 /** A row, and one that carries the heading of its day. */
@@ -49,17 +50,12 @@ function remove(id: number) {
 /** The picture of the episode, or its number where there is none. */
 function Frame({ item: { file_id, episode, position, duration } }: { item: HistoryItem }) {
   const { t } = useTranslation('a11y');
-  const [failed, setFailed] = useState(false);
+  const [usable, fail] = useUsablePictures();
+  const frame = usable(file_id === null ? undefined : frameOf(file_id));
   return (
     <span className="relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-3 @sm:w-32">
-      {file_id !== null && !failed ? (
-        <Picture
-          image={frameOf(file_id)}
-          width={{ base: 32 }}
-          lazy
-          className="size-full"
-          onFail={() => setFailed(true)}
-        />
+      {frame ? (
+        <Picture image={frame} width={{ base: 32 }} lazy className="size-full" onFail={() => fail(frame)} />
       ) : (
         <span aria-hidden="true" className="truncate p-2 text-title text-text-secondary">
           {episode}

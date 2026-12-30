@@ -26,6 +26,7 @@ import { useFocusAfter } from './useHeldFocus';
 import { Input } from './ui/Input';
 import { RadioGroup } from './ui/RadioGroup';
 import { Waiting } from './Waiting';
+import { useUsablePictures } from './useUsablePictures';
 
 interface Choice {
   id: AnilistId;
@@ -258,13 +259,12 @@ function Choices({
 }
 
 /** A small poster beside a choice, which its title names. */
-function Thumb({ image }: { image: PictureSource | null }) {
-  const [failed, setFailed] = useState(false);
+function Thumb({ image: wanted }: { image: PictureSource | null }) {
+  const [usable, fail] = useUsablePictures();
+  const image = usable(wanted);
   return (
     <span aria-hidden="true" className="h-15 w-10 shrink-0 overflow-hidden rounded-sm bg-surface-3">
-      {image && !failed && (
-        <Picture image={image} width={{ base: 10 }} className="size-full" onFail={() => setFailed(true)} />
-      )}
+      {image && <Picture image={image} width={{ base: 10 }} className="size-full" onFail={() => fail(image)} />}
     </span>
   );
 }

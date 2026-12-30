@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { use, useId, useState, type ReactNode } from 'react';
+import { use, useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../api/bindings/LibraryStatus';
 import type { AnilistId } from '../api/bindings/AnilistId';
@@ -14,6 +14,7 @@ import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
 import { Skeleton } from './ui/Skeleton';
 import { Tooltip } from './ui/Tooltip';
+import { useUsablePictures } from './useUsablePictures';
 
 /**
  * Room for two lines of title and one of facts, so that the cards of a grid are as tall. Facts
@@ -77,9 +78,8 @@ export function PosterCard({
   const facts = typeof said === 'string' ? [said] : (said ?? []);
   // The card is in the title's language; what the interface says on it is not.
   const own = lang && i18n.language;
-  // Which address failed, so that a new one is tried again.
-  const [failed, setFailed] = useState<string>();
-  const shown = image?.src === failed ? undefined : image;
+  const [usable, fail] = useUsablePictures();
+  const shown = usable(image);
   const says = facts.length > 0 || score !== undefined;
   const described = [badge && `${id}-badge`, status && `${id}-status`, says && `${id}-facts`].filter(Boolean).join(' ');
   const listed = status && t(LIST_STATUSES[status]);
@@ -122,7 +122,7 @@ export function PosterCard({
               width={place?.width ?? PICTURE}
               alt={title}
               className="size-full"
-              onFail={() => setFailed(shown.src)}
+              onFail={() => fail(shown)}
             />
           ) : (
             // The title again, where the art should be: the card's name already says it.

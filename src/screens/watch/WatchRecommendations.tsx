@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "More like this" (AniList Recommendations) and Related franchise cards for the Watch sidebar.
-import { memo, useState, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { Recommendation } from '../../api/bindings/Recommendation';
 import type { Relation } from '../../api/bindings/Relation';
-import { anilistPicture, coverOf, type PictureSource } from '../../api/images';
+import { anilistPicture, coverOf } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { Facts } from '../../components/Facts';
 import { Picture } from '../../components/Picture';
@@ -15,20 +15,11 @@ import { useDiskBadge } from '../../features/home/cards';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { FORMATS, showTitle, titleLang } from '../../features/show/facts';
 import { RELATIONS } from '../../features/show/relations';
+import { useUsablePictures } from '../../components/useUsablePictures';
 
 function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: string | null; color?: string | null }) {
-  const [failed, setFailed] = useState(false);
-  let image: PictureSource | undefined;
-  if (!failed) {
-    image = anilistPicture(assetUrl);
-    if (!image) {
-      try {
-        image = coverOf(anilistId);
-      } catch {
-        image = undefined;
-      }
-    }
-  }
+  const [usable, fail] = useUsablePictures();
+  const image = usable(anilistPicture(assetUrl) ?? coverOf(anilistId));
   return (
     <span
       aria-hidden="true"
@@ -36,13 +27,7 @@ function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: s
       style={color ? { backgroundColor: color } : undefined}
     >
       {image && (
-        <Picture
-          image={image}
-          width={{ base: 11, '2xl': 14 }}
-          lazy
-          className="size-full"
-          onFail={() => setFailed(true)}
-        />
+        <Picture image={image} width={{ base: 11, '2xl': 14 }} lazy className="size-full" onFail={() => fail(image)} />
       )}
     </span>
   );

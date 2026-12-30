@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Play } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PictureSource } from '../api/images';
 import { Facts } from './Facts';
@@ -10,6 +10,7 @@ import { Button } from './ui/Button';
 import { Dialog } from './ui/Dialog';
 import { Skeleton } from './ui/Skeleton';
 import { Waiting } from './Waiting';
+import { useUsablePictures } from './useUsablePictures';
 
 export interface QuickViewProps {
   open: boolean;
@@ -62,9 +63,7 @@ export function QuickView({
   onOpenPage,
 }: QuickViewProps) {
   const { t } = useTranslation('show');
-  // The addresses that failed, so that a new one is tried and no old one again.
-  const [bad, setBad] = useState<ReadonlySet<string>>(new Set());
-  const usable = (image?: PictureSource) => (image && !bad.has(image.src) ? image : undefined);
+  const [usable, fail] = useUsablePictures();
   const wide = usable(banner);
   const cover = wide ? undefined : usable(poster);
   const image = wide ?? cover;
@@ -90,7 +89,7 @@ export function QuickView({
               width={cover ? { base: 37 } : { base: 160 }}
               // A poster stands whole at the end of the room, and the title before it.
               className={cover ? 'absolute inset-y-0 end-0 h-full' : 'size-full'}
-              onFail={() => setBad((before) => new Set(before).add(image.src))}
+              onFail={() => fail(image)}
             />
           </span>
         )

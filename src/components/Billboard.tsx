@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ChevronLeft, ChevronRight, Info, Play } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PictureSource } from '../api/images';
 import { ArtBehind, ON_ART } from './ArtBehind';
@@ -11,6 +11,7 @@ import { cn } from './ui/cn';
 import { IconButton } from './ui/IconButton';
 import { Skeleton } from './ui/Skeleton';
 import { Tooltip } from './ui/Tooltip';
+import { useUsablePictures } from './useUsablePictures';
 
 /**
  * As tall with a picture as without, so that what is below keeps its place. What is in it stands on
@@ -67,10 +68,7 @@ export function Billboard({
 }: BillboardProps) {
   const { t } = useTranslation('show');
   const heading = useId();
-  // The addresses that failed, so that a new one is tried and no old one again.
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  const usable = (image?: PictureSource) => (image && !failed.has(image.src) ? image : undefined);
-  const fail = (image: PictureSource) => setFailed((before) => new Set(before).add(image.src));
+  const [usable, fail] = useUsablePictures();
   const wide = usable(banner);
   const cover = wide ? undefined : usable(poster);
 
