@@ -64,8 +64,7 @@ pub async fn match_groups(
     let now = unix_now();
 
     for chunk in to_match.chunks(BATCH_SIZE) {
-        let queries: Vec<String> = chunk.iter().map(|g| build_query(g)).collect();
-        let batches = lookup.search_titles(&queries).await?;
+        let batches = find_candidates(lookup, chunk).await?;
 
         for (group, candidates) in chunk.iter().zip(batches) {
             let best = pick_best_candidate(group, &candidates);
@@ -103,6 +102,37 @@ pub async fn match_groups(
     }
 
     Ok((matched_count, unmatched_count))
+}
+
+/// What AniList finds for each group. A season or part that nothing close is found for is
+/// asked for once more by its plain title: AniList may call "Part 2" "2nd Season", and then
+/// the way to it is from the first season.
+async fn find_candidates(
+    lookup: &dyn MetadataLookup,
+    groups: &[&LocalGroup],
+) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+    let queries: Vec<String> = groups.iter().map(|g| build_query(g)).collect();
+    let mut batches = lookup.search_titles(&queries).await?;
+
+    let (places, titles): (Vec<usize>, Vec<String>) = groups
+        .iter()
+        .enumerate()
+        .zip(&queries)
+        .zip(&batches)
+        .filter(|(((_, group), query), found)| {
+            **query != group.parsed_title
+                && pick_best_candidate(group, found)
+                    .is_none_or(|(_, score)| score < REVIEW_CONFIDENCE)
+        })
+        .map(|(((place, group), _), _)| (place, group.parsed_title.clone()))
+        .unzip();
+    if !titles.is_empty() {
+        let found = lookup.search_titles(&titles).await?;
+        for (place, candidates) in places.into_iter().zip(found) {
+            batches[place].extend(candidates);
+        }
+    }
+    Ok(batches)
 }
 
 fn build_query(group: &LocalGroup) -> String {

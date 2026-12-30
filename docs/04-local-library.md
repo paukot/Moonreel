@@ -143,6 +143,8 @@ Only groups that are neither matched nor set by hand are matched. A group that
 
 1. **Ask.** The titles go to AniList ten at a time. A group with a part or a season above
    1 asks for `<title> Part <n>` or `<title> Season <n>`.
+   When no answer to that scores 0.65, the plain title is asked for as well: AniList may
+   call the same part "2nd Season" or "Cour 2", and step 3 gets there from the first one.
 2. **Score** every candidate from 0 to 1. The title score is the best over the English,
    romaji and native titles and the synonyms, each compared with the plain title and with
    the title asked for: 55 % Damerau-Levenshtein similarity and 45 % shared words. Titles

@@ -378,6 +378,57 @@ async fn a_season_that_cannot_be_found_is_left_to_check_and_tried_again() {
     }
 }
 
+/// AniList finds nothing for "Part 2" when it calls that part "Cour 2" itself.
+#[tokio::test]
+async fn a_part_that_anilist_calls_otherwise_is_found_from_the_plain_title() {
+    struct Nier;
+    #[async_trait]
+    impl MetadataLookup for Nier {
+        async fn search_titles(
+            &self,
+            titles: &[String],
+        ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+            let show = |id, title: &str| CandidateShow {
+                anilist_id: AnilistId(id),
+                title_english: Some(title.into()),
+                ..starlight(&[])
+            };
+            Ok(titles
+                .iter()
+                .map(|title| match title.as_str() {
+                    "NieR Automata Ver1.1a" => vec![
+                        show(145665, "NieR:Automata Ver1.1a"),
+                        show(167420, "NieR:Automata Ver1.1a Cour 2"),
+                    ],
+                    _ => vec![],
+                })
+                .collect())
+        }
+
+        async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
+            assert_eq!(id, AnilistId(145665));
+            Ok(vec![RelatedShow {
+                anilist_id: AnilistId(167420),
+                relation: "SEQUEL".into(),
+                format: Some("TV".into()),
+            }])
+        }
+    }
+
+    let (tmp, db, service) = library_of(&[
+        "Anime/NieR Automata Ver1.1a/NieR Automata Ver1.1a",
+        "Anime/NieR Automata Ver1.1a/NieR Automata Ver1.1a Part 2",
+    ])
+    .await;
+    service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    service.scan_all(Some(&Nier), None).await.unwrap();
+    assert!(service.unmatched_groups().await.unwrap().is_empty());
+    for show in [145665, 167420] {
+        let files = db.local_files_for_show(AnilistId(show)).await.unwrap();
+        assert_eq!(files.len(), 1, "{show}");
+    }
+}
+
 #[tokio::test]
 async fn a_synonym_that_names_the_season_is_not_followed_further() {
     struct Synonym;
