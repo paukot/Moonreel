@@ -11,10 +11,10 @@ import { PosterCard, PosterCardSkeleton, PosterGridSkeleton } from './PosterCard
 const TITLE = 'The Lighthouse at Low Tide';
 const card = () => screen.getByRole('button', { name: TITLE });
 
-it.each(['default', 'large'] as const)('is one button, named by the title: %s', async (size) => {
+it('is one button, named by the title', async () => {
   const onClick = vi.fn();
   const user = userEvent.setup();
-  render(<PosterCard size={size} title={TITLE} facts="Ep 7" image={{ src: '/art.svg' }} onClick={onClick} />);
+  render(<PosterCard title={TITLE} facts="Ep 7" image={{ src: '/art.svg' }} onClick={onClick} />);
 
   await user.tab();
   await user.keyboard('{Enter}');

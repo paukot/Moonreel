@@ -37,8 +37,8 @@ pub struct ShowCard {
 #[ts(export)]
 pub struct NextEpisode {
     pub episode: EpisodeNumber,
-    /// Whether there is a file of it.
-    pub on_disk: bool,
+    /// A file of it on this computer. None while there is none.
+    pub file_id: Option<i64>,
     /// 0 for an episode that was not started.
     pub position: f64,
     pub duration: Option<f64>,
@@ -82,7 +82,7 @@ impl Catalog {
             .zip(next)
             .map(|((card, show), up_next)| {
                 let next = up_next.next.map(|next| NextEpisode {
-                    on_disk: on_disk.contains(&(card.id, next.episode.clone())),
+                    file_id: on_disk.get(&(card.id, next.episode.clone())).copied(),
                     episode: next.episode,
                     position: next.seconds,
                     duration: next.duration,

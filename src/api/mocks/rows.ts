@@ -24,10 +24,10 @@ const HOUR_S = 60 * 60;
 const DAY_S = 24 * HOUR_S;
 
 /** Shows with files, by how many, and those on a list. */
-const ON_DISK: Record<number, number> = { 1: 4, 2: 5, 5: 12, 33: 12 };
-const ON_LIST: Record<number, LibraryStatus> = { 1: 'watching', 2: 'watching', 4: 'watching', 5: 'planning' };
+export const ON_DISK: Record<number, number> = { 1: 4, 2: 5, 5: 12, 33: 12 };
+const ON_LIST: Record<number, LibraryStatus> = { 5: 'planning', 33: 'watching', 34: 'completed', 35: 'completed' };
 
-const cardOf = (show: ShowCard['show'], more: Partial<ShowCard> = {}): ShowCard => {
+export const cardOf = (show: ShowCard['show'], more: Partial<ShowCard> = {}): ShowCard => {
   const files = ON_DISK[show.anilist_id];
   return {
     show,
@@ -43,7 +43,14 @@ const cardOf = (show: ShowCard['show'], more: Partial<ShowCard> = {}): ShowCard 
         }
       : null,
     status: ON_LIST[show.anilist_id] ?? null,
-    next: { episode: '1', on_disk: Boolean(files), position: 0, duration: null, mode: null, new: false },
+    next: {
+      episode: '1',
+      file_id: files ? show.anilist_id * 100 + 1 : null,
+      position: 0,
+      duration: null,
+      mode: null,
+      new: false,
+    },
     airing: null,
     ...more,
   };
@@ -57,13 +64,7 @@ export const showCardFixture = (anilist: number, more?: Partial<ShowCard>): Show
 
 const cards = (...ids: number[]) => ids.map((id) => showCardFixture(id));
 
-const continued = (): ShowCard[] =>
-  continueFixture().map(({ show, episode, position, duration, mode, new: isNew, awaited }) =>
-    cardOf(show, {
-      next: episode === null ? null : { episode, on_disk: true, position, duration, mode, new: isNew },
-      airing: awaited,
-    }),
-  );
+export const continuedFixture = (): ShowCard[] => continueFixture().map(({ show, ...more }) => cardOf(show, more));
 
 const today = (id: number, episode: number, inSeconds: number) =>
   showCardFixture(id, { airing: { episode, at: Math.floor(Date.now() / 1000) + inSeconds } });
@@ -75,15 +76,22 @@ function rowOf(id: RowId): { shows: ShowCard[]; asked: boolean } {
   if (id.startsWith('genre:')) return { shows: cards(33, 34, 36, 37, 47, 48), asked: true };
   switch (id) {
     case 'continue':
-      return { shows: continued(), asked: false };
+      return { shows: continuedFixture(), asked: false };
     case 'up_next':
-      return { shows: cards(33), asked: false };
+      return {
+        shows: [
+          showCardFixture(33, {
+            next: { episode: '12', file_id: 3312, position: 0, duration: null, mode: 'sub', new: false },
+          }),
+        ],
+        asked: false,
+      };
     case 'new_on_disk':
       return { shows: cards(5, 2, 1, 33), asked: false };
     case 'ready_to_start':
       return { shows: cards(5), asked: false };
     case 'rewatch':
-      return { shows: cards(34, 35, 37), asked: false };
+      return { shows: cards(34, 35), asked: false };
     case 'trending':
       return { shows: listing('trending'), asked: true };
     case 'top10':
@@ -194,7 +202,6 @@ export const characterFixture = (id: number): CharacterPage => ({
 });
 
 export const rowsMock = () => ({
-  catalog_rows: ({ ids }: Record<string, unknown>) => (ids as RowId[]).map(rowFixture),
   catalog_taste: (): CatalogTaste => ({ because: [homeShowFixture(1)], genres: ['Drama', 'Mystery', 'Fantasy'] }),
   catalog_schedule: ({ from, to }: Record<string, unknown>) => scheduleFixture(Number(from), Number(to)),
   catalog_filters: () => filtersFixture,

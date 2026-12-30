@@ -308,7 +308,7 @@ npm run perf                    # about a minute; -- --starts N for more or fewe
 `scripts/perf.mjs` fills the database of a built app with the 2,000 shows of the scenario
 `large` (`src/api/mocks/large.ts`), gives it pictures and a mock AniList, and starts it off
 the screen, 1280×800, with [the driver](#the-flows). It takes the median time of several
-starts, scrolls Home, a row, the grid of My Library and a long list at 3,000 px a second for
+starts, scrolls Home, its longest row, the grid of My Library and a long list at 3,000 px a second for
 five seconds each, and prints a table. The machine should have little else to do meanwhile.
 
 Only a budget that counts something is **gated**: the script ends with an error when one is
@@ -318,8 +318,8 @@ not met. A time or an amount of memory depends on the machine, and is for a pers
 |---|---|---|
 | Home, first content from the cache | 1.0 s on a laptop, 2.5 s on a Steam Deck | `npm run perf` |
 | Home, usable | 2 s, 4 s | `npm run perf` |
-| Scrolling a row or a grid of 2,000 | 95 % of the frames under 20 ms (33 ms on a Deck), none over 100 ms | `npm run perf` |
-| A preview card, once there is one | Opens on the frame after its delay; only `transform` and `opacity` change | By hand |
+| Scrolling Home, its longest row, a grid of 2,000 and a list | 95 % of the frames under 20 ms (33 ms on a Deck), none over 100 ms | `npm run perf` |
+| A preview card | Opens on the frame after its delay; only `transform` and `opacity` change | By hand |
 | Commands before Home's first content | At most 3 | `HomeScreen.test.tsx` |
 | Commands for a card, or asked for by scrolling | None | `HomeScreen.test.tsx`; `npm run perf`, **gated** |
 | Requests to AniList to open Home | At most 4 cold, and none within the lifetime of the cache, both **gated** | `npm run perf` |
@@ -336,24 +336,26 @@ laptop.
 
 | Measure | Result | |
 |---|---|---|
-| Home, first content from the cache | 469 ms | Met |
-| Home, usable | 558 ms | Met |
-| Scrolling Home | 99 % of the frames under 20 ms, the longest 20 ms | Met |
-| Scrolling a row of 2,000 | 87 %, the longest 29 ms | **Over** |
-| Scrolling a grid of 2,000 | 96 %, the longest 34 ms | Met |
-| Scrolling a list of 1,840 | 99 %, the longest 23 ms | Met |
+| Home, first content from the cache | 236 ms | Met |
+| Home, usable | 394 ms | Met |
+| Scrolling Home | 96 % of the frames under 20 ms, the longest 49 ms | Met |
+| Scrolling its longest row | 82 %, the longest 50 ms | **Over** |
+| Scrolling a grid of 2,000 | 99 %, the longest 20 ms | Met |
+| Scrolling a list of 1,840 | 100 %, the longest 20 ms | Met |
 | Commands asked for by scrolling | 0 | Met |
 | Requests to AniList, cold | 3 | Met |
 | Requests to AniList within the lifetime of the cache | 0 | Met |
-| Memory, Home open | 411 MB | **Over** |
-| Memory, a grid of 2,000 | 753 MB | **Over** |
-| Processor with nothing playing | 1.7 %; 0.1 % in another run | See below |
+| Memory, Home open | 425 MB | **Over** |
+| Memory, a grid of 2,000 | 652 MB | **Over** |
+| Processor with nothing playing | 0.2 %; 1.7 % in an earlier run | See below |
 
 What is known of those over budget:
 
-- **The row.** The cost is in pictures seen for the first time, together with the soft edge
-  that `DESIGN.md` gives a row. Without pictures every frame is in time; without the edge 93
-  to 99 % are, and 98 to 100 % once the pictures are known. Runs differ, from 86 to 99 %.
+- **The row.** It was taken apart when Home had one row of 2,000 posters: the cost was in
+  pictures seen for the first time, together with the soft edge that `DESIGN.md` gives a row.
+  Without pictures every frame was in time; without the edge 93 to 99 % were, and 98 to 100 %
+  once the pictures were known. Runs differed, from 86 to 99 %. The rows of today have the
+  same edge; what they cost apart from it has not been measured.
 - **Memory.** An app with an empty database already takes 319 MB: the page 158, the app 129
   and the WebView's network process 32. In the grid the page grows to a level and stays
   there, and gives most of it back when the grid is left ([G87](17-decisions.md)).

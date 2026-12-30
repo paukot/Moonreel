@@ -29,12 +29,11 @@ import {
   localAvailabilityQuery,
   localRootsQuery,
   localUnmatchedQuery,
-  useAddLibraryRoot,
   useMatchLocalGroup,
   usePurgeMissingFiles,
   useRemoveLibraryRoot,
-  useScanLocalLibrary,
 } from '../../features/local/queries';
+import { useAddFolder } from '../../features/local/useAddFolder';
 import { useScanStore } from '../../features/local/scanStore';
 
 type LibraryTab = 'all' | 'tv' | 'movies' | 'ova' | 'unmatched';
@@ -50,9 +49,8 @@ export function LocalLibraryScreen() {
   const availability = useQuery(localAvailabilityQuery);
   const unmatched = useQuery(localUnmatchedQuery);
 
-  const scan = useScanLocalLibrary();
   const scanProgress = useScanStore((state) => state.progress);
-  const addRoot = useAddLibraryRoot();
+  const folder = useAddFolder();
   const removeRoot = useRemoveLibraryRoot();
   const purgeMissing = usePurgeMissingFiles();
 
@@ -68,29 +66,6 @@ export function LocalLibraryScreen() {
     }
     return { shows: all.length, episodes, totalBytes, missingCount };
   }, [availability.data]);
-
-  const handleScan = () => {
-    scan.mutate(undefined, {
-      onSuccess: (summary) => {
-        showToast({
-          level: 'success',
-          message: t('scan_done', {
-            files: summary.files_found,
-            groups: summary.groups_total,
-            matched: summary.groups_matched,
-          }),
-        });
-      },
-    });
-  };
-
-  const handleAddFolder = () => {
-    addRoot.mutate(undefined, {
-      onSuccess: (added) => {
-        if (added) handleScan();
-      },
-    });
-  };
 
   const items = useMemo(() => {
     const all = availability.data ?? [];
@@ -126,12 +101,12 @@ export function LocalLibraryScreen() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <ScreenHeading>{t('title')}</ScreenHeading>
         <div className="flex flex-wrap items-center gap-2">
-          <Button icon={<FolderPlus />} loading={addRoot.isPending} onClick={handleAddFolder}>
+          <Button icon={<FolderPlus />} loading={folder.adding} onClick={folder.add}>
             {t('add_folder')}
           </Button>
           {hasRoots && (
-            <Button variant="primary" icon={<RefreshCw />} loading={scan.isPending} onClick={handleScan}>
-              {scan.isPending ? t('scanning') : t('scan')}
+            <Button variant="primary" icon={<RefreshCw />} loading={folder.scanning} onClick={folder.scan}>
+              {folder.scanning ? t('scanning') : t('scan')}
             </Button>
           )}
         </div>
@@ -211,7 +186,7 @@ export function LocalLibraryScreen() {
         <EmptyState
           message={t('no_folders')}
           action={
-            <Button variant="primary" icon={<FolderPlus />} onClick={handleAddFolder}>
+            <Button variant="primary" icon={<FolderPlus />} onClick={folder.add}>
               {t('add_folder')}
             </Button>
           }

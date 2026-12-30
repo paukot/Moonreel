@@ -305,6 +305,22 @@ async fn each_key_of_the_screen_takes_its_values_and_refuses_others() {
                 choice(&["search", "downloads"]),
             ),
         ),
+        (
+            "home.rows",
+            (
+                vec![
+                    json!([]),
+                    json!([{"row": "season", "shown": true}, {"row": "top10", "shown": false}]),
+                ],
+                vec![
+                    json!("season"),
+                    json!(["season"]),
+                    json!([{"row": "season"}]),
+                    json!([{"row": "watchlist", "shown": true}]),
+                    json!([{"row": "season", "shown": true}, {"row": "season", "shown": false}]),
+                ],
+            ),
+        ),
         ("search.exact", switch()),
         ("search.remember", switch()),
         (

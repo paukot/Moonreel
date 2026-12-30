@@ -164,7 +164,7 @@ the rectangles from the page.
 
 **Arrow keys do not use it.** With a keyboard, Tab and Shift+Tab move between controls,
 and the arrow keys do what the focused control does with them: move inside a menu, a
-tab bar, a radio group or a slider.
+tab bar, a radio group, a slider or a row of cards.
 
 ### Choosing the next element
 
@@ -202,7 +202,8 @@ element that gets the focus is scrolled into view.
 
 - **No sections and no policies.** Every control is a candidate for every direction;
   there is no `grid`, `row` or `column` that would keep a move inside a rail or a list.
-- **No memory.** A rail does not remember the card that was focused in it.
+- **No memory.** A row remembers its card for the Tab key and for Back, but a direction goes
+  by geometry alone.
 - **Not for the keyboard**, as said above.
 - **No bump** when there is nowhere to go.
 - **Virtual lists** keep to what is drawn: a row that is not rendered cannot be reached
@@ -278,6 +279,9 @@ is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list on the Watchlist |
 | `Ctrl+,` | Settings |
 | `Alt+Left`, `Alt+Right`, the mouse's back and forward buttons | History back, forward. The keys not while a text field has focus: there, Alt and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
+| `Left`, `Right`, `Home`, `End` on a card of a row | The card before or after it, the first, the last |
+| `I` on a card of Home | Its preview, which then has the focus; the quick view where there are no previews |
+| `Menu`, `Shift+F10` on a card | Its menu |
 | `F11` | Full screen |
 | `Ctrl+Q` | Quit. What was typed into a setting is written first |
 

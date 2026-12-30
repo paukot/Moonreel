@@ -354,7 +354,7 @@ impl Catalog {
         let next = next.into_iter().filter_map(|show| {
             let episode = show.next?.episode;
             on_disk
-                .contains(&(show.anilist_id, episode))
+                .contains_key(&(show.anilist_id, episode))
                 .then_some(show.anilist_id)
         });
         Ok(next.collect())

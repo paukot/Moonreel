@@ -4,15 +4,15 @@
 
 use moonreel_catalog::anilist::Priority;
 use moonreel_catalog::{
-    CatalogHome, CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, HomeLocal,
-    LibraryState, Rematch, RowId, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
+    CatalogHome, CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, LibraryState,
+    Rematch, RowId, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
 };
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, WantedShow,
 };
 use moonreel_player::rules;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
 
@@ -61,36 +61,22 @@ pub struct CatalogEpisode {
     resume_at: Option<f64>,
 }
 
-/// Which half of Home is asked for. They fail apart: AniList being away must not take
-/// Continue watching with it.
-#[derive(Debug, Clone, Copy, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum HomePart {
-    Local,
-    Listings,
-}
-
-#[derive(Debug, Serialize, TS)]
-#[ts(export)]
-#[serde(untagged)]
-pub enum Home {
-    Local(HomeLocal),
-    Listings(CatalogHome),
-}
-
-/// From the database. With `refresh`, AniList is asked first for the old lists.
-pub async fn home(state: &AppState, part: HomePart, refresh: bool) -> Result<Home, CommandError> {
+/// From the database. With `refresh`, AniList is asked first for the old ones.
+pub async fn rows(
+    state: &AppState,
+    ids: &[RowId],
+    refresh: bool,
+    background: bool,
+) -> Result<Vec<CatalogRow>, CommandError> {
     let catalog = state.catalog()?;
-    Ok(match part {
-        HomePart::Local => Home::Local(catalog.local_home().await?),
-        HomePart::Listings => {
-            if refresh {
-                catalog.refresh_home().await?;
-            }
-            Home::Listings(catalog.home().await?)
-        }
-    })
+    if refresh {
+        let priority = match background {
+            true => Priority::Background,
+            false => Priority::Visible,
+        };
+        catalog.refresh_rows(ids, priority).await?;
+    }
+    Ok(catalog.rows(ids).await?)
 }
 
 /// From the database. With `refresh`, AniList is asked first for what is old.
@@ -190,14 +176,21 @@ pub async fn catalog_show(
     guarded(self::show(&state, show, refresh.unwrap_or(false))).await
 }
 
-/// Home: with `local` what is on this computer, with `listings` the trending and season lists.
+/// The trending and season lists as they are known. With `refresh`, AniList is asked first for
+/// the old ones.
 #[tauri::command]
 pub async fn catalog_home(
     state: State<'_, AppState>,
-    part: HomePart,
     refresh: Option<bool>,
-) -> Result<Home, CommandError> {
-    guarded(home(&state, part, refresh.unwrap_or(false))).await
+) -> Result<CatalogHome, CommandError> {
+    guarded(async {
+        let catalog = state.catalog()?;
+        if refresh.unwrap_or(false) {
+            catalog.refresh_home().await?;
+        }
+        Ok(catalog.home().await?)
+    })
+    .await
 }
 
 /// These rows of Home, as they are known. With `refresh`, AniList is asked first for the old ones,
@@ -209,18 +202,8 @@ pub async fn catalog_rows(
     refresh: Option<bool>,
     background: Option<bool>,
 ) -> Result<Vec<CatalogRow>, CommandError> {
-    guarded(async {
-        let catalog = state.catalog()?;
-        if refresh.unwrap_or(false) {
-            let priority = match background {
-                Some(true) => Priority::Background,
-                _ => Priority::Visible,
-            };
-            catalog.refresh_rows(&ids, priority).await?;
-        }
-        Ok(catalog.rows(&ids).await?)
-    })
-    .await
+    let (refresh, background) = (refresh.unwrap_or(false), background.unwrap_or(false));
+    guarded(rows(&state, &ids, refresh, background)).await
 }
 
 /// Which shows and genres the rows about the user's taste can be of.

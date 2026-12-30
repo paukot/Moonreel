@@ -14,7 +14,7 @@ use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use common::{World, fallback_result, media, stored_show};
-use moonreel_catalog::Catalog;
+use moonreel_catalog::{Catalog, RowId};
 
 async fn sat(world: &World, id: u32, number: &str, started_at: i64) {
     let event = HistoryEvent {
@@ -285,11 +285,11 @@ async fn imported_from_a_file(world: &World) {
     world.database.import_library(&file, now).await.unwrap();
 }
 
-/// The shows that the Watching list, the two rails of Home that are this computer's, and the
-/// history show.
+/// The shows that the Watching list, Continue watching, the planned ones and the history show.
 async fn shown(catalog: &Catalog) -> (u32, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>) {
     let list = catalog.library(LibraryStatus::Watching).await.unwrap();
-    let home = catalog.local_home().await.unwrap();
+    let continued = &catalog.rows(&[RowId::Continue]).await.unwrap()[0];
+    let planned = catalog.library(LibraryStatus::Planning).await.unwrap();
     let history = catalog.history(None, 10).await.unwrap();
     (
         list.counts.watching,
@@ -297,11 +297,16 @@ async fn shown(catalog: &Catalog) -> (u32, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32
             .iter()
             .map(|item| item.show.anilist_id.0)
             .collect(),
-        home.continue_watching
+        continued
+            .shows
             .iter()
             .map(|card| card.show.anilist_id.0)
             .collect(),
-        home.planned.iter().map(|show| show.anilist_id.0).collect(),
+        planned
+            .entries
+            .iter()
+            .map(|item| item.show.anilist_id.0)
+            .collect(),
         history
             .items
             .iter()

@@ -2,16 +2,16 @@
 
 use std::path::Path;
 
+use moonreel_catalog::RowId;
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow, WantedShow,
 };
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{Guess, LibraryRules, LibraryStatus, Position, ShowData, StoredSource};
+use moonreel_storage::{Guess, LibraryRules, Position, ShowData, StoredSource};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
-use super::HomePart;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::state::AppState;
@@ -275,39 +275,42 @@ fn home_lists_what_is_on_this_computer_without_anilist() {
     let now = moonreel_common::time::unix_now();
     let episode = EpisodeNumber("2".into());
     block_on(database.put_position(SHOW, &episode, position, now)).unwrap();
-    let planned = AnilistId(9);
-    block_on(database.set_library_status(planned, LibraryStatus::Planning, now)).unwrap();
 
-    let home = block_on(super::home(&state, HomePart::Local, false)).unwrap();
+    let rows = block_on(super::rows(&state, &[RowId::Continue], false, false)).unwrap();
 
-    let home = serde_json::to_value(home).unwrap();
     assert_eq!(
-        home["continue_watching"],
+        serde_json::to_value(rows).unwrap(),
         json!([{
-            "show": { "anilist_id": 7, "title": "Lantern", "info": null },
-            "episode": "2",
-            "position": 400.0,
-            "duration": 1000.0,
-            "mode": "sub",
-            "new": false,
-            "listed": true,
-            "awaited": null,
+            "id": "continue",
+            "shows": [{
+                "show": { "anilist_id": 7, "title": "Lantern", "info": null },
+                "availability": null,
+                "status": null,
+                "next": {
+                    "episode": "2",
+                    "file_id": null,
+                    "position": 400.0,
+                    "duration": 1000.0,
+                    "mode": "sub",
+                    "new": false,
+                },
+                "airing": null,
+            }],
+            "fetched_at": null,
+            "stale": false,
         }])
-    );
-    assert_eq!(
-        home["planned"],
-        json!([{ "anilist_id": 9, "title": "", "info": null }])
     );
 }
 
 #[test]
-fn a_listing_that_cannot_be_fetched_leaves_the_local_half() {
+fn a_row_that_cannot_be_fetched_leaves_what_is_known_of_the_others() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
 
-    let asked = block_on(super::home(&state, HomePart::Listings, true));
-    let local = block_on(super::home(&state, HomePart::Local, false));
+    let ids = [RowId::Continue, RowId::Season];
+    let asked = block_on(super::rows(&state, &ids, true, false));
+    let known = block_on(super::rows(&state, &ids, false, false));
 
     assert_eq!(asked.unwrap_err().code, "catalog.network");
-    assert!(local.is_ok());
+    assert_eq!(known.unwrap().len(), 2);
 }

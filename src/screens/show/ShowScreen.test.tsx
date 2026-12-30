@@ -93,9 +93,9 @@ it('shows local episodes, tags, extras, and Reveal in folder for a matched local
 it('shows an empty local-files prompt with Manage folders action for a show not on disk', async () => {
   installMocks();
   const user = userEvent.setup();
-  const router = openApp('/show/1');
+  const router = openApp('/show/21');
 
-  await title('The Lantern Keeper');
+  await title('Tide Tables');
   expect(await screen.findByText('No local video files matched to this show yet.')).toBeTruthy();
   await expectAccessible();
 

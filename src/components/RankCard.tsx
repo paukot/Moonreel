@@ -19,7 +19,7 @@ function Poster({ children }: { children: ReactNode }) {
 }
 
 /** A poster with its place in a list of the best before it. It is as wide as its place. */
-export function RankCard({ rank, ...card }: Omit<PosterCardProps, 'size'> & { rank: number }) {
+export function RankCard({ rank, ...card }: PosterCardProps & { rank: number }) {
   return (
     <div className="relative w-full">
       {/* Said in the name of the card. A press on it is one on the card. */}

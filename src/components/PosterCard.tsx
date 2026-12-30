@@ -21,16 +21,9 @@ import { Tooltip } from './ui/Tooltip';
  */
 const WORDS =
   'flex w-full flex-col gap-1 px-1 pt-2 pb-1 min-h-[calc(2lh+--spacing(8))] controller:min-h-[calc(2lh+--spacing(9))]';
-const titles = { default: 'text-label', large: 'text-body-lg' };
-const widths = {
-  default: 'w-37 xl:w-44 2xl:w-52 min-[2000px]:w-58 controller:w-46 controller:2xl:w-56',
-  large: 'w-46 xl:w-52 2xl:w-60 min-[2000px]:w-66',
-};
+const WIDTH = 'w-37 xl:w-44 2xl:w-52 min-[2000px]:w-58 controller:w-46 controller:2xl:w-56';
 /** The same. A controller's cards need no other picture, except in a window too small for a sofa. */
-const pictures: Record<keyof typeof widths, PictureWidth> = {
-  default: { base: 37, xl: 44, '2xl': 52, wide: 58 },
-  large: { base: 46, xl: 52, '2xl': 60, wide: 66 },
-};
+const PICTURE: PictureWidth = { base: 37, xl: 44, '2xl': 52, wide: 58 };
 
 export interface PosterCardProps {
   /** The show's title: data, never translated. */
@@ -42,7 +35,6 @@ export interface PosterCardProps {
   image?: PictureSource;
   /** AniList's colour of the poster, behind it while it loads. */
   color?: string;
-  size?: keyof typeof widths;
   /** AniList's score as it is written, such as "★ 8.1". Stands at the end of the facts. */
   score?: string;
   /** The list the show is on, as a mark in the corner of the poster. */
@@ -67,7 +59,6 @@ export function PosterCard({
   facts: said,
   image,
   color,
-  size = 'default',
   score,
   status,
   rank,
@@ -79,7 +70,7 @@ export function PosterCard({
   const id = useId();
   const place = use(CardPlace);
   // A row or a grid says how wide its cards are. Any other list leaves it to them.
-  const width = place ? 'w-full' : widths[size];
+  const width = place ? 'w-full' : WIDTH;
   const facts = typeof said === 'string' ? [said] : (said ?? []);
   // The card is in the title's language; what the interface says on it is not.
   const own = lang && i18n.language;
@@ -124,7 +115,7 @@ export function PosterCard({
           {shown ? (
             <Picture
               image={shown}
-              width={place?.width ?? pictures[size]}
+              width={place?.width ?? PICTURE}
               alt={title}
               className="size-full"
               onFail={() => setFailed(shown.src)}
@@ -162,7 +153,7 @@ export function PosterCard({
             />
           )}
         </span>
-        <span className={cn(WORDS, titles[size])}>
+        <span className={cn(WORDS, 'text-label')}>
           <span id={`${id}-title`} className="line-clamp-2 wrap-anywhere group-hover:underline">
             {title}
           </span>
@@ -205,11 +196,11 @@ export function PosterCard({
   );
 }
 
-export function PosterCardSkeleton({ size = 'default' }: { size?: keyof typeof widths }) {
+export function PosterCardSkeleton() {
   return (
-    <div className={use(CardPlace) ? 'w-full' : widths[size]}>
+    <div className={use(CardPlace) ? 'w-full' : WIDTH}>
       <Skeleton className="aspect-2/3 w-full rounded-lg" />
-      <div className={cn(WORDS, titles[size])}>
+      <div className={cn(WORDS, 'text-label')}>
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-3 w-1/2" />
       </div>

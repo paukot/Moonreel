@@ -8,7 +8,6 @@ import { loadWords, startI18n } from '../app/i18n';
 import { useBarStore } from '../components/barStore';
 import { useRailStore } from '../components/railStore';
 import { usePreviewStore } from '../components/ui/previewStore';
-import { useHomeStore } from '../features/home/home';
 import { useLibraryStore } from '../features/library/store';
 import { usePlayerStore } from '../features/player/store';
 import { useShowStore } from '../features/show/store';
@@ -52,7 +51,6 @@ afterEach(() => {
   useBannerStore.setState(useBannerStore.getInitialState(), true);
   useShowStore.setState(useShowStore.getInitialState(), true);
   useConnectionStore.setState(useConnectionStore.getInitialState(), true);
-  useHomeStore.setState(useHomeStore.getInitialState(), true);
   useBarStore.setState(useBarStore.getInitialState(), true);
   useRailStore.setState(useRailStore.getInitialState(), true);
   usePreviewStore.setState(usePreviewStore.getInitialState(), true);

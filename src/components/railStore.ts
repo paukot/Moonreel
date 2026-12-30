@@ -11,7 +11,5 @@ export interface RailPlace {
 
 /** How each rail of each visit was left, so that Back finds it so. */
 export const useRailStore = create<{
-  /** In pixels. */
-  left: Record<string, number>;
   places: Record<string, RailPlace>;
-}>(() => ({ left: {}, places: {} }));
+}>(() => ({ places: {} }));

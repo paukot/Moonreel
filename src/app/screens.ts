@@ -19,7 +19,7 @@ const showScreen = async () => (await import('../screens/show/ShowScreen')).Show
 
 /** Those with the bar of the app around them. */
 export const SHELL_SCREENS: readonly Screen[] = [
-  { path: '/', words: ['home'], load: async () => HomeScreen },
+  { path: '/', words: ['home', 'library'], load: async () => HomeScreen },
   {
     path: '/library',
     words: ['home'],
@@ -55,7 +55,7 @@ export const SHELL_SCREENS: readonly Screen[] = [
   },
   {
     path: '/settings/:page?',
-    words: ['settings', 'setup', 'history'],
+    words: ['settings', 'setup', 'history', 'home'],
     load: async () => (await import('../screens/settings/SettingsScreen')).SettingsScreen,
   },
 ];

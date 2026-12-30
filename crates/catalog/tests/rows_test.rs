@@ -116,7 +116,7 @@ async fn the_rows_of_anilist_are_asked_for_together_and_not_again_while_fresh() 
     // Each card says what this computer has of the show.
     let of_season = &rows[3].shows[0];
     assert_eq!(of_season.availability.unwrap().episode_count, 1);
-    assert!(of_season.next.as_ref().unwrap().on_disk);
+    assert!(of_season.next.as_ref().unwrap().file_id.is_some());
     assert_eq!(rows[2].shows[0].availability, None);
     assert_eq!(rows[7].shows[1].status, Some(LibraryStatus::Planning));
 }
@@ -304,7 +304,7 @@ async fn the_rows_about_this_computer_need_no_anilist() {
         .iter()
         .find(|card| card.show.anilist_id == begun);
     let episode = card.unwrap().next.clone().unwrap();
-    assert_eq!((episode.position, episode.on_disk), (60.0, false));
+    assert_eq!((episode.position, episode.file_id), (60.0, None));
     assert!(world.queries().await.is_empty());
 }
 

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import type { DiscoverQuery } from '../../api/bindings/DiscoverQuery';
 import { CARD } from '../../components/card';
 import { LoadError } from '../../components/LoadError';
@@ -40,13 +41,25 @@ const GENRES = [
   'Thriller',
 ];
 
+const SORTS = ['trending', 'popularity', 'score', 'newest'];
+
+/** What it begins with can be named in the address, which a row of Home does (docs/02, Discover). */
 export function DiscoverScreen() {
+  const [asked] = useSearchParams();
+  return <Discover key={asked.toString()} asked={asked} />;
+}
+
+function Discover({ asked }: { asked: URLSearchParams }) {
   const { t } = useTranslation(['local', 'nav', 'show']);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [genre, setGenre] = useState('');
+  const askedGenre = asked.get('genre') ?? '';
+  const askedSort = asked.get('sort') ?? '';
+  const [genre, setGenre] = useState(askedGenre);
+  // AniList may have one that is not among them.
+  const genres = !askedGenre || GENRES.includes(askedGenre) ? GENRES : [...GENRES, askedGenre];
   const [format, setFormat] = useState('');
-  const [sort, setSort] = useState('trending');
+  const [sort, setSort] = useState(SORTS.includes(askedSort) ? askedSort : 'trending');
   const [page, setPage] = useState(1);
 
   // Debounce search typing so we do not burn AniList's rate limit on every keystroke.
@@ -103,7 +116,7 @@ export function DiscoverScreen() {
               setGenre(next);
               setPage(1);
             }}
-            options={[{ value: '', label: t('discover.all_genres') }, ...GENRES.map((g) => ({ value: g, label: g }))]}
+            options={[{ value: '', label: t('discover.all_genres') }, ...genres.map((g) => ({ value: g, label: g }))]}
           />
         </div>
         <div className="w-40">

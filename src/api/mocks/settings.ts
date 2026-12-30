@@ -15,6 +15,7 @@ export const settingsFixture: Settings = {
   'ui.gamepad_glyphs': 'auto',
   'ui.reduce_motion': 'system',
   'ui.start_screen': 'home',
+  'home.rows': [],
   'search.exact': false,
   'search.remember': true,
   'playback.default_backend': 'embedded',
@@ -77,7 +78,7 @@ function pageOf(key: keyof Settings): string {
   const [prefix] = key.split('.');
   if (key.startsWith('playback.embedded_')) return 'players';
   if (key === 'notifications.new_episodes') return 'library';
-  if (prefix === 'ui' || prefix === 'search') return 'general';
+  if (prefix === 'ui' || prefix === 'home' || prefix === 'search') return 'general';
   if (prefix === 'network' || prefix === 'storage') return 'advanced';
   return prefix ?? '';
 }

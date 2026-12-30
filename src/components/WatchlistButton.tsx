@@ -47,7 +47,7 @@ export function WatchlistButton({
   /** The show's title, named when it is asked whether to remove it. */
   title: string;
   /** Null for a show that is on no list. */
-  entry: LibraryState | null;
+  entry: Pick<LibraryState, 'status'> | null;
   onStatus: (status: LibraryStatus) => void;
   onRemove: (forgetProgress: boolean) => void;
   /** Opens "Score and dates". */

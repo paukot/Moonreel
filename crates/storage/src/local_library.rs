@@ -599,23 +599,24 @@ impl Database {
         Ok(ids.into_iter().map(AnilistId).collect())
     }
 
-    /// The episodes of these shows that have a file. A film has none by number and counts as
-    /// its first.
+    /// The episodes of these shows that have a file, with the first one of each. A film has none
+    /// by number and counts as its first.
     pub async fn episodes_on_disk(
         &self,
         ids: &[AnilistId],
-    ) -> Result<HashSet<(AnilistId, EpisodeNumber)>, StorageError> {
-        let rows: Vec<(u32, String)> = sqlx::query_as(
-            "SELECT DISTINCT anilist_id, coalesce(episode, '1') FROM local_files
+    ) -> Result<HashMap<(AnilistId, EpisodeNumber), i64>, StorageError> {
+        let rows: Vec<(u32, String, i64)> = sqlx::query_as(
+            "SELECT anilist_id, coalesce(episode, '1'), min(id) FROM local_files
              WHERE anilist_id IN (SELECT value FROM json_each(?))
-               AND NOT missing AND kind <> 'extra'",
+               AND NOT missing AND kind <> 'extra'
+             GROUP BY 1, 2",
         )
         .bind(id_list(ids))
         .fetch_all(self.reader())
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(id, episode)| (AnilistId(id), EpisodeNumber(episode)))
+            .map(|(id, episode, file)| ((AnilistId(id), EpisodeNumber(episode)), file))
             .collect())
     }
 

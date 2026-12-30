@@ -12,7 +12,6 @@ import { EpisodeRow } from '../../components/EpisodeRow';
 import { LoadError } from '../../components/LoadError';
 import { ResumePrompt } from '../../components/ResumePrompt';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
-import { Rail } from '../../components/Rail';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
@@ -45,7 +44,6 @@ import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { ListRow } from '../../components/ui/ListRow';
 import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
-import { WideCard, WideCardSkeleton } from '../../components/WideCard';
 import { WhatsNew } from '../../components/WhatsNew';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
@@ -127,7 +125,6 @@ const GALLERY = 'Gallery';
 const VARIANTS = ['primary', 'secondary', 'ghost', 'danger'] as const;
 const LEVELS = ['info', 'success', 'warning', 'danger'] as const;
 const CHIPS = ['one', 'two', 'three', 'four', 'five'];
-const RAIL = Array.from({ length: 12 }, (_, at) => at);
 
 function Section({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -500,47 +497,25 @@ export function Gallery() {
         </div>
       </Section>
 
-      {(['default', 'large'] as const).map((cardSize) => (
-        <Section key={cardSize} name={`Poster card ${cardSize}`}>
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={{ src: art }} />
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={{ src: art }} progress={0.6} />
-          <PosterCard
-            size={cardSize}
-            title={data.title}
-            image={{ src: art }}
-            badge={{ icon: <Info className="size-4" />, label: data.badge }}
-          />
-          <PosterCard
-            size={cardSize}
-            title={data.title}
-            image={{ src: art }}
-            badge={{
-              icon: <Info className="size-4" />,
-              label: data.badge,
-              action: { name: data.label, onClick: () => {} },
-            }}
-          />
-          <PosterCard size={cardSize} title={data.title} facts={data.facts} />
-          <PosterCardSkeleton size={cardSize} />
-        </Section>
-      ))}
-
-      <Section name="Wide card">
-        <WideCard title={data.title} facts={data.facts} image={{ src: art }} onClick={() => {}} />
-        <WideCard title={data.title} facts={data.facts} image={{ src: art }} progress={0.6} onClick={() => {}} />
-        <WideCard title={data.title} facts={data.facts} onClick={() => {}} />
-        <WideCardSkeleton />
-      </Section>
-
-      <Section name="Rail">
-        <div className="flex w-full min-w-0 flex-col gap-6">
-          <Rail id="gallery" title={data.title} to="/dev/gallery" items={RAIL} keyOf={String}>
-            {() => <PosterCard title={data.title} facts={data.facts} image={{ src: art }} />}
-          </Rail>
-          <Rail id="gallery-empty" title={data.short} items={[]} keyOf={String} empty={data.sentence}>
-            {() => null}
-          </Rail>
-        </div>
+      <Section name="Poster card">
+        <PosterCard title={data.title} facts={data.facts} image={{ src: art }} />
+        <PosterCard title={data.title} facts={data.facts} image={{ src: art }} progress={0.6} />
+        <PosterCard
+          title={data.title}
+          image={{ src: art }}
+          badge={{ icon: <Info className="size-4" />, label: data.badge }}
+        />
+        <PosterCard
+          title={data.title}
+          image={{ src: art }}
+          badge={{
+            icon: <Info className="size-4" />,
+            label: data.badge,
+            action: { name: data.label, onClick: () => {} },
+          }}
+        />
+        <PosterCard title={data.title} facts={data.facts} />
+        <PosterCardSkeleton />
       </Section>
 
       <Cards data={data} section={(name, children) => <Section name={name}>{children}</Section>} />
@@ -574,11 +549,7 @@ export function Gallery() {
         <WatchlistButton title={data.title} entry={null} onStatus={setStatus} onRemove={() => setStatus(undefined)} />
         <WatchlistButton
           title={data.title}
-          entry={
-            status
-              ? { status, progress: 7, score: null, started_on: null, finished_on: null, rewatches: 0, notes: null }
-              : null
-          }
+          entry={status ? { status } : null}
           onStatus={setStatus}
           onRemove={() => setStatus(undefined)}
         />

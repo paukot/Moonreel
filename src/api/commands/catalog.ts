@@ -10,8 +10,6 @@ import type { DiscoverPage } from '../bindings/DiscoverPage';
 import type { DiscoverQuery } from '../bindings/DiscoverQuery';
 import type { EpisodeMetadata } from '../bindings/EpisodeMetadata';
 import type { Filters } from '../bindings/Filters';
-import type { HomeLocal } from '../bindings/HomeLocal';
-import type { HomePart } from '../bindings/HomePart';
 import type { Rematch } from '../bindings/Rematch';
 import type { RowId } from '../bindings/RowId';
 import type { ShowInfo } from '../bindings/ShowInfo';
@@ -23,24 +21,14 @@ import type { WorksSort } from '../bindings/WorksSort';
 import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
 
-/** What each part of Home answers with. */
-export interface HomeParts extends Record<HomePart, unknown> {
-  local: HomeLocal;
-  listings: CatalogHome;
-}
-
 export const catalogCommands = {
   /**
    * What is known without asking the source. With `refresh`, AniList is asked first for what is old. Rejects with
    * `engine.result_shifted` for a local ID that is gone.
    */
   catalog_show: (show: WantedShow, refresh?: boolean) => invoke<CatalogShow>('catalog_show', { show, refresh }),
-  /**
-   * With `local`, what this computer has: Continue watching and the planned shows. With `listings`, the trending and
-   * season lists, and with `refresh` AniList is asked first for the old ones.
-   */
-  catalog_home: <P extends HomePart>(part: P, refresh?: boolean) =>
-    invoke<HomeParts[P]>('catalog_home', { part, refresh }),
+  /** The trending and season lists as they are known. With `refresh`, AniList is asked first for the old ones. */
+  catalog_home: (refresh?: boolean) => invoke<CatalogHome>('catalog_home', { refresh }),
   /**
    * The named rows of Home as they are known, in the order of `ids`. With `refresh`, AniList is asked first for the old
    * ones, in as few requests as that takes, so rows are best asked for together. `background` is for rows that are not

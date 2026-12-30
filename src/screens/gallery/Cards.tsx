@@ -4,6 +4,7 @@ import { HardDrive } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
+import { Billboard, BillboardSkeleton } from '../../components/Billboard';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { LandscapeCard, LandscapeCardSkeleton } from '../../components/LandscapeCard';
 import { PagedRail } from '../../components/PagedRail';
@@ -76,17 +77,7 @@ function useQuickView(data: Data) {
       list={
         <WatchlistButton
           title={data.title}
-          entry={
-            status && {
-              status,
-              progress: 7,
-              score: null,
-              started_on: null,
-              finished_on: null,
-              rewatches: 0,
-              notes: null,
-            }
-          }
+          entry={status && { status }}
           onStatus={setStatus}
           onRemove={() => setStatus(null)}
         />
@@ -111,6 +102,41 @@ function useQuickView(data: Data) {
       setAt(one);
     },
   };
+}
+
+/** Its first show has a wide picture, the second a poster, the third neither. */
+function Boards({ data, onMore }: { data: Data; onMore: () => void }) {
+  const [at, setAt] = useState(0);
+  const [status, setStatus] = useState<LibraryStatus | null>(null);
+  const kind = kindOf(at);
+  return (
+    <div className="w-full overflow-hidden p-8 [--page-padding:--spacing(8)] [--page-top:--spacing(8)]">
+      <Billboard
+        title={kind === 'bare' ? BARE.title : data.title}
+        {...pictures(at)}
+        color="#2f4858"
+        facts={kind === 'bare' ? [] : [data.left, ...data.showFacts, data.onDisk]}
+        synopsis={kind === 'bare' ? undefined : data.synopsis}
+        action={{
+          label: data.label,
+          plays: kind !== 'bare',
+          onClick: () => showToast({ level: 'info', message: data.label }),
+        }}
+        onMore={onMore}
+        list={
+          <WatchlistButton
+            title={data.title}
+            entry={status && { status }}
+            onStatus={setStatus}
+            onRemove={() => setStatus(null)}
+          />
+        }
+        shows={[data.title, data.short, BARE.title]}
+        at={at}
+        onTurn={setAt}
+      />
+    </div>
+  );
 }
 
 export function Cards({ data, section }: { data: Data; section: (name: string, children: ReactNode) => ReactNode }) {
@@ -188,6 +214,15 @@ export function Cards({ data, section }: { data: Data; section: (name: string, c
               {one}
             </div>
           ))}
+        </>,
+      )}
+      {section(
+        'Billboard',
+        <>
+          <Boards data={data} onMore={() => quickView.open(0)} />
+          <div className="w-full">
+            <BillboardSkeleton />
+          </div>
         </>,
       )}
       {section(

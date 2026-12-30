@@ -41,7 +41,7 @@ pub use anilist::{
 pub use answers::{CatalogSchedule, CharacterPage, DiscoverPage, StaffPage, StudioPage};
 pub use cards::{NextEpisode, ShowCard};
 pub use error::CatalogError;
-pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
+pub use home::{CatalogHome, HomeList, HomeShow};
 pub use identity::{Moves, Rematch};
 pub use images::{FrameRoute, Image, ImageRoute};
 pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState};

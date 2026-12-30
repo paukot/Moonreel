@@ -11,6 +11,13 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 
 - The window can be made as small as 640 by 480, and every screen fits it. With little room the
   pages are in one Browse menu, and the settings are chosen from a list above the page.
+- A new Home. At the top stands the show you are watching if it is on your computer, and next to it
+  a few of this season, which change only when you ask. Below are rows for what is next on your
+  disk, new files, the top ten of this week, what airs today from your list, shows like those
+  you watched, your genres, sequels you have not started and shows to watch again.
+- Choose which rows Home has and in what order, under Settings, General.
+- Rest the pointer on a card of Home, or press I, to see what a show is about and play it from there.
+  More info opens the show without leaving the page, with its first episodes on your disk.
 
 ### Improved
 
@@ -26,6 +33,7 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   its link. Long rows and grids do less work while you scroll.
 - Pictures are loaded in the size they are shown at, and fade in once they are there. Home, the
   library and the watchlist open faster with many shows.
+- Continue watching shows a picture of the episode itself.
 - The show at the top of Home has its story and its picture at once. The rows of Home and the results
   of Discover are kept for an hour or longer, so opening them again needs no connection.
 - Leaving a long page of posters gives back most of the memory its pictures took.

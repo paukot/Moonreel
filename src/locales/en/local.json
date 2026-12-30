@@ -31,6 +31,8 @@
     "on_disk_episodes": "On disk · {{count}} eps",
     "on_disk_movie": "On disk · Movie"
   },
+  "episodes_on_disk_one": "{{count, number}} episode on disk",
+  "episodes_on_disk_other": "{{count, number}} episodes on disk",
   "scan_done": "Scanned {{files}} files across {{groups}} folders ({{matched}} matched).",
   "scan_progress": {
     "walking": "Scanning folders for anime files…",
@@ -80,6 +82,5 @@
     "title": "Your anime folders",
     "body": "Choose the folders where you keep your downloaded anime. Moonreel scans them strictly read-only and never renames or moves your files.",
     "skip_hint": "You can skip this for now and add folders anytime from My Library or Settings."
-  },
-  "spotlight_count": "{{current}} / {{total}}"
+  }
 }

@@ -7,12 +7,11 @@ import type { AnilistId } from '../bindings/AnilistId';
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { ClearScope } from '../bindings/ClearScope';
-import type { ContinueCard } from '../bindings/ContinueCard';
+import type { CatalogRow } from '../bindings/CatalogRow';
 import type { EpisodeNumber } from '../bindings/EpisodeNumber';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { HistoryRange } from '../bindings/HistoryRange';
-import type { HomeLocal } from '../bindings/HomeLocal';
 import type { ImportSummary } from '../bindings/ImportSummary';
 import type { LibraryExport } from '../bindings/LibraryExport';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
@@ -23,7 +22,9 @@ import type { LibraryState } from '../bindings/LibraryState';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
 import type { Rematch } from '../bindings/Rematch';
 import type { RemoveOptions } from '../bindings/RemoveOptions';
+import type { RowId } from '../bindings/RowId';
 import type { Settings } from '../bindings/Settings';
+import type { ShowCard } from '../bindings/ShowCard';
 import type { WantedShow } from '../bindings/WantedShow';
 import {
   catalogFixture,
@@ -34,6 +35,7 @@ import {
   progressFixture,
   rematchFixture,
 } from './catalog';
+import { cardOf, rowFixture } from './rows';
 
 export const recentSearchesFixture = ['lantern', 'paper harbour'];
 
@@ -127,12 +129,15 @@ function counted(marks: readonly CatalogEpisode[]) {
 }
 
 /** The card as the marks leave it: on the next episode once its own is watched, gone after the last one. */
-function movedOn(card: ContinueCard, marks: readonly CatalogEpisode[]): ContinueCard[] {
+function movedOn(card: ShowCard, marks: readonly CatalogEpisode[]): ShowCard[] {
   const watched = new Set(marks.filter((mark) => mark.watched).map((mark) => mark.episode));
-  if (card.episode === null || !watched.has(card.episode)) return [card];
-  const after = episodesFixture.slice(episodesFixture.indexOf(card.episode) + 1);
-  const next = after.find((episode) => !watched.has(episode));
-  return next === undefined ? [] : [{ ...card, episode: next, position: 0, duration: null, new: false }];
+  const { next } = card;
+  if (!next || !watched.has(next.episode)) return [card];
+  const after = episodesFixture.slice(episodesFixture.indexOf(next.episode) + 1);
+  const episode = after.find((one) => !watched.has(one));
+  return episode === undefined
+    ? []
+    : [{ ...card, next: { ...next, episode, position: 0, duration: null, new: false } }];
 }
 
 /** With null, of many shows at once. */
@@ -147,17 +152,31 @@ export function libraryMock(settings: () => Settings) {
   const hidden = new Set<AnilistId>();
   let searches = recentSearchesFixture;
 
-  const home = (): HomeLocal => ({
-    continue_watching: continueFixture()
-      .filter(({ show: { anilist_id } }) => {
-        const status = entries.get(anilist_id)?.status;
-        return !hidden.has(anilist_id) && status !== 'completed' && status !== 'dropped';
-      })
-      .flatMap((card) => movedOn(card, marks.get(card.show.anilist_id) ?? [])),
-    planned: [...entries]
-      .filter(([id, entry]) => entry.status === 'planning' && !marks.get(id)?.some((mark) => mark.watched))
-      .map(([id]) => homeShowFixture(id)),
+  const withList = (card: ShowCard): ShowCard => ({
+    ...card,
+    status: entries.get(card.show.anilist_id)?.status ?? null,
   });
+
+  /** A row of Home, with what the user has done with its shows since the start. */
+  const row = (id: RowId): CatalogRow => {
+    const found = rowFixture(id);
+    const begun = (show: AnilistId) => marks.get(show)?.some((mark) => mark.watched);
+    const shows =
+      id === 'continue'
+        ? found.shows
+            .filter(({ show: { anilist_id } }) => {
+              const status = entries.get(anilist_id)?.status;
+              return !hidden.has(anilist_id) && status !== 'completed' && status !== 'dropped';
+            })
+            .flatMap((card) => movedOn(card, marks.get(card.show.anilist_id) ?? []))
+        : id === 'ready_to_start'
+          ? [...entries]
+              .filter(([show, entry]) => entry.status === 'planning' && !begun(show))
+              .map(([show]) => cardOf(homeShowFixture(show)))
+              .filter((card) => card.availability?.has_files)
+          : found.shows;
+    return { ...found, shows: shows.map(withList) };
+  };
 
   /** What the user did with a show goes to the entry it was given. */
   const move = (from: AnilistId, to: AnilistId) => {
@@ -184,7 +203,8 @@ export function libraryMock(settings: () => Settings) {
       }
       return answer;
     },
-    catalog_home: ({ part }: Record<string, unknown>) => (part === 'local' ? home() : listingsFixture()),
+    catalog_home: () => listingsFixture(),
+    catalog_rows: ({ ids }: Record<string, unknown>) => (ids as RowId[]).map(row),
     catalog_show: ({ show }: Record<string, unknown>): CatalogShow => {
       const known = catalogFixture(show as WantedShow);
       const id = known.anilist_id;

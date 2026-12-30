@@ -69,6 +69,13 @@
         "nintendo": "Nintendo",
         "steamdeck": "Steam Deck"
       }
+    },
+    "home_rows": {
+      "title": "Home rows",
+      "note": "A row stays away while it has nothing to show.",
+      "up": "Move {{row}} up",
+      "down": "Move {{row}} down",
+      "moved": "{{row}} is now row {{place}} of {{count}}"
     }
   },
   "playback": {

@@ -25,7 +25,8 @@ const SHOWN = [
   ['history_list'],
   ['library_list'],
   ['catalog_show'],
-  ['catalog_home', 'local'],
+  ['catalog_rows'],
+  ['catalog_taste'],
   ['history_recent_searches'],
 ];
 

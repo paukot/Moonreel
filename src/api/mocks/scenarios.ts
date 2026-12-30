@@ -3,26 +3,30 @@
 // in the screen tests (docs/19, Running the interface without the host).
 import { emit } from '@tauri-apps/api/event';
 import type { Bootstrap } from '../bindings/Bootstrap';
+import type { CatalogRow } from '../bindings/CatalogRow';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { CatalogTaste } from '../bindings/CatalogTaste';
 import type { CommandError } from '../bindings/CommandError';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { DiscoverQuery } from '../bindings/DiscoverQuery';
 import type { DiscoverPage } from '../bindings/DiscoverPage';
-import type { HomeLocal } from '../bindings/HomeLocal';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
+import type { LocalAvailability } from '../bindings/LocalAvailability';
+import type { RowId } from '../bindings/RowId';
+import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
-import { catalogFixture, continueFixture, homeShowFixture, listingsFixture, showInfoFixture } from './catalog';
+import { catalogFixture, listingsFixture, showInfoFixture } from './catalog';
 import { libraryEntry } from './library';
 import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
-import { infoCard } from './rows';
+import { cardOf, infoCard, rowFixture } from './rows';
 import { licencesFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
 import { appOfferFixture, type AppUpdateScene } from './updates';
@@ -110,12 +114,33 @@ function crowded(show: WantedShow): CatalogShow {
   };
 }
 
-const local = (): HomeLocal => ({ continue_watching: continueFixture(), planned: [homeShowFixture(5)] });
+const now = () => Math.floor(Date.now() / 1000);
 
-/** Home with its two halves answered apart. What is on this computer then no longer changes. */
-const home = (listings: (refresh: boolean) => unknown, kept: () => unknown = local): Answers => ({
-  catalog_home: ({ part, refresh }) => (part === 'local' ? kept() : listings(refresh === true)),
+/** The rows of what is on this computer, for which AniList is not asked. */
+const OWN: readonly RowId[] = ['continue', 'up_next', 'new_on_disk', 'ready_to_start', 'rewatch'];
+const isOwn = (id: RowId) => OWN.includes(id);
+
+const rowOf = (id: RowId, shows: ShowCard[]): CatalogRow => ({
+  id,
+  shows,
+  fetched_at: isOwn(id) ? null : now(),
+  stale: false,
 });
+
+/**
+ * The rows of Home and the lists of Browse. What is on this computer then no longer changes.
+ * `ask` answers for AniList, where asking it anew does not simply go well.
+ */
+const home = (listings: () => unknown, row: (id: RowId) => CatalogRow = rowFixture, ask?: () => unknown): Answers => ({
+  catalog_home: ({ refresh }) => (refresh && ask ? ask() : listings()),
+  catalog_rows: ({ ids, refresh }) => (refresh && ask ? ask() : (ids as RowId[]).map(row)),
+});
+
+/** AniList is away, and nothing of it was kept. */
+const unknown = (id: RowId): CatalogRow =>
+  isOwn(id) ? rowFixture(id) : { id, shows: [], fetched_at: null, stale: true };
+
+const noTaste = (): CatalogTaste => ({ because: [], genres: [] });
 
 const titled = (anilist: number, title: string): ShowInfo => ({
   ...showInfoFixture(anilist, title),
@@ -123,37 +148,68 @@ const titled = (anilist: number, title: string): ShowInfo => ({
   title_romaji: title,
 });
 
-const longHome = home(
-  () => {
-    const list = {
-      shows: TITLES.map((title, at) => ({
-        ...titled(at + 1, title),
-        status: 'RELEASING',
-        next_airing_episode: 100_001,
-        next_airing_at: Math.floor(Date.now() / 1000) + 3 * 365 * 24 * 60 * 60,
-      })),
-      fetched_at: Math.floor(Date.now() / 1000),
-      stale: false,
-    };
-    return { season: list, trending: list };
-  },
-  (): HomeLocal => {
-    const shows = TITLES.map((title, at) => ({ anilist_id: at + 1, title, info: titled(at + 1, title) }));
-    return {
-      continue_watching: shows.map((show, at) => ({
-        show,
-        episode: at % 2 ? '1089.5' : '100000',
-        position: at % 2 ? 0 : 4324,
-        duration: at % 2 ? null : 86_200,
-        mode: 'sub',
-        new: at % 2 === 1,
-        listed: true,
-        awaited: null,
-      })),
-      planned: shows,
-    };
-  },
-);
+/** Airs in three years. */
+const airingFor = (anilist: number, title: string) => ({
+  ...titled(anilist, title),
+  status: 'RELEASING',
+  next_airing_episode: 100_001,
+  next_airing_at: now() + 3 * 365 * 24 * 60 * 60,
+});
+
+const diskOf = (episodes: number): LocalAvailability => ({
+  episode_count: episodes,
+  movie_count: 0,
+  extra_count: 0,
+  has_files: true,
+  last_added_at: now(),
+  total_bytes: 850_000_000 * episodes,
+  missing_count: 0,
+});
+
+const longHome: Answers = {
+  ...home(
+    () => {
+      const list = {
+        shows: TITLES.map((title, at) => airingFor(at + 1, title)),
+        fetched_at: now(),
+        stale: false,
+      };
+      return { season: list, trending: list };
+    },
+    (id) =>
+      rowOf(
+        id,
+        TITLES.map((title, at): ShowCard => {
+          const info = {
+            ...airingFor(at + 1, title),
+            episodes_total: 100_000,
+            duration_min: 1234,
+            genres: ['Psychological', 'Slice of Life', 'Supernatural', 'Mahou Shoujo'],
+            synopsis: `${'The keeper counts the ships and writes each of them down. '.repeat(30)}\n\n${TITLES[1]}`,
+            banner: at % 2 === 0,
+          };
+          return {
+            show: { anilist_id: at + 1, title, info },
+            availability: diskOf(100_000),
+            status: 'planning',
+            next: {
+              episode: at % 2 ? '1089.5' : '100000',
+              file_id: at % 3 === 2 ? null : at + 1,
+              position: at % 2 ? 0 : 4324,
+              duration: at % 2 ? null : 86_200,
+              mode: 'sub',
+              new: at % 2 === 1,
+            },
+            airing: { episode: 100_001, at: info.next_airing_at },
+          };
+        }),
+      ),
+  ),
+  catalog_taste: (): CatalogTaste => ({
+    because: TITLES.slice(0, 2).map((title, at) => ({ anilist_id: at + 1, title, info: titled(at + 1, title) })),
+    genres: ['Psychological', TITLES[1]!],
+  }),
+};
 
 /** The lists and the history with every title and number as long as it can come. */
 const longLists: Answers = {
@@ -221,7 +277,7 @@ const worst: Answers = {
   }),
 };
 
-const nothing = () => ({ shows: [], fetched_at: Math.floor(Date.now() / 1000), stale: false });
+const nothing = () => ({ shows: [], fetched_at: now(), stale: false });
 
 const empty: Answers = {
   library_list: (): LibraryList => ({
@@ -232,8 +288,11 @@ const empty: Answers = {
   catalog_search_metadata: () => [],
   ...home(
     () => ({ season: nothing(), trending: nothing() }),
-    (): HomeLocal => ({ continue_watching: [], planned: [] }),
+    (id) => rowOf(id, []),
   ),
+  catalog_taste: noTaste,
+  local_availability: () => [],
+  local_roots_list: () => [],
 };
 
 /** As many of a filtered list as the host asks AniList for at once. */
@@ -242,11 +301,11 @@ const DISCOVERED = 24;
 /** A library of 2,000 shows, all of them on this computer and on a list. */
 function large(): Answers {
   const shows = largeShows();
-  const now = Math.floor(Date.now() / 1000);
+  const at = now();
   const info = (show: LargeShow): ShowInfo => ({ ...titled(show.anilist_id, show.title), ...show });
   const named = (show: LargeShow) => ({ anilist_id: show.anilist_id, title: show.title, info: info(show) });
   const on = (status: LibraryStatus) => shows.filter((show) => show.list === status);
-  const listing = (some: LargeShow[]) => ({ shows: some.map(info), fetched_at: now, stale: false });
+  const listing = (some: LargeShow[]) => ({ shows: some.map(info), fetched_at: at, stale: false });
   const counts: LibraryList['counts'] = {
     watching: on('watching').length,
     planning: on('planning').length,
@@ -254,23 +313,49 @@ function large(): Answers {
     paused: on('paused').length,
     dropped: on('dropped').length,
   };
+  const card = (show: LargeShow): ShowCard => ({
+    ...cardOf(named(show)),
+    availability: diskOf(show.episodes_total ?? 1),
+    status: show.list,
+    next: {
+      episode: String(show.progress + 1),
+      file_id: show.anilist_id,
+      position: show.list === 'watching' ? 300 : 0,
+      duration: show.list === 'watching' ? 1_440 : null,
+      mode: null,
+      new: false,
+    },
+  });
+  /** As many as the host gives of each (`crates/catalog/src/rows.rs`). */
+  const inRow = (id: RowId): ShowCard[] => {
+    if (id === 'continue') return on('watching').map(card);
+    if (id === 'up_next') return on('paused').map(card);
+    if (id === 'ready_to_start') return on('planning').map(card);
+    if (id === 'rewatch') return on('completed').slice(0, 30).map(card);
+    if (id === 'top10') return largeTrending(shows).slice(0, 10).map(card);
+    if (id.startsWith('genre:')) {
+      return shows
+        .filter((show) => show.genres.includes(id.slice('genre:'.length)))
+        .slice(0, 30)
+        .map(card);
+    }
+    if (id.startsWith('because:')) return shows.slice(200, 220).map(card);
+    if (id === 'airing_today') {
+      return largeSeason(shows)
+        .slice(0, 8)
+        .map((show) => ({ ...card(show), airing: { episode: 3, at: at + 3600 } }));
+    }
+    return largeSeason(shows).map(card);
+  };
   return {
     ...home(
       () => ({ season: listing(largeSeason(shows)), trending: listing(largeTrending(shows)) }),
-      (): HomeLocal => ({
-        continue_watching: on('watching').map((show) => ({
-          show: named(show),
-          episode: String(show.progress + 1),
-          position: 300,
-          duration: 1_440,
-          mode: 'sub',
-          new: false,
-          listed: true,
-          awaited: null,
-        })),
-        planned: on('planning').map(named),
-      }),
+      (id) => rowOf(id, inRow(id)),
     ),
+    catalog_taste: (): CatalogTaste => ({
+      because: on('completed').slice(0, 2).map(named),
+      genres: ['Drama', 'Mystery', 'Fantasy'],
+    }),
     catalog_discover: ({ filter }): DiscoverPage => {
       const page = (filter as DiscoverQuery).page ?? 1;
       const end = page * DISCOVERED;
@@ -292,8 +377,8 @@ function large(): Answers {
       entries: on((filter as LibraryFilter).status).map((show) => ({
         show: named(show),
         entry: libraryEntry(show.list, show.progress, { score: show.score }),
-        added_at: now - show.added,
-        last_watched_at: show.progress > 0 ? now - show.added : null,
+        added_at: at - show.added,
+        last_watched_at: show.progress > 0 ? at - show.added : null,
         next: null,
         started: false,
         mode: 'sub',
@@ -308,7 +393,7 @@ function large(): Answers {
           movie_count: show.format === 'MOVIE' ? 1 : 0,
           extra_count: 0,
           has_files: true,
-          last_added_at: now - show.added,
+          last_added_at: at - show.added,
           total_bytes: 850_000_000 * (show.episodes_total ?? 1),
           missing_count: 0,
         },
@@ -325,7 +410,7 @@ const unreached = (service: 'anilist', code: string) => () => {
 const offline: Answers = {
   catalog_search_metadata: unreached('anilist', 'catalog.network'),
   catalog_check_connection: unreached('anilist', 'catalog.network'),
-  ...home(unreached('anilist', 'catalog.network')),
+  ...home(unreached('anilist', 'catalog.network'), unknown, unreached('anilist', 'catalog.network')),
 };
 
 const THREE_DAYS_S = 3 * 24 * 60 * 60;
@@ -338,11 +423,14 @@ const aged = (show: CatalogShow): CatalogShow =>
 const stale: Answers = {
   catalog_show: ({ show, refresh }) =>
     refresh ? Promise.reject(error('catalog.network', undefined, true)) : aged(catalogFixture(show as WantedShow)),
-  ...home((refresh) => {
-    if (refresh) return Promise.reject(error('catalog.network', undefined, true));
-    const { season, trending } = listingsFixture();
-    return { season: { ...season, stale: true }, trending: { ...trending, stale: true } };
-  }),
+  ...home(
+    () => {
+      const { season, trending } = listingsFixture();
+      return { season: { ...season, stale: true }, trending: { ...trending, stale: true } };
+    },
+    (id) => ({ ...rowFixture(id), stale: !isOwn(id) }),
+    fails(error('catalog.network', undefined, true)),
+  ),
 };
 
 /** What is known of a newer Moonreel. */
@@ -392,12 +480,21 @@ export const scenarios = {
   /** 2,000 shows on the lists and on this computer. */
   large: { answers: large() },
   /** Someone who has not watched anything yet. */
-  'nothing-started': { answers: home(listingsFixture, (): HomeLocal => ({ continue_watching: [], planned: [] })) },
+  'nothing-started': {
+    answers: {
+      ...home(listingsFixture, (id) => (isOwn(id) ? rowOf(id, []) : rowFixture(id))),
+      catalog_taste: noTaste,
+      local_availability: () => [],
+      local_roots_list: () => [],
+    },
+  },
   stale: { answers: stale },
   offline: { answers: offline },
   slow: {
     answers: {
       catalog_home: never,
+      catalog_rows: never,
+      catalog_taste: never,
       catalog_search_metadata: never,
       catalog_rematch: never,
       library_list: never,
@@ -410,8 +507,14 @@ export const scenarios = {
       history_list: fails(error('storage.io', undefined, true)),
     },
   },
-  'listings-fail': { answers: home(fails(error('catalog.network', undefined, true))) },
-  'home-fails': { answers: home(listingsFixture, fails(error('storage.io', undefined, true))) },
+  'listings-fail': {
+    answers: home(
+      fails(error('catalog.network', undefined, true)),
+      unknown,
+      fails(error('catalog.network', undefined, true)),
+    ),
+  },
+  'home-fails': { answers: { catalog_rows: fails(error('storage.io', undefined, true)) } },
   'rematch-fails': { answers: { catalog_rematch: fails(error('storage.io', undefined, true)) } },
   countdown: { player: { nearEnd: true } },
   'file-missing': { player: { fails: error('player.file_missing') } },

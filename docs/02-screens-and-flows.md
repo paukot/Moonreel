@@ -22,8 +22,15 @@ What each screen shows and does, as it is built. The look is
   the title that was stored, then "Untitled show".
 - A show that has files in the library carries a badge with a drive icon wherever it is
   a card: "Movie", "N eps" or "On disk".
-- Grids and long lists are virtualised; rails scroll sideways and draw three cards beyond
-  what is seen.
+- Grids and long lists are virtualised; rows scroll sideways and draw three cards beyond
+  what is seen. A row is one stop for the Tab key: Left and Right move in it, Home and End go to
+  its ends. The arrows at its sides move it by a page.
+- **Preview.** On Home a card opens a preview when the pointer rests on it, or by the key `I`:
+  "Play" or "Resume", the list, "More info", facts, genres, what is on disk and two lines of the
+  synopsis. Not in controller mode and not at `xs`: there `I` opens the quick view.
+- **Quick view.** "More info" opens the show in a dialog: facts, synopsis, "Resume episode N" or
+  "Play episode N", the list button, the first three episodes on disk, and "Open page". Closing
+  it goes back to the card.
 - A context menu opens on a right click, a long press, the Menu key or `Shift+F10`.
 
 ## Routes
@@ -122,26 +129,54 @@ and Forward bring back the scroll position a screen had, and a rail its sideways
 
 ## Home
 
-`/`. Two halves that load apart: what is the user's (`catalog_home('local')`) and
-AniList's lists (`catalog_home('listings')`, cached, asked again when stale).
+`/`. The billboard, and under it rows of cards (`catalog_rows`, with `catalog_taste` for the
+rows about what was watched).
 
-| # | Part | Holds |
+**Billboard.** Up to six shows, one at a time: the first show of "Continue watching" whose
+episode is on disk, then shows of this season that are not in "Continue watching". The title,
+"N min left" or "New episode", the facts, "N episodes on disk", and the first sentences of the
+synopsis. The gold button is "Resume episode N" or "Play episode N" ("Resume" and "Play" for a
+film), and "Details" for a show with nothing to play, which leads to its page. Beside it "More
+info" and the list button. "Previous show", "Next show" and one mark for each show turn it,
+around both ends. It changes only when asked to, and Back finds the show that was left. Where
+there is no wide picture, the poster stands beside the words.
+
+**Rows**, in this order until the user changes it:
+
+| Row | Cards | Its title leads to |
 |---|---|---|
-| 1 | Featured block | The first show that can be continued: title, two lines of synopsis, "Continue episode N", "N min left" or "New episode". With nothing to continue: one of up to six shows of the season, with "Open show" and a switcher "Previous", "2 / 6", "Next". It changes only when asked to |
-| 2 | "Continue watching" | Wide cards: poster, title, "Episode N, M min left", progress. A click plays from the saved position |
-| 3 | "My Library" | Every show with files, as poster cards. The heading leads to `/library` |
-| 4 | "Airing this season" | Poster cards with "Ep N in 2 days" or "Ep N aired". Tabs above it filter by weekday: "All", Monday to Sunday. The heading leads to `/browse` |
-| 5 | "Trending now" | Poster cards with the score. The heading leads to `/browse?list=trending` |
-| 6 | "Most popular", "Upcoming" | Poster cards (`catalog_discover`). The headings lead to `/discover` |
-| 7 | "From your watchlist" | Shows with the status Planning |
+| "Continue watching" | Landscape: a frame of the episode, title, "Episode N", "Episode N, new" or "Episode N in 3 days", "N min left", progress. A press plays from the saved position, or opens the page of a show that waits | |
+| "Up next on disk" | Posters with "Episode N" | |
+| "New on disk" | Posters | `/library` |
+| "Top 10 this week" | Posters with their place as a large numeral | `/browse?list=trending` |
+| "Airing today from your list" | Posters with "Ep N in 2 hours" or "Ep N aired" | `/schedule` |
+| "Because you watched <show>", up to two | Posters | |
+| "Ready to start" | Posters: planned, and on disk | |
+| "This season" | Posters with when the next episode airs | `/browse` |
+| The three genres watched most, each by its name | Posters | `/discover?genre=…` |
+| "Finish the franchise" | Posters: sequels of what was completed | |
+| "Popular" | Posters | `/discover?sort=popularity` |
+| "Coming next season" | Posters with when they start | |
+| "Watch again" | Posters | |
 
-A rail is absent when it has nothing. A card's menu: "Play episode N", "Open show", "Mark
-episode N as watched", "Remove from Continue watching" (`history_hide_continue`), and the
-five watchlist statuses.
+- What each row holds is in [08](08-metadata-and-trackers.md#rows). A row is absent while it has
+  nothing. Settings → General, "Home rows" hides rows and puts them in order (`home.rows`).
+- **When it is asked for.** All of it when Home opens and nothing by scrolling
+  ([G93](17-decisions.md)): first what the billboard and the first rows need, then the taste,
+  then the other rows. AniList is asked again for rows that are out of date, and for those of
+  the second group after everything else.
+- **When it is drawn.** A row is drawn once it is less than the height of the window away. Until
+  then skeletons hold its height, so that the page never moves.
+- **A press** on any other card opens the page of its show. In controller mode and at `xs`, where
+  cards have no preview, it opens the quick view.
+- **A card's menu:** "Play episode N", "Open show", "More info", "Mark episode N as watched",
+  "Remove from Continue watching" (`history_hide_continue`), and the five watchlist statuses.
 
-States: skeletons for each half; for a failed local half a box with "Retry"; for failed
-listings one line with "Retry" over the cached rails; with nothing at all "Search for a
-show to start" and "Search".
+States: skeletons in the shape of the billboard and the rows; one box with "Retry" when the
+rows cannot be read; one line with "Retry" above AniList's rows when it cannot be asked, which
+go on showing what is cached. While no folder is set and nothing is on this computer: "Add the
+folder with your anime, and what is in it shows up here. Moonreel only reads it." with "Add
+folder" and "Browse", below the billboard where there is one.
 
 ## My Library
 
@@ -183,15 +218,17 @@ error message yet.
   · N eps".
 - Under the grid: "Previous", "Page N", "Next".
 
-Nothing of this is in the address, so the filters are the defaults again after leaving.
+`?genre=` and `?sort=` (`trending`, `popularity`, `score`, `newest`) say what it begins with, for
+the rows of Home that lead here. What is changed on the screen is not in the address, so it
+begins again after leaving.
 States: skeleton, error box with "Retry", "No anime found for these filters." with "Reset
 filters".
 
 ## Browse
 
-`/browse`. Where Home's headings lead: tabs "Airing this season" and "Trending now"
-(`?list=trending`), and on the first the weekday tabs (`?day=0…6`). The lists are Home's
-cached ones as grids, with the note "These lists hold only the most popular shows. Use
+`/browse`. Where two of Home's headings lead: tabs "Airing this season" and "Trending now"
+(`?list=trending`), and on the first the weekday tabs (`?day=0…6`). The lists
+(`catalog_home`, cached, asked again when stale) are grids, with the note "These lists hold only the most popular shows. Use
 the search for any other."
 
 ## Search
@@ -210,7 +247,7 @@ States: skeleton, "N results" for screen readers, error box with "Retry", "No re
 
 ## Schedule
 
-`/schedule`. The season list of Home, filtered by the weekday of each show's next
+`/schedule`. The season list of Browse, filtered by the weekday of each show's next
 episode: tabs "All" and Monday to Sunday, and a switch "In my library only". Poster
 cards with "Ep N in 2 days". It is one day at a time, not a week's calendar.
 
@@ -491,7 +528,7 @@ go, such as a proxy or the user's own command.
 | | Playback | Default player, hardware decoding, pause when minimised, volume, speed. Languages of sound and subtitles, subtitle size, colour and outline. Resume, "Watched after", seek steps. Next episode and its countdown. AniSkip and the three automatic skips | yes |
 | | Players | The players found, each with its path, version, "Ready" or "Not found", and "Use as default"; "Re-scan players". The in-window player: "Load user mpv.conf". mpv: program, the Flatpak switch, extra arguments, the three keys. VLC and Syncplay programs (`settings_choose_path`). The user's own player: name and command | yes |
 | | Trackers | A card each for AniList and MyAnimeList: sign in (`trackers_begin_login`, `trackers_finish_login`), "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). Push after watching, sync scores, how often to pull. Conflicts, each with "Keep mine" and "Keep remote" (`trackers_conflict_resolve`) | yes |
-| Interface | General | Language, theme, which title a show is listed under, text size, reduced motion. Start screen, remember searches. Controller mode, steering external mpv with a controller, button glyphs | yes |
+| Interface | General | Language, theme, which title a show is listed under, text size, reduced motion. Start screen, remember searches. "Home rows": a switch for each row of [Home](#home), and buttons that move it up and down. Controller mode, steering external mpv with a controller, button glyphs | yes |
 | System | Privacy | The table "Where Moonreel goes online": each host, when, and what it learns. "Clear…" for the history, as on the History screen | |
 | | Advanced | Proxy, picture cache. Log level, "Show log" (`app_read_log`), "Open logs folder", "Export diagnostics" (`app_export_diagnostics`). "Clear image cache", "Clear metadata cache", "Reset all settings", "Delete all data" (`app_reset`), each after a question | yes |
 | | Updates | The installed version and how it was installed; the state of an update with "Check now", "Install and restart" or "Open download page", "Skip this version", "What's new" ([12](12-updates.md)). Automatic checks, and which versions to look for | |

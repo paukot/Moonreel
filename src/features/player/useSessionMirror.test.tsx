@@ -18,7 +18,13 @@ const OF_ANOTHER = [
   ['local_unmatched_list'],
   ['local_roots_list'],
 ];
-const OF_ALL = [['catalog_home', 'local'], ['library_list', 'watching'], ['history_list'], ['local_availability']];
+const OF_ALL = [
+  ['catalog_rows', ['continue']],
+  ['catalog_taste'],
+  ['library_list', 'watching'],
+  ['history_list'],
+  ['local_availability'],
+];
 
 it.each([
   ['the show it names and the lists it may be on', 1, [...OF_ONE, ...OF_ALL]],

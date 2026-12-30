@@ -23,8 +23,6 @@ use common::{World, stored_show};
 
 /// The sizes of the lists, the list, its shows, their episodes, the source's lists, their names.
 const LIBRARY: usize = 6;
-/// The shows, their episodes, the source's lists, the planned shows, the names of all.
-const LOCAL_HOME: usize = 5;
 /// The shows and their episodes and the source's lists, then for the cards of all rows at once
 /// the names, the files, the lists, the episodes on disk, and what is next: three again.
 const ROWS: usize = 10;
@@ -114,12 +112,6 @@ async fn two_hundred_shows_cost_as_many_queries_as_two() {
         let list = catalog.library(LibraryStatus::Watching).await.unwrap();
         list.entries.len()
     };
-    let local_home = async |catalog: &Catalog| {
-        let home = catalog.local_home().await.unwrap();
-        assert_eq!(home.continue_watching.len(), home.planned.len());
-        assert!(home.planned.iter().all(|show| !show.title.is_empty()));
-        home.planned.len()
-    };
     let rows = async |catalog: &Catalog| {
         let rows = catalog.rows(&[RowId::Continue]).await.unwrap();
         rows[0].shows.len()
@@ -127,11 +119,9 @@ async fn two_hundred_shows_cost_as_many_queries_as_two() {
 
     add_shows(&world, 1..3).await;
     assert_eq!(cost(&world, &count, library).await, (LIBRARY, 1));
-    assert_eq!(cost(&world, &count, local_home).await, (LOCAL_HOME, 1));
     assert_eq!(cost(&world, &count, rows).await, (ROWS, 1));
 
     add_shows(&world, 3..201).await;
     assert_eq!(cost(&world, &count, library).await, (LIBRARY, 100));
-    assert_eq!(cost(&world, &count, local_home).await, (LOCAL_HOME, 100));
     assert_eq!(cost(&world, &count, rows).await, (ROWS, 100));
 }

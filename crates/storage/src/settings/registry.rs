@@ -69,6 +69,12 @@ choices! {
         SteamDeck = "steamdeck",
     }
     StartScreen { Home = "home", Library = "library", Discover = "discover", Watchlist = "watchlist" }
+    HomeRow {
+        Continue = "continue", UpNext = "up_next", NewOnDisk = "new_on_disk", Top10 = "top10",
+        AiringToday = "airing_today", Because = "because", ReadyToStart = "ready_to_start",
+        Season = "season", Genres = "genres", FranchiseNext = "franchise_next",
+        Popular = "popular", Upcoming = "upcoming", Rewatch = "rewatch",
+    }
     Backend {
         Embedded = "embedded", Mpv = "mpv", Vlc = "vlc", Syncplay = "syncplay",
         Custom = "custom",
@@ -77,6 +83,15 @@ choices! {
     HardwareDecoding { Auto = "auto", Off = "off" }
     UpdateChannel { Stable = "stable", Beta = "beta" }
     LogLevel { Error = "error", Warn = "warn", Info = "info", Debug = "debug" }
+}
+
+/// A row of Home as the user has arranged it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HomeRowPlace {
+    pub row: HomeRow,
+    /// A hidden one keeps its place.
+    pub shown: bool,
 }
 
 /// Builds a struct with one typed field per setting, and from the same rows its defaults,
@@ -144,6 +159,7 @@ settings! {
             "ui.gamepad_glyphs" gamepad_glyphs: GamepadGlyphs = GamepadGlyphs::Auto, Page;
             "ui.reduce_motion" reduce_motion: SystemOnOff = SystemOnOff::System, Page;
             "ui.start_screen" start_screen: StartScreen = StartScreen::Home, Page;
+            "home.rows" home_rows: Vec<HomeRowPlace> = Vec::new(), Page, |v| are_different_rows(v);
             "search.exact" search_exact: bool = false, Page;
             "search.remember" search_remember: bool = true, Page;
         }
@@ -243,6 +259,17 @@ fn is_language(tag: &str) -> bool {
         && tag.split('-').all(|part| {
             (1..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric())
         })
+}
+
+fn are_different_rows(places: &[HomeRowPlace]) -> bool {
+    let mut rest = places;
+    while let Some((first, others)) = rest.split_first() {
+        if others.iter().any(|other| other.row == first.row) {
+            return false;
+        }
+        rest = others;
+    }
+    true
 }
 
 fn is_offered_quality(quality: &QualityPref) -> bool {

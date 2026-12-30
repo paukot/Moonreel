@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 // The host's own list, so that the page and the host cannot drift apart.
 import http from '../../../crates/common/src/http.rs?raw';
+import type { HomeRowPlace } from '../../api/bindings/HomeRowPlace';
 import type { Settings } from '../../api/bindings/Settings';
 import { installMocks, type Answers } from '../../api/mocks';
 import { backendsFixture, playingFixture } from '../../api/mocks/player';
@@ -84,6 +85,36 @@ it('writes a change at once, and theme and text size show at once', async () => 
     ['ui.text_scale', 150],
     ['search.remember', false],
   ]);
+});
+
+it('moves a row of Home with its buttons, and the focus goes along', async () => {
+  const { written, user } = await open('general', {
+    'home.rows': [
+      { row: 'popular', shown: true },
+      { row: 'season', shown: false },
+    ],
+  });
+  const button = (name: string) => screen.getByRole('button', { name });
+  const last = () => (written.at(-1)?.[1] as HomeRowPlace[]).slice(0, 3);
+  expect(checked('This season')).toBe('false');
+  expect(button('Move Popular up')).toHaveProperty('disabled', true);
+
+  await user.click(button('Move This season up'));
+  await waitFor(() => expect(written).toHaveLength(1));
+  expect(last()).toEqual([
+    { row: 'season', shown: false },
+    { row: 'popular', shown: true },
+    { row: 'continue', shown: true },
+  ]);
+  // At the end the button that was pressed can do no more.
+  await waitFor(() => expect(document.activeElement).toBe(button('Move This season down')));
+  expect(screen.getByText('This season is now row 1 of 13')).toBeTruthy();
+
+  await user.click(screen.getByRole('switch', { name: 'This season' }));
+  await waitFor(() => expect(written).toHaveLength(2));
+  expect(last()[0]).toEqual({ row: 'season', shown: true });
+  // The whole list, so that what comes with an update later stands after it.
+  expect(written[1]![1]).toHaveLength(13);
 });
 
 it('follows the system while the theme is its own', async () => {

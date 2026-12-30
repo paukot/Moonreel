@@ -16,7 +16,7 @@ const report = (online: boolean) => act(() => emit('moonreel://app/connection', 
 async function open(answers: Answers = {}) {
   installMocks(answers);
   openApp('/');
-  await screen.findByRole('list', { name: 'Trending now' });
+  await screen.findByRole('list', { name: 'Continue watching' });
 }
 
 it('says offline when AniList cannot be reached and clears when back online', async () => {

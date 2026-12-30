@@ -6,6 +6,37 @@ import type { LocalMediaFile } from '../bindings/LocalMediaFile';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { ScanSummary } from '../bindings/ScanSummary';
 import { metadataFixture } from './catalog';
+import { ON_DISK } from './rows';
+
+const TAGS = { resolution: '1080p', audio_tags: 'Dual Audio', video_codec: 'HEVC', release_group: 'EMBER' };
+
+/** The files of a show, named so that the numbers of the cards of Home fit them. */
+const filesOf = (
+  show: number,
+  count: number,
+  firstId = show * 100 + 1,
+  tags: Partial<LocalMediaFile> = {},
+): LocalMediaFile[] =>
+  Array.from({ length: count }, (_, idx) => ({
+    id: firstId + idx,
+    group_id: 1,
+    anilist_id: show,
+    path: `/run/media/user/data/Downloads/Show S01/[EMBER] Show - ${String(idx + 1).padStart(2, '0')}.mkv`,
+    size_bytes: 850_000_000,
+    mtime_unix: 1_735_000_000,
+    episode: String(idx + 1),
+    episode_sort: idx + 1,
+    kind: 'episode',
+    variant: null,
+    sidecar_path: null,
+    resolution: null,
+    audio_tags: null,
+    video_codec: null,
+    release_group: null,
+    missing: false,
+    added_at: 1_735_000_000,
+    ...tags,
+  }));
 
 export function localLibraryMock() {
   let nextRootId = 2;
@@ -36,28 +67,6 @@ export function localLibraryMock() {
       updated_at: Math.floor(Date.now() / 1000) - 300,
     },
   ];
-
-  const filesByShow: Record<number, LocalMediaFile[]> = {
-    999: Array.from({ length: 12 }, (_, idx) => ({
-      id: 100 + idx,
-      group_id: 1,
-      anilist_id: 999,
-      path: `/run/media/user/data/Downloads/Show S01/[EMBER] Show - ${String(idx + 1).padStart(2, '0')}.mkv`,
-      size_bytes: 850_000_000,
-      mtime_unix: 1_735_000_000,
-      episode: String(idx + 1),
-      episode_sort: idx + 1,
-      kind: 'episode' as const,
-      variant: null,
-      sidecar_path: null,
-      resolution: '1080p',
-      audio_tags: 'Dual Audio',
-      video_codec: 'HEVC',
-      release_group: 'EMBER',
-      missing: false,
-      added_at: 1_735_000_000,
-    })),
-  };
 
   return {
     local_roots_list: (): LibraryRoot[] => roots,
@@ -102,7 +111,9 @@ export function localLibraryMock() {
       return null;
     },
     local_show_files: ({ anilistId }: Record<string, unknown>): LocalMediaFile[] =>
-      filesByShow[Number(anilistId)] ?? [],
+      Number(anilistId) === 999
+        ? filesOf(999, 12, 100, TAGS)
+        : filesOf(Number(anilistId), ON_DISK[Number(anilistId)] ?? 0),
     local_show_groups: (): LocalGroup[] => [],
     local_purge_missing: (): number => 0,
     local_group_files: (): LocalMediaFile[] => [],

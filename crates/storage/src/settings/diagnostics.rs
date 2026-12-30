@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use super::Settings;
 
-/// Settings whose text is one of a fixed set of words, or a key or a colour.
-const WRITTEN: [&str; 22] = [
+/// Settings whose text is of a fixed set of words, or a key or a colour.
+const WRITTEN: [&str; 23] = [
     "ui.language",
     "ui.theme",
     "ui.title_language",
@@ -21,6 +21,7 @@ const WRITTEN: [&str; 22] = [
     "ui.gamepad_glyphs",
     "ui.reduce_motion",
     "ui.start_screen",
+    "home.rows",
     "playback.default_backend",
     "playback.mode",
     "playback.quality",

@@ -1,14 +1,26 @@
 {
   "title": "Home",
-  "continue": "Continue watching",
+  "rows": {
+    "continue": "Continue watching",
+    "up_next": "Up next on disk",
+    "new_on_disk": "New on disk",
+    "top10": "Top 10 this week",
+    "airing_today": "Airing today from your list",
+    "because": "Because you watched {{title}}",
+    "because_any": "Because you watched",
+    "ready_to_start": "Ready to start",
+    "season": "This season",
+    "genres": "Your top genres",
+    "franchise_next": "Finish the franchise",
+    "popular": "Popular",
+    "upcoming": "Coming next season",
+    "rewatch": "Watch again"
+  },
   "season": "Airing this season",
   "trending": "Trending now",
-  "popular": "Most popular",
-  "upcoming": "Upcoming",
-  "watchlist": "From your watchlist",
   "episode": "Episode {{episode}}",
-  "minutes_left_one": "Episode {{episode}}, {{count}} min left",
-  "minutes_left_other": "Episode {{episode}}, {{count}} min left",
+  "minutes_left_one": "{{count}} min left",
+  "minutes_left_other": "{{count}} min left",
   "new_episode": "Episode {{episode}}, new",
   "waits": "Episode {{episode}} {{when}}",
   "airs": "Ep {{episode}} {{when}}",
@@ -19,12 +31,16 @@
   "day": "Day of the week",
   "all_days": "All",
   "nothing_airs": "Nothing airs on {{day}}.",
+  "billboard": {
+    "new": "New episode",
+    "details": "Details",
+    "previous": "Previous show",
+    "next": "Next show"
+  },
   "empty": "Search for a show to start",
-  "featured": {
-    "continue": "Continue episode {{episode}}",
-    "left_one": "{{count}} min left",
-    "left_other": "{{count}} min left",
-    "new": "New episode"
+  "invite": {
+    "message": "Add the folder with your anime, and what is in it shows up here. Moonreel only reads it.",
+    "browse": "Browse"
   },
   "menu": {
     "play": "Play episode {{episode}}",

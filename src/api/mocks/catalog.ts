@@ -2,10 +2,10 @@
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
-import type { ContinueCard } from '../bindings/ContinueCard';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { Relation } from '../bindings/Relation';
 import type { Rematch } from '../bindings/Rematch';
+import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { EpisodeNumber } from '../bindings/EpisodeNumber';
@@ -247,18 +247,20 @@ export const homeShowFixture = (anilist: number): HomeShow => {
 };
 
 /** In the middle of a show, at a new episode of another, and waiting for one of a third. */
-export function continueFixture(): ContinueCard[] {
-  const card = { position: 0, duration: null, mode: 'sub' as const, new: false, listed: true, awaited: null };
+export function continueFixture(): Pick<ShowCard, 'show' | 'next' | 'airing'>[] {
+  const next = { position: 0, duration: null, mode: 'sub' as const, new: false };
   const waiting = listed(4, { episode: 6, in: 3 * DAY_S });
   return [
-    { ...card, show: homeShowFixture(1), episode: '2', position: 42, duration: 90 },
-    { ...card, show: homeShowFixture(2), episode: '4', new: true },
     {
-      ...card,
+      show: homeShowFixture(1),
+      next: { ...next, episode: '2', file_id: 102, position: 42, duration: 90 },
+      airing: null,
+    },
+    { show: homeShowFixture(2), next: { ...next, episode: '4', file_id: 204, new: true }, airing: null },
+    {
       show: { anilist_id: 4, title: waiting.title_english ?? '', info: waiting },
-      episode: null,
-      listed: false,
-      awaited: { episode: 6, at: waiting.next_airing_at! },
+      next: null,
+      airing: { episode: 6, at: waiting.next_airing_at! },
     },
   ];
 }

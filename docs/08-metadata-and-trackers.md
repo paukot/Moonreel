@@ -178,8 +178,7 @@ of a range, so each is sent one further out than the user chose.
 
 | Command | Gives | Asks the network |
 |---|---|---|
-| `catalog_home`, part `local` | Continue watching and the planned shows ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Never |
-| `catalog_home`, part `listings` | The trending and the season list, each with when it was fetched and whether it is out of date | Only with `refresh`, and only for a list that is out of date |
+| `catalog_home` | The trending and the season list, each with when it was fetched and whether it is out of date | Only with `refresh`, and only for a list that is out of date |
 | `catalog_rows` | The named [rows](#rows) | Only with `refresh`, and only for rows that are out of date |
 | `catalog_taste` | Which shows and genres rows can be of | Never |
 | `catalog_discover` | One page of a filtered list, with the page number, whether another follows and the total | Once an hour for the same filters |

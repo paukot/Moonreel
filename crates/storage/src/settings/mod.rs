@@ -9,8 +9,8 @@ mod registry;
 mod store;
 
 pub use registry::{
-    AutoOnOff, Backend, GamepadGlyphs, HardwareDecoding, InternalSettings, LogLevel, Page,
-    ResumePolicy, Settings, SettingsDefaults, StartScreen, SystemOnOff, Theme, TitleLanguage,
-    UpdateChannel,
+    AutoOnOff, Backend, GamepadGlyphs, HardwareDecoding, HomeRow, HomeRowPlace, InternalSettings,
+    LogLevel, Page, ResumePolicy, Settings, SettingsDefaults, StartScreen, SystemOnOff, Theme,
+    TitleLanguage, UpdateChannel,
 };
 pub use store::SettingsStore;

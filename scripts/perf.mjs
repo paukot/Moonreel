@@ -72,6 +72,41 @@ const media = (show) => ({
   description: show.synopsis,
 });
 
+/** What AniList gives under each name that a row of Home is asked for by (`crates/catalog/src/anilist/lists.rs`). */
+function lists(shows, query, variables) {
+  const page = (some) => ({ media: some.map(media) });
+  // Only a show that is planned, or on no list, stands in the rows that name something new.
+  const planned = shows.filter((show) => show.list === 'planning');
+  const anime = (show) => ({ type: 'ANIME', ...media(show) });
+  const answer = {
+    trending: () => page(largeTrending(shows)),
+    season: () => page(largeSeason(shows)),
+    popular: () => page(shows.slice(100, 120)),
+    upcoming: () => page(shows.slice(120, 140)),
+    genre: (alias) => page(shows.filter((show) => show.genres.includes(variables[alias])).slice(0, 20)),
+    because: () => ({
+      media: [
+        { recommendations: { nodes: planned.slice(0, 20).map((show) => ({ mediaRecommendation: anime(show) })) } },
+      ],
+    }),
+    sequels: (alias) => ({
+      media: variables[alias].slice(0, 20).map((id, at) => ({
+        id,
+        relations: { edges: [{ relationType: 'SEQUEL', node: anime(planned[at]) }] },
+      })),
+    }),
+    airing: () => ({
+      airingSchedules: planned.slice(0, 10).map((show) => ({
+        episode: 1,
+        airingAt: variables.airingFrom + 3_600,
+        media: media(show),
+      })),
+    }),
+  };
+  const names = [...query.matchAll(/(\w+): Page\(/g)].map(([, alias]) => alias);
+  return Object.fromEntries(names.map((alias) => [alias, answer[alias.replace(/\d+$/, '')]?.(alias)]));
+}
+
 /**
  * An AniList of the made-up shows. `asked` counts what it has answered. It answers nothing until
  * it is let to: `openApp` may start the app twice, and the first of them must not fill the cache.
@@ -86,15 +121,12 @@ async function serveAnilist(shows) {
     if (request.socket.destroyed) return;
     state.asked += 1;
     const { query, variables } = JSON.parse(body || '{"query":""}');
-    const page = (some) => ({ media: some.map(media) });
-    const data = {};
-    if (query.includes('trending:')) data.trending = page(largeTrending(shows));
-    if (query.includes('season:')) data.season = page(largeSeason(shows));
-    if (query.includes('pageInfo')) {
+    const data = lists(shows, query, variables ?? {});
+    if (query.includes('pageInfo') && variables.perPage) {
       const end = variables.page * variables.perPage;
       data.Page = {
         pageInfo: { currentPage: variables.page, hasNextPage: end < shows.length, total: shows.length },
-        ...page(shows.slice(end - variables.perPage, end)),
+        media: shows.slice(end - variables.perPage, end).map(media),
       };
     }
     response.writeHead(200, { 'content-type': 'application/json' });
@@ -200,6 +232,17 @@ function fill(data, folder, shows) {
         duration_s: 1_440,
         updated_at: now - id,
       });
+      // What the rows of the taste go by.
+      for (let watched = 1; watched <= show.progress; watched += 1) {
+        put('watch_progress', {
+          anilist_id: id,
+          episode: String(watched),
+          episode_sort: watched,
+          watched: 1,
+          watched_at: now - id,
+          updated_at: now - id,
+        });
+      }
     }
     put('local_groups', {
       id,
@@ -231,12 +274,13 @@ function fill(data, folder, shows) {
 
 /** In the page: whether all that is in view has come, with its pictures. */
 const IS_WHOLE = `const isWhole = () => {
-  const main = document.querySelector('main');
-  const pictures = [...main.querySelectorAll('img')].filter((one) => {
+  // The rows further down are skeletons until they come near.
+  const inView = (selector) => [...document.querySelector('main').querySelectorAll(selector)].filter((one) => {
     const { top, bottom, left, right } = one.getBoundingClientRect();
     return bottom > 0 && top < innerHeight && right > 0 && left < innerWidth;
   });
-  return pictures.length > 0 && pictures.every((one) => one.complete) && !main.querySelector('[class*=animate-shimmer]');
+  const pictures = inView('img');
+  return pictures.length > 0 && pictures.every((one) => one.complete) && inView('[class*=animate-shimmer]').length === 0;
 };`;
 
 /** What Home took from the start of the program, in milliseconds. */
@@ -266,6 +310,8 @@ async function scroll(app, find, isSideways = false) {
     const area = (() => { ${find} })();
     const name = isSideways ? 'scrollLeft' : 'scrollTop';
     const end = isSideways ? area.scrollWidth - area.clientWidth : area.scrollHeight - area.clientHeight;
+    // A row that comes to rest at a card would take each step back.
+    area.style.scrollSnapType = 'none';
     const fetched = window.fetch;
     const asked = [];
     window.fetch = (...args) => { asked.push(String(args[0])); return fetched(...args); };
@@ -293,7 +339,6 @@ async function scroll(app, find, isSideways = false) {
 }
 
 const MAIN = "return document.querySelector('main')";
-/** The row of the whole library, which is the longest. */
 const LONGEST_ROW = `return [...document.querySelectorAll('main *')]
   .reduce((one, other) => (other.scrollWidth - other.clientWidth > one.scrollWidth - one.clientWidth ? other : one))`;
 
@@ -370,7 +415,7 @@ async function measure(folder, starts) {
     await pause(IDLE_S * 1000);
     const idle = (worked() - before) / IDLE_S;
 
-    const scrolled = { Home: await scroll(app, MAIN), 'a row of 2,000': await scroll(app, LONGEST_ROW, true) };
+    const scrolled = { Home: await scroll(app, MAIN), 'the longest row': await scroll(app, LONGEST_ROW, true) };
     const goTo = async (route, heading) => {
       await app.go(route);
       await until(`${heading}, whole`, () =>

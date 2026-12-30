@@ -11,7 +11,15 @@ import { toolsChanged } from '../../features/setup/queries';
 export const WRITES = { id: 'settings' };
 
 /** What the host fills with a title, which follows a setting. */
-const TITLED = ['catalog_home', 'catalog_show', 'catalog_search_metadata', 'library_list', 'history_list'];
+const TITLED = [
+  'catalog_home',
+  'catalog_rows',
+  'catalog_taste',
+  'catalog_show',
+  'catalog_search_metadata',
+  'library_list',
+  'history_list',
+];
 
 /**
  * Reads the settings again, and what else is read from the host and depends on one of `keys`.
@@ -25,7 +33,7 @@ export function readAgain(client: QueryClient, keys: readonly string[]): Promise
   // What the pages of tools list.
   if (changed((key) => /^players\.(\w+_path|mpv_flatpak)$/.test(key))) toolsChanged(client);
   if (changed((key) => key === 'library.continue_days')) {
-    void client.invalidateQueries({ queryKey: ['catalog_home', 'local'] });
+    void client.invalidateQueries({ queryKey: ['catalog_rows'] });
   }
   if (changed((key) => key === 'ui.title_language')) {
     for (const name of TITLED) void client.invalidateQueries({ queryKey: [name] });

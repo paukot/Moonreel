@@ -4,9 +4,9 @@ import type { Mode } from "./Mode";
 
 export type NextEpisode = { episode: EpisodeNumber, 
 /**
- * Whether there is a file of it.
+ * A file of it on this computer. None while there is none.
  */
-on_disk: boolean, 
+file_id: number | null, 
 /**
  * 0 for an episode that was not started.
  */

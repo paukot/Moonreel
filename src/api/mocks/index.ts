@@ -141,5 +141,5 @@ export function installMocks(
   const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: (path: string) => string } })
     .__TAURI_INTERNALS__;
   internals.convertFileSrc = (path) =>
-    pictures ? (path.startsWith('banner/') ? banner : poster) : `data:,${encodeURIComponent(path)}`;
+    pictures ? (/^(banner|episode-thumb)\//.test(path) ? banner : poster) : `data:,${encodeURIComponent(path)}`;
 }

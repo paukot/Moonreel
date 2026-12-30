@@ -109,6 +109,7 @@ in the keychain ([07](07-data-and-storage.md#secrets)).
 | `ui.text_scale` | 90–150 (percent, steps of 10) | 100 | Scales the root font size. |
 | `ui.reduce_motion` | `system`, `on`, `off` | `system` | [14](14-i18n-and-accessibility.md#accessibility) |
 | `ui.start_screen` | `home`, `library`, `discover`, `watchlist` | `home` | The screen Moonreel opens with. Read once, at the start. |
+| `home.rows` | list of `{ row, shown }` | `[]` | The rows of [Home](02-screens-and-flows.md#home) as the user has arranged them, each at most once. A hidden row keeps its place. A row that is not in the list is shown, after those that are, in the order of 02: empty is that order with every row. |
 | `search.remember` | bool | true | Keep recent searches. Off: none is stored; those stored stay until they are cleared. |
 | `ui.controller_mode` | `auto`, `on`, `off` | `auto` | [14](14-i18n-and-accessibility.md#input-modes) |
 | `ui.controller_remote` | `auto`, `on`, `off` | `auto` | A controller steers external mpv while its window is in front. `auto`: only in Steam's Gaming Mode. |

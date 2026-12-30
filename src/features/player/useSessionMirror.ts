@@ -111,8 +111,9 @@ export function useSessionMirror(): void {
           void client.invalidateQueries({ queryKey: ['catalog_show'] });
           void client.invalidateQueries({ predicate: isLocal });
         }
-        // Continue watching and the planned shows are worked out from the same rows.
-        void client.invalidateQueries({ queryKey: ['catalog_home', 'local'] });
+        // The rows of Home, and which there are, are worked out from the same.
+        void client.invalidateQueries({ queryKey: ['catalog_rows'] });
+        void client.invalidateQueries({ queryKey: ['catalog_taste'] });
         // And so are the lists and the history.
         void client.invalidateQueries({ queryKey: ['library_list'] });
         void client.invalidateQueries({ queryKey: ['history_list'] });

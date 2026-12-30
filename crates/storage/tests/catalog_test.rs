@@ -4,6 +4,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+use std::collections::HashSet;
+
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
@@ -398,7 +400,13 @@ async fn the_files_on_disk_say_which_episodes_there_are() {
     let episodes = database.episodes_on_disk(&[first, film]).await.unwrap();
     let expected = [(first, "1"), (first, "2"), (film, "1")];
     let expected = expected.map(|(id, number)| (id, EpisodeNumber(number.into())));
-    assert_eq!(episodes, expected.into());
+    assert_eq!(
+        episodes.keys().cloned().collect::<HashSet<_>>(),
+        expected.into()
+    );
+    let file = episodes[&(first, EpisodeNumber("2".into()))];
+    let file = database.local_file_by_id(file).await.unwrap().unwrap();
+    assert_eq!(file.path, "/shows/a/2");
     let available = database
         .local_availability_of(&[first, SHOW])
         .await

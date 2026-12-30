@@ -74,14 +74,12 @@ the older row goes and its number stays unused.
 
 | ID | State | Feature |
 | --- | --- | --- |
-| F-HOME-1 | built | One featured show at the top of Home, with its artwork, its story and one button: the show to go on with, else up to six of this season that are switched by hand |
 | F-HOME-2 | built | Continue watching: a row of shows with their progress, resumed with one click |
-| F-HOME-3 | built | My Library: a row of what is on disk |
-| F-HOME-4 | built | Rows for this season by weekday, trending, popular, upcoming and the watchlist, each with badges for what is on disk |
-| F-HOME-5 | planned | A billboard of up to six shows, the first being the one that is being watched if it is on disk, with Play or Resume, More info and the list button. Takes the place of F-HOME-1 |
-| F-HOME-6 | planned | Rows from the user's own library: up next on disk, new on disk, ready to start, airing today from the list, finish the franchise, watch again |
-| F-HOME-7 | planned | Rows for finding something: top 10 of the week, "Because you watched", the genres watched most |
-| F-HOME-8 | planned | Rows can be shown, hidden and put in order in the settings |
+| F-HOME-4 | built | Rows for this season, what is popular and the next season, each with badges for what is on disk |
+| F-HOME-5 | built | A billboard of up to six shows, the first being the one that is being watched if it is on disk, with Play or Resume, More info and the list button |
+| F-HOME-6 | built | Rows from the user's own library: up next on disk, new on disk, ready to start, airing today from the list, finish the franchise, watch again |
+| F-HOME-7 | built | Rows for finding something: top 10 of the week, "Because you watched", the genres watched most |
+| F-HOME-8 | built | Rows can be shown, hidden and put in order in the settings |
 | F-DISC-1 | built | Discover: AniList search with genre, format and sort, and badges for what is on disk |
 | F-DISC-2 | built | Schedule: the shows of this season by weekday, or only those on disk |
 | F-DISC-3 | planned | Browse: one catalogue in place of Browse, Search and Discover (F-DISC-1), with filters for genres, tags, year, season, format, status, score, episodes, duration, source, country, what is on disk and what is on the list. Back finds the same results at the same place |
@@ -94,10 +92,10 @@ the older row goes and its number stays unused.
 | ID | State | Feature |
 | --- | --- | --- |
 | F-CARD-1 | built | Poster cards with a badge for what is on disk and a menu |
-| F-CARD-2 | planned | 16:9 cards with a real frame for episodes on disk, and cards with a large rank for the top 10 |
-| F-CARD-3 | planned | A preview of a card, by pointer or key: facts, two lines of the story, Play or Resume, list status, More info |
-| F-CARD-4 | planned | A quick view: the show in a dialog, with its first episodes on disk and a link to its page |
-| F-CARD-5 | planned | Rows that are one stop for the Tab key, page by page for the pointer, and remember their card |
+| F-CARD-2 | built | 16:9 cards with a real frame for episodes on disk, and cards with a large rank for the top 10 |
+| F-CARD-3 | built | A preview of a card, by pointer or key: facts, two lines of the story, Play or Resume, list status, More info |
+| F-CARD-4 | built | A quick view: the show in a dialog, with its first episodes on disk and a link to its page |
+| F-CARD-5 | built | Rows that are one stop for the Tab key, page by page for the pointer, and remember their card |
 
 ### Local library
 
