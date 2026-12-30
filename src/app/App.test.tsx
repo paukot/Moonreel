@@ -10,6 +10,7 @@ import changelog from 'virtual:changelog';
 import { pseudo, pseudoText } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
+import { inSentences } from '../components/changeText';
 import { playingFixture } from '../api/mocks/player';
 import {
   catalogFixture,
@@ -176,7 +177,8 @@ const DATA = new Set([
   // The changelog is English, and its days are written by `Intl`.
   ...changelog.flatMap((entry) => [
     ...entry.intro,
-    ...entry.sections.flatMap((section) => section.points),
+    entry.version ?? '',
+    ...entry.sections.flatMap((section) => section.points.flatMap((point) => inSentences(point))),
     new Intl.DateTimeFormat('en-XA', { dateStyle: 'long', timeZone: 'UTC' }).format(
       new Date(`${entry.date}T00:00:00Z`),
     ),

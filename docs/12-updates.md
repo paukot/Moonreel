@@ -119,8 +119,9 @@ for 1.0. `notes` has the same as plain text, for others who read the format.
 ### Changelog
 
 [CHANGELOG.md](../CHANGELOG.md) is the one place where changes are written down for users
-([G53](17-decisions.md)). It is built into the app and shown under Settings → About →
-"What's new", so it works offline and never names a version that is not installed.
+([G53](17-decisions.md)). It is built into the app and shown under Settings → Updates, and behind
+"What's new" in Settings → About, so it works offline and never names a version that is not
+installed.
 
 - Entries stand newest first. A release is headed by its version and date,
   `## 0.1.0 (2026-12-28)`. What is not released yet stands in an entry headed by a date alone,
@@ -133,6 +134,8 @@ for 1.0. `notes` has the same as plain text, for others who read the format.
   links, HTML, emphasis, code, tables, numbered and nested lists, other headings, a section
   without a point, an entry without text and entries out of order. A point goes on in lines
   indented by two spaces. Text under the title, before the first entry, is not shown.
+- The first sentence of a point says what changed, in few words: it stands on a line of its own,
+  above the rest.
 - The page shows the newest entry open and the older ones folded.
 - At about 1 KB for each version the file stays small. If it ever reaches 200 KB, the entries
   of old major versions move to a file of their own that is not built in.
