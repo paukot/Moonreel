@@ -52,6 +52,31 @@ describe('links to moonreel://', () => {
   });
 });
 
+// It is read from a pipe by `bash`, and a part of it that fails ends it without a word.
+describe('install.sh', () => {
+  it('finds the newest release in a long list', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'moonreel-install-'));
+    try {
+      const release = (version) => ({ tag_name: version, draft: false, body: 'What changed. '.repeat(20_000) });
+      fs.writeFileSync(path.join(folder, 'list'), JSON.stringify([release('v9.9.9'), release('v0.1.0')], null, 2));
+      // Nothing is fetched: only the list of the releases is there.
+      const curl = `#!/bin/sh\ncase "$*" in *api.github.com*) cat '${folder}/list' ;; *) exit 22 ;; esac\n`;
+      fs.writeFileSync(path.join(folder, 'curl'), curl, { mode: 0o755 });
+
+      const { stdout, status } = spawnSync('bash', ['-s', '--', '--format', 'tar.gz'], {
+        input: read('install.sh'),
+        env: { ...process.env, PATH: `${folder}:${process.env.PATH}` },
+        encoding: 'utf8',
+      });
+
+      expect(stdout).toContain('Installing Moonreel v9.9.9 (tar.gz)...');
+      expect(status).toBe(22);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
 // The script runs from a repository of its own, so that a refusal that fails costs nothing. That
 // repository has the script alone, so a run that is not refused ends before anything is fetched.
 describe('the work folder of build-linux.sh', () => {
