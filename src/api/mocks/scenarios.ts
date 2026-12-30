@@ -7,14 +7,19 @@ import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CommandError } from '../bindings/CommandError';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
+import type { DiscoverQuery } from '../bindings/DiscoverQuery';
+import type { DiscoverResponse } from '../bindings/DiscoverResponse';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
+import type { LibraryStatus } from '../bindings/LibraryStatus';
+import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
 import { catalogFixture, continueFixture, homeShowFixture, listingsFixture, showInfoFixture } from './catalog';
 import { libraryEntry } from './library';
+import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
 import { licencesFixture } from './settings';
@@ -228,6 +233,87 @@ const empty: Answers = {
   ),
 };
 
+/** As many of a filtered list as the host asks AniList for at once. */
+const DISCOVERED = 24;
+
+/** A library of 2,000 shows, all of them on this computer and on a list. */
+function large(): Answers {
+  const shows = largeShows();
+  const now = Math.floor(Date.now() / 1000);
+  const info = (show: LargeShow): ShowInfo => ({ ...titled(show.anilist_id, show.title), ...show });
+  const named = (show: LargeShow) => ({ anilist_id: show.anilist_id, title: show.title, info: info(show) });
+  const on = (status: LibraryStatus) => shows.filter((show) => show.list === status);
+  const listing = (some: LargeShow[]) => ({ shows: some.map(info), fetched_at: now, stale: false });
+  const counts: LibraryList['counts'] = {
+    watching: on('watching').length,
+    planning: on('planning').length,
+    completed: on('completed').length,
+    paused: on('paused').length,
+    dropped: on('dropped').length,
+  };
+  return {
+    ...home(
+      () => ({ season: listing(largeSeason(shows)), trending: listing(largeTrending(shows)) }),
+      (): HomeLocal => ({
+        continue_watching: on('watching').map((show) => ({
+          show: named(show),
+          episode: String(show.progress + 1),
+          position: 300,
+          duration: 1_440,
+          mode: 'sub',
+          new: false,
+          listed: true,
+          awaited: null,
+        })),
+        planned: on('planning').map(named),
+      }),
+    ),
+    catalog_discover: ({ filter }): DiscoverResponse => {
+      const page = (filter as DiscoverQuery).page ?? 1;
+      const end = page * DISCOVERED;
+      return {
+        shows: shows.slice(end - DISCOVERED, end).map(info),
+        current_page: page,
+        has_next_page: end < shows.length,
+        total: shows.length,
+      };
+    },
+    catalog_show: ({ show }): CatalogShow => {
+      const known = catalogFixture(show as WantedShow);
+      const found = shows.find(({ anilist_id }) => anilist_id === known.anilist_id);
+      if (!found) return known;
+      return { ...known, title: found.title, info: info(found), library: libraryEntry(found.list, found.progress) };
+    },
+    library_list: ({ filter }): LibraryList => ({
+      counts,
+      entries: on((filter as LibraryFilter).status).map((show) => ({
+        show: named(show),
+        entry: libraryEntry(show.list, show.progress, { score: show.score }),
+        added_at: now - show.added,
+        last_watched_at: show.progress > 0 ? now - show.added : null,
+        next: null,
+        started: false,
+        mode: 'sub',
+        new: false,
+      })),
+    }),
+    local_availability: (): LocalShowSummary[] =>
+      shows.map((show) => ({
+        anilist_id: show.anilist_id,
+        availability: {
+          episode_count: show.format === 'MOVIE' ? 0 : (show.episodes_total ?? 0),
+          movie_count: show.format === 'MOVIE' ? 1 : 0,
+          extra_count: 0,
+          has_files: true,
+          last_added_at: now - show.added,
+          total_bytes: 850_000_000 * (show.episodes_total ?? 1),
+          missing_count: 0,
+        },
+        info: info(show),
+      })),
+  };
+}
+
 const unreached = (service: 'anilist', code: string) => () => {
   queueMicrotask(() => void emit('moonreel://app/connection', { service, online: false }));
   return Promise.reject(error(code, undefined, true));
@@ -300,6 +386,8 @@ export const scenarios = {
   ...updateScenarios,
   worst: { answers: worst },
   empty: { answers: empty },
+  /** 2,000 shows on the lists and on this computer. */
+  large: { answers: large() },
   /** Someone who has not watched anything yet. */
   'nothing-started': { answers: home(listingsFixture, (): HomeLocal => ({ continue_watching: [], planned: [] })) },
   stale: { answers: stale },

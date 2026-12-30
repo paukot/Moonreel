@@ -151,8 +151,8 @@ generated file to one another ([19](19-stack.md#typed-ipc)).
 ## Frontend
 
 - **Screens:** rendered through the routes against a mocked `src/api`, with the fixtures of
-  `src/api/mocks/` and their scenarios (`worst`, `empty`, `offline`, `slow`, `no-player`
-  and others). The Schedule screen has no test.
+  `src/api/mocks/` and their scenarios (`worst`, `empty`, `offline`, `slow`, `no-player`,
+  `large` with 2,000 shows, and others). The Schedule screen has no test.
 - **Components:** the primitives of `src/components/ui/` that have a test are tried in
   their states, with axe checks. Not every primitive has one.
 - **Spatial navigation** as pure functions (`src/nav/spatial.test.ts`), on one grid of
@@ -226,9 +226,11 @@ one's place and starts; that what is not signed for it is refused; that a Quit w
 file is written ends the app for good; and that "Restore backup" starts the app again. The
 programs are plain ones with the mark of an AppImage, so the mount of a real one and its
 environment are only tried with packages. CI does not run it. `scripts/e2e-driver.mjs`,
-which it uses, knows nothing of updates: it starts an app in a window system of its own
-without a network, and presses, types and reads through `WebKitWebDriver`
-([S23](appendix-b-open-spikes.md#s23-end-to-end-driver)).
+which it uses as `scripts/perf.mjs` does, knows nothing of updates: it starts an app in a
+window system of its own without a network, and presses, types and reads through
+`WebKitWebDriver` ([S23](appendix-b-open-spikes.md#s23-end-to-end-driver)). An app that does
+not answer the driver within 10 s is started again, at most three times in all: the driver
+can be there before the app listens for it, and is then never answered.
 
 ### The flows
 
@@ -295,16 +297,71 @@ No job of `ci.yml` holds a key or a secret.
 ## Performance checks
 
 The size of what is built is checked in CI (`npm run size:check`,
-[19](19-stack.md#limits-on-size)). The rest is measured by hand on the release checklist with
-the numbers written down, not gated in CI.
+[19](19-stack.md#limits-on-size)). Time and memory are measured by a script, on Linux, and
+written down for each release ([G85](17-decisions.md)).
 
-| Measure | Budget | Where |
+```bash
+npm run perf:build              # a release build with the feature `e2e`
+npm run perf                    # about a minute; -- --starts N for more or fewer than five
+```
+
+`scripts/perf.mjs` fills the database of a built app with the 2,000 shows of the scenario
+`large` (`src/api/mocks/large.ts`), gives it pictures and a mock AniList, and starts it off
+the screen, 1280×800, with [the driver](#the-flows). It takes the median time of several
+starts, scrolls Home, a row, the grid of My Library and a long list at 3,000 px a second for
+five seconds each, and prints a table. The machine should have little else to do meanwhile.
+
+Only a budget that counts something is **gated**: the script ends with an error when one is
+not met. A time or an amount of memory depends on the machine, and is for a person to judge.
+
+| Measure | Budget | Checked by |
 |---|---|---|
-| Launch to interactive Home (cached) | under 2 s on a mid-range laptop, under 4 s on a Steam Deck | All |
-| Scrolling a 500-poster grid | No dropped frames visible; memory stays flat | All |
-| Idle memory, Home open | under 300 MB including the WebView | All |
-| Idle CPU with nothing playing | under 1 % | All |
-| Position updates while playing | At most one IPC event per second reaches the page | All |
+| Home, first content from the cache | 1.0 s on a laptop, 2.5 s on a Steam Deck | `npm run perf` |
+| Home, usable | 2 s, 4 s | `npm run perf` |
+| Scrolling a row or a grid of 2,000 | 95 % of the frames under 20 ms (33 ms on a Deck), none over 100 ms | `npm run perf` |
+| A preview card, once there is one | Opens on the frame after its delay; only `transform` and `opacity` change | By hand |
+| Commands before Home's first content | At most 3 | `HomeScreen.test.tsx` |
+| Commands for a card, or asked for by scrolling | None | `HomeScreen.test.tsx`; `npm run perf`, **gated** |
+| Requests to AniList to open Home | At most 4 cold, **gated**; none within the lifetime of the cache | `npm run perf` |
+| Entry script, any other chunk, the styles | 450 kB, 250 kB, 100 kB | `npm run size:check`, **gated** in CI |
+| Memory, Home open; a grid of 2,000 | 300 MB; 400 MB, with the processes of the WebView | `npm run perf` |
+| Processor with nothing playing | Under 1 % | `npm run perf` |
+| Position updates while playing | At most one a second reaches the page | `crates/player/tests/session_test.rs` |
+
+### Measured
+
+On 2026-12-30, on a desktop with 8 cores under CachyOS, WebKitGTK 2.54.6, a release build,
+five starts. A Steam Deck has not been measured. The script judges by the budgets for a
+laptop.
+
+| Measure | Result | |
+|---|---|---|
+| Home, first content from the cache | 416 ms | Met |
+| Home, usable | 500 ms | Met |
+| Scrolling Home | 100 % of the frames under 20 ms, the longest 18 ms | Met |
+| Scrolling a row of 2,000 | 86 %, the longest 40 ms | **Over** |
+| Scrolling a grid of 2,000 | 99 %, the longest 23 ms | Met |
+| Scrolling a list of 1,840 | 97 %, the longest 29 ms | Met |
+| Commands asked for by scrolling | 0 | Met |
+| Requests to AniList, cold | 3 | Met |
+| Requests to AniList within the lifetime of the cache | 2 | **Over** |
+| Memory, Home open | 415 MB | **Over** |
+| Memory, a grid of 2,000 | 757 MB | **Over** |
+| Processor with nothing playing | 0.1 %; 1.8 % in another run | See below |
+
+What is known of those over budget:
+
+- **The row.** The cost is in pictures seen for the first time, together with the soft edge
+  that `DESIGN.md` gives a row. Without pictures every frame is in time; without the edge 93
+  to 99 % are, and 98 to 100 % once the pictures are known. Runs differ, from 86 to 99 %.
+- **Requests within the lifetime.** The rows "Popular" and "Upcoming" of Home come from
+  `catalog_discover`, whose answers the host does not keep.
+- **Memory.** An app with an empty database already takes 319 MB: the page 158, the app 129
+  and the WebView's network process 32. In the grid the page grows to a level and stays
+  there, and gives most of it back when the grid is left ([G87](17-decisions.md)).
+- **The processor.** After some starts WebKit goes on drawing 60 times a second for the
+  rows that can be scrolled, although nothing on the page changes. It stops about five
+  seconds after Home has been left once.
 
 ## Release checklist
 
@@ -353,6 +410,11 @@ issue.
 - [ ] Whole app controller-only, including search with the on-screen keyboard
 - [ ] Screen reader pass over Home, a show page, the player controls and one dialog
 - [ ] Text scale 150 %; reduced motion; light theme
+
+**Speed**
+
+- [ ] `npm run perf` on both machines, with the numbers written down
+      ([Performance checks](#performance-checks))
 
 **Steam Deck only**
 

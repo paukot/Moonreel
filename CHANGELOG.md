@@ -26,6 +26,7 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   its link. Long rows and grids do less work while you scroll.
 - Pictures are loaded in the size they are shown at, and fade in once they are there. Home, the
   library and the watchlist open faster with many shows.
+- Leaving a long page of posters gives back most of the memory its pictures took.
 - The limit on the picture cache also counts portraits and the frames of your episodes. Clearing the
   cache removes them too.
 

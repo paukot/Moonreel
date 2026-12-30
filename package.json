@@ -18,6 +18,8 @@
     "test": "vitest run",
     "e2e:build": "tauri build --debug --no-bundle --features e2e && cargo build --locked -p moonreel-player --features moonreel-player/fake-mpv --bin fake-mpv",
     "e2e": "node scripts/e2e.mjs",
+    "perf:build": "tauri build --no-bundle --features e2e",
+    "perf": "node scripts/perf.mjs",
     "design:lint": "design.md lint DESIGN.md",
     "design:export": "node scripts/design-export.mjs",
     "design:check": "node scripts/design-export.mjs --check",

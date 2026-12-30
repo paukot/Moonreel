@@ -65,6 +65,18 @@ it('shows the five lists with their sizes, and the shows being watched', async (
   await expectAccessible();
 });
 
+it('draws only what is near the view of a list of 1,840 shows', async () => {
+  open('large');
+  const user = userEvent.setup();
+  await list();
+
+  await user.click(tab(/^Completed 1,?840$/));
+
+  const drawn = await items('Completed');
+  expect(drawn[0].getAttribute('aria-setsize')).toBe('1840');
+  expect(drawn.length).toBeLessThan(100);
+});
+
 it('changes the list by its tab, and by Ctrl+Tab in both directions', async () => {
   open();
   const user = userEvent.setup();

@@ -297,6 +297,7 @@ fn start(app: &mut App, clock: StartClock) -> tauri::Result<()> {
         let window = WebviewWindowBuilder::from_config(app.handle(), window)?;
         let window = appearance::prepare(window, &settings).build()?;
         web_process::watch(&window)?;
+        web_process::keep_few_pictures(&window)?;
         if let Err(error) = state.video_surface().install(&window) {
             tracing::warn!(%error, "embedded video surface could not be installed");
         }

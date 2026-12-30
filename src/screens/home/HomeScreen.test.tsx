@@ -68,6 +68,22 @@ it('shows what is on this computer after three answers of the host, whatever els
   expect(await rail('Continue watching')).toBeTruthy();
 });
 
+it('asks the host for no more with a library of 2,000 shows, and draws only what is near the view', async () => {
+  const { answers } = scenario(['large']);
+  const home = vi.fn(answers.catalog_home);
+  const show = vi.fn(answers.catalog_show);
+  open('large', { catalog_home: home, catalog_show: show });
+
+  const continuing = cards(await rail('Continue watching'));
+  expect(cards(await rail('Trending now'))[0].getAttribute('aria-setsize')).toBe('20');
+
+  expect(Number(continuing[0].getAttribute('aria-setsize'))).toBeGreaterThan(30);
+  expect(continuing.length).toBeLessThan(20);
+  // One question for each half of Home, one for the show at the top, and none for a card.
+  expect(home).toHaveBeenCalledTimes(2);
+  expect(show).toHaveBeenCalledTimes(1);
+});
+
 it('plays the episode of a show where it was left, and opens the page of one that waits', async () => {
   const play = vi.fn(() => 1);
   const router = open(undefined, { player_play: play });

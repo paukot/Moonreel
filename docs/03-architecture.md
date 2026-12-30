@@ -294,7 +294,8 @@ else, and an address with a query is refused.
 - An answer may be kept for a year (`max-age=31536000, immutable`). The WebView keeps it in
   memory and asks once for each address while the app runs
   ([S25](appendix-b-open-spikes.md#s25-caching-of-moonreel-img)), so a cover that AniList
-  has changed is seen from the next start on.
+  has changed is seen from the next start on. How many pictures out of view stay in memory
+  is WebKit's to decide, within a moderate limit ([G87](17-decisions.md)).
 - A picture that cannot be had is a 404: the page shows its placeholder, and the next
   visit tries again.
 - At most three frames are made at a time, each with 15 s to finish. The video is only

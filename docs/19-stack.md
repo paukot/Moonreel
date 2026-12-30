@@ -106,7 +106,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `zbus` | 5.19 | player and host | Default, **checked** | Asking for the session bus before `souvlaki` is started, and in the host asking `org.freedesktop.ScreenSaver` to keep the screen awake during playback. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime. The lock file holds three versions of it: 4 below `keyring`, 5 here, 6 below the notification plugin |
 | `open` | 5.4 | host | Default, **checked** | Opening a web page, later a folder, in the OS. `tauri-plugin-opener` was turned down: it starts the launchers with the app's own environment, and a program of the user's gets theirs ([03](03-architecture.md#process-and-threading-model)) |
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
-| `webkit2gtk` | 3.1, feature `v2_20` | host | Default, **checked** | Hearing that the process that draws the page has died, and reaching the page's own widget for the video surface, through the webview Tauri hands over (`with_webview`). The crate is linked through Tauri already |
+| `webkit2gtk` | 3.1, feature `v2_20` | host | Default, **checked** | Hearing that the process that draws the page has died, saying how much it may keep in memory (G87), and reaching the page's own widget for the video surface, through the webview Tauri hands over (`with_webview`). The crate is linked through Tauri already |
 | `gtk`, `gdk`, `glib` | 0.19, 0.19, 0.22 | host | Default | The video surface of the in-window player: a `GtkGLArea` under the page ([05](05-player.md)). At the versions Tauri links already |
 | `libc` | 0.2 | player, host | Default | `setlocale` before libmpv starts, which demands the C numeric locale; `dlopen` in the host to find the OpenGL functions libmpv draws with |
 | `gio` | 0.22 | host | Default, **checked** | Asking the file manager over D-Bus to show a file. Nothing is ever moved to the trash ([G70](17-decisions.md)). The library is linked and the crate built through Tauri already |
@@ -206,6 +206,7 @@ Each is run once, after the last edit, for the areas the change touched.
 | Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, and `npm run build` with `npm run size:check` after it |
 | `scripts/e2e*` | `npm run e2e:build`. `npm run e2e` cannot start today ([15](15-testing.md#the-flows)) |
+| `scripts/perf.mjs`, `scripts/e2e-driver.mjs`, or what makes a start, a scroll or the memory different | `npm run perf:build`, `npm run perf` ([15](15-testing.md#performance-checks)) |
 | `src/locales/` | `npm run i18n:check` |
 | `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
 | `skills/` or `skills-lock.json` | `npm run skills:check` |
@@ -353,7 +354,8 @@ features and `ZonedDateTime::now`. Read in current documentation on the same day
 compiled: the file dialog builder of `tauri-plugin-dialog` 2.9.
 
 Read in the source of `tauri-plugin-notification` 2.8.1 on 2026-12-27, then compiled: showing,
-`on_action` and `on_close`, and of `webkit2gtk` 3.1: `connect_web_process_terminated`.
+`on_action` and `on_close`, and of `webkit2gtk` 3.1: `connect_web_process_terminated`. Read in
+WebKitGTK's documentation on 2026-12-30, then compiled and measured: `set_cache_model`.
 
 Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
 features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's

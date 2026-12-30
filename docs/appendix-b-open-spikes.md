@@ -401,6 +401,12 @@ written for the app as it was. Four are left, none fits the app of today, and th
 that sets their world up imports one that is gone, so `npm run e2e` cannot start
 ([15](15-testing.md#the-flows)). CI builds the app for them and runs none.
 
+**A start in about fifteen was never answered (2026-12-30).** wry 0.58 allows a driver when it
+makes the web context, and connects to `automation-started` last, when the web view is made.
+A `WebKitWebDriver` that asks in between waits for ever: 2 of 29 starts, and 3 of 36. The
+driver now gives a start 10 s and then starts the app anew. `scripts/perf.mjs` drives a
+release build this way.
+
 ## S24. A floating bar and artwork
 
 In the Linux WebView: does `scroll-padding-top` on the scroller keep a focused control clear
