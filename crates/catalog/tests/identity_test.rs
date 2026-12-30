@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use moonreel_catalog::{CatalogError, Moves};
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
-use moonreel_storage::{Database, Position, StoredSource};
+use moonreel_storage::{Database, LocalMediaFile, MatchStatus, Position, StoredSource};
 use serde_json::json;
 
 use common::{World, titled};
@@ -120,6 +120,79 @@ async fn another_entry_for_a_guess_takes_everything_along() {
     let third = AnilistId(11);
     rematch(&world, RIGHT, third, &told).await;
     assert_eq!(position(&world, third, "1").await, Some(40.0));
+}
+
+/// A folder that a scan took for the wrong show, with an episode that counts on from it.
+const FOLDER: &str = "INSERT INTO library_roots (id, path, label) VALUES (1, '/anime', 'Anime');
+  INSERT INTO local_groups (id, root_id, rel_path, parsed_title, inferred_kind, anilist_id,
+                            match_status, updated_at)
+    VALUES (1, 1, 'Tou', 'Tou', 'series', 5, 'needs_review', 1);
+  INSERT INTO local_files (group_id, anilist_id, path, size_bytes, mtime_unix, episode,
+                           file_episode, episode_sort, added_at)
+    VALUES (1, 5, '/anime/Tou/1.mkv', 1, 1, '1', '1', 1, 1),
+           (1, 6, '/anime/Tou/13.mkv', 1, 1, '1', '13', 1, 1);";
+
+async fn folder(world: &World) -> (Option<AnilistId>, MatchStatus, bool) {
+    let group = world.database.local_group(1).await.unwrap().unwrap();
+    (group.anilist_id, group.match_status, group.manual)
+}
+
+/// Which show each file is of, and as which episode.
+async fn files(world: &World) -> Vec<(u32, String)> {
+    let files = world.database.local_files_for_root(1).await.unwrap();
+    let place = |file: LocalMediaFile| (file.anilist_id.unwrap().0, file.episode.unwrap().0);
+    files.into_iter().map(place).collect()
+}
+
+#[tokio::test]
+async fn a_folder_goes_to_the_chosen_show_for_good_and_what_was_watched_stays() {
+    let world = World::new().await;
+    anilist_has(&world, 24).await;
+    world.run(FOLDER).await;
+    save(&world.database, WRONG, "1", 40.0).await;
+    let told = Told::new(&world);
+
+    rematch(&world, WRONG, RIGHT, &told).await;
+
+    assert_eq!(
+        folder(&world).await,
+        (Some(RIGHT), MatchStatus::Matched, true)
+    );
+    assert_eq!(files(&world).await, [(9, "1".into()), (9, "13".into())]);
+    assert_eq!(position(&world, WRONG, "1").await, Some(40.0));
+    assert_eq!(position(&world, RIGHT, "1").await, None);
+    assert_eq!(told.lines().last().unwrap(), "changed [5, 9]");
+}
+
+#[tokio::test]
+async fn a_folder_goes_along_with_an_address_whose_records_stay() {
+    let world = World::new().await;
+    anilist_has(&world, 24).await;
+    world.run(GUESSED).await;
+    world.run("UPDATE source_refs SET verified = 1").await;
+    world.run(FOLDER).await;
+
+    rematch(&world, WRONG, RIGHT, &Told::new(&world)).await;
+
+    assert_eq!(
+        folder(&world).await,
+        (Some(RIGHT), MatchStatus::Matched, true)
+    );
+}
+
+#[tokio::test]
+async fn the_same_entry_settles_the_guess_for_a_folder() {
+    let world = World::new().await;
+    world.run(FOLDER).await;
+
+    rematch(&world, WRONG, WRONG, &Told::new(&world)).await;
+
+    assert_eq!(
+        folder(&world).await,
+        (Some(WRONG), MatchStatus::Matched, true)
+    );
+    // The one that counts on is where it was placed.
+    assert_eq!(files(&world).await, [(5, "1".into()), (6, "1".into())]);
 }
 
 /// As on a page that is still open at the ID its address was taken from.

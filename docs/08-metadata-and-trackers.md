@@ -307,25 +307,27 @@ by hand changes the group and its files; it moves no position, sitting or watchl
 
 ### Wrong show?
 
-`catalog_rematch(from, to)` gives everything recorded under one AniList ID to another
-entry: positions, marks, sittings, the watchlist entry, local groups and files, tracker
-links ([07](07-data-and-storage.md#rules-the-schema-cannot-express),
+`catalog_rematch(from, to)` gives the local groups and files of one AniList ID to another
+entry, as a match by hand that no scan changes ([04](04-local-library.md#4-match)). Every folder
+matched to the show goes: one of several is matched alone in "Unmatched" only. The same entry
+again settles a guess.
+
+What was recorded under the ID stays there, unless it came with an address from version 0.1:
+then positions, marks, sittings, the watchlist entry and tracker
+links go along ([07](07-data-and-storage.md#rules-the-schema-cannot-express),
 [G56](17-decisions.md), [G57](17-decisions.md)). Before it moves anything it asks AniList
 about the new entry, unless what is stored is younger than a day, and waits at most 5 s:
 completion is judged by the new show's episodes. The player is told the new ID, and
 `moonreel://library/changed` is emitted for both shows.
 
-**It works only for a show that version 0.1 addressed.** The move starts from the show's
-row in `source_refs`, and nothing writes such rows any more except the move itself
-([07](07-data-and-storage.md#leftovers-of-version-01)). For a show without one, which is
-every show added since, the command answers `engine.result_shifted` and moves nothing. The
-dialog ([02](02-screens-and-flows.md#wrong-show)) therefore offers another entry only for a
-show that has such a row, or for one without an AniList ID. For local files the way to
-correct a match is `local_group_match`.
+A show needs a folder in the library, or an address from version 0.1 (its row in
+`source_refs`, which nothing writes any more except the move itself,
+[07](07-data-and-storage.md#leftovers-of-version-01)). For one with neither there is nothing to
+give away: `rematchable` is false, the dialog ([02](02-screens-and-flows.md#wrong-show)) offers no
+other entry, and the command answers `engine.result_shifted`.
 
-Also left from version 0.1: the fields `source_title`, `rematchable`, `moves_along` and
-`needs_check` of `catalog_show`'s answer, which are empty or false for every show added
-since.
+Also left from version 0.1: the fields `source_title`, `moves_along` and `needs_check` of
+`catalog_show`'s answer, which are empty or false for every show added since.
 
 ## AniSkip
 

@@ -62,9 +62,9 @@ impl Catalog {
         display_title(&show, language).map(String::from)
     }
 
-    /// "Wrong show?": gives the address of `from` to `to`, with what came with it. The same entry
-    /// again settles a guess. An error when `from` has no address: there is nothing the choice
-    /// could be kept with.
+    /// "Wrong show?": gives the folders of `from` to `to`, and its address with what came with it.
+    /// The same entry again settles a guess. An error when `from` has neither: there is nothing
+    /// the choice could be kept with.
     pub async fn rematch(
         &self,
         from: AnilistId,
@@ -80,23 +80,35 @@ impl Catalog {
         let _one_at_a_time = self.moving.lock().await;
         let database = &self.database;
         let source = database.latest_source(from).await?;
-        let mut source = source.ok_or(CatalogError::ResultGone)?;
+        if source.is_none() && !database.has_local_groups(from).await? {
+            return Err(CatalogError::ResultGone);
+        }
         if from == to {
-            // A guess or an older choice stands since then. An address that was only looked up
-            // becomes a choice now.
-            if !source.is_guess() && !source.manual {
-                source.updated_at = unix_now();
+            if let Some(mut source) = source {
+                // A guess or an older choice stands since then. An address that was only looked
+                // up becomes a choice now.
+                if !source.is_guess() && !source.manual {
+                    source.updated_at = unix_now();
+                }
+                database.choose_source(to, &source).await?;
             }
-            database.choose_source(to, &source).await?;
+            database.rematch_local_groups(to, to, unix_now()).await?;
             moves.moved(&[to]);
             return Ok(());
         }
-        let title = name.unwrap_or_else(|| source.title().to_owned());
-        let title = Some(title).filter(|title| !title.is_empty());
+        let title = name
+            .or_else(|| source.as_ref().map(|source| source.title().to_owned()))
+            .filter(|title| !title.is_empty());
         moves.moving(from, to, title.clone()).await;
-        let rules = LibraryRules::from(&*self.settings.current());
-        let moved = database.move_show(from, to, &source.provider, rules, unix_now());
-        if !moved.await? {
+        let moved = match source {
+            Some(source) => {
+                let rules = LibraryRules::from(&*self.settings.current());
+                let moved = database.move_show(from, to, &source.provider, rules, unix_now());
+                moved.await?
+            }
+            None => database.rematch_local_groups(from, to, unix_now()).await?,
+        };
+        if !moved {
             return Err(CatalogError::ResultGone);
         }
         // Until now `from` led to this address, so a play can have begun there since.

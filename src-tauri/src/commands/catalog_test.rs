@@ -121,6 +121,24 @@ fn a_show_nobody_has_searched_for_is_empty() {
 }
 
 #[test]
+fn a_show_with_a_folder_can_be_given_another_entry() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    run(
+        &folder,
+        "INSERT INTO library_roots (id, path, label) VALUES (1, '/anime', 'Anime');
+         INSERT INTO local_groups (root_id, rel_path, parsed_title, inferred_kind, anilist_id,
+                                   match_status, updated_at)
+           VALUES (1, 'Lantern', 'Lantern', 'series', 7, 'matched', 1)",
+    );
+
+    let shown = answer(&state, WantedShow::Anilist(SHOW));
+
+    assert_eq!(shown["rematchable"], true);
+    assert_eq!(shown["moves_along"], false);
+}
+
+#[test]
 fn a_show_says_whether_what_was_watched_would_go_along_to_another_entry() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());

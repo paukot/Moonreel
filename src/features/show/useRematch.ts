@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
+import { localKeys } from '../local/queries';
 import { adoptShow, moveShow } from './adopt';
 import { showKey, showPath } from './show';
 
@@ -31,6 +32,8 @@ export function useRematch(show: WantedShow, done: () => void) {
       done();
       // A show without an ID was given one: its page follows that by itself.
       if ('local' in show) return adoptShow(client, show.local, to);
+      // Its folders are settled with it.
+      void client.invalidateQueries({ queryKey: localKeys.unmatched });
       const answer = { anilist: to };
       if (to === show.anilist) {
         void client.invalidateQueries({ queryKey: ['catalog_show', showKey(show)] });

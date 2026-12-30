@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, SqliteConnection};
 use ts_rs::TS;
 
 use crate::shows::{id_list, not_flagged};
@@ -282,6 +282,39 @@ macro_rules! keeps_place {
     };
 }
 
+/// Gives the folders of one show to another, as chosen by hand: scans leave them alone then.
+/// The same show again settles a guess, and the files stay where they were placed.
+pub(crate) async fn rematch_groups(
+    connection: &mut SqliteConnection,
+    from: AnilistId,
+    to: AnilistId,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    if from != to {
+        sqlx::query(
+            "UPDATE local_files
+             SET anilist_id = ?, episode = file_episode,
+                 episode_sort = coalesce(CAST(file_episode AS REAL), 0)
+             WHERE group_id IN (SELECT id FROM local_groups WHERE anilist_id = ?)",
+        )
+        .bind(to.0)
+        .bind(from.0)
+        .execute(&mut *connection)
+        .await?;
+    }
+    let groups = sqlx::query(
+        "UPDATE local_groups
+         SET anilist_id = ?, match_status = 'matched', confidence = 1, manual = 1, updated_at = ?
+         WHERE anilist_id = ?",
+    )
+    .bind(to.0)
+    .bind(now)
+    .bind(from.0)
+    .execute(connection)
+    .await?;
+    Ok(groups.rows_affected() > 0)
+}
+
 impl Database {
     pub async fn library_roots(&self) -> Result<Vec<LibraryRoot>, StorageError> {
         let rows = sqlx::query_as::<_, LibraryRoot>(
@@ -462,6 +495,30 @@ impl Database {
         .execute(self.writer()?)
         .await?;
         Ok(())
+    }
+
+    /// Whether a folder of the library is matched to the show, by a guess too.
+    pub async fn has_local_groups(&self, show: AnilistId) -> Result<bool, StorageError> {
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM local_groups WHERE anilist_id = ?)")
+                .bind(show.0)
+                .fetch_one(self.reader())
+                .await?,
+        )
+    }
+
+    /// Gives the folders of `from` to `to` by the user's word, and nothing that was recorded.
+    /// False when it has none.
+    pub async fn rematch_local_groups(
+        &self,
+        from: AnilistId,
+        to: AnilistId,
+        now: i64,
+    ) -> Result<bool, StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        let moved = rematch_groups(&mut transaction, from, to, now).await?;
+        transaction.commit().await?;
+        Ok(moved)
     }
 
     /// Notes that AniList answered what a group is.

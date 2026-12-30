@@ -117,7 +117,7 @@ pub async fn show(
                 title,
                 source_title: source.as_ref().and_then(|row| row.source_title.clone()),
                 needs_check: source.as_ref().is_some_and(|row| row.needs_check),
-                rematchable: source.is_some(),
+                rematchable: source.is_some() || database.has_local_groups(id).await?,
                 episodes,
                 library,
                 moves_along: database.moves_along(id).await?,

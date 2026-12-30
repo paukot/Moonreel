@@ -100,8 +100,8 @@ notices, never errors, and have their text in `notices.json`: `player.progress_n
 | `engine.result_shifted` | | The source's results changed. Finding the show again… | None. See below |
 
 `engine.result_shifted` keeps the name it had when shows came from a source. Today it is
-the answer of "Wrong show?" when another AniList entry is chosen for a show that has no
-address stored from version 0.1, which is every show added since
+the answer of "Wrong show?" when another AniList entry is chosen for a show that has neither
+a folder in the library nor an address stored from version 0.1
 ([08](08-metadata-and-trackers.md#wrong-show)). Its text no longer says what happened.
 
 ### tracker

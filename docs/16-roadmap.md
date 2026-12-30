@@ -24,8 +24,6 @@ person, an account or a machine:
 - Three limits are not met: the frames of the longest row of Home, and the memory of Home and of
   a grid of 2,000 shows. [15](15-testing.md#measured) names what is known of them.
 - The end-to-end flows have not run in CI.
-- "Wrong show?" cannot give a show another entry when version 0.1 did not address it
-  ([08](08-metadata-and-trackers.md#wrong-show)).
 
 ## Stage A. True ground
 

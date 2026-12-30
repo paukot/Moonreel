@@ -447,12 +447,14 @@ cache, the page as cached.
 A dialog, "Is this the right show?", that changes which AniList entry a show is.
 
 - It says what the show is matched to now, or "No AniList entry yet".
-- For a show that cannot be given another entry ([08](08-metadata-and-trackers.md#wrong-show)):
+- For a show without a folder in the library, which has nothing that could be given to another
+  entry ([08](08-metadata-and-trackers.md#wrong-show)):
   "Moonreel cannot give this show another AniList entry yet.", and nothing to choose.
 - "Title on AniList" and "Search" (`catalog_search_metadata`); the results are a list to
   pick from, the current one marked "Current match".
 - "Save" sends `catalog_rematch`. If the show has a list entry or watched episodes, a
-  second step asks first: they move to the new entry with the match.
+  second step says first that they stay with this show, or, for one of version 0.1, that they
+  move to the new entry with the match.
 - Afterwards the page is that of the new show.
 
 It also opens when a list or mark action is asked of a show without an AniList ID:

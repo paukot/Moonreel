@@ -7,6 +7,7 @@ use moonreel_common::ids::AnilistId;
 use sqlx::{SqliteConnection, SqliteTransaction};
 
 use crate::library::{self, LibraryRules, LibraryStatus, merged};
+use crate::local_library::rematch_groups;
 use crate::progress::merged_on_conflict;
 use crate::sources::{self, StoredSource};
 use crate::{Database, StorageError};
@@ -23,7 +24,7 @@ impl Database {
     }
 
     /// Gives the address that `from` has at a provider to `to`, together with everything that
-    /// was recorded because of it: all of that or nothing. False when nothing was done, because
+    /// was recorded because of it, and its folders: all of that or nothing. False when nothing was done, because
     /// `from` has no such address any more.
     ///
     /// Whether the show is completed is judged by the episodes of `to`, so AniList's answer
@@ -49,6 +50,7 @@ impl Database {
         } else {
             now
         };
+        rematch_groups(&mut transaction, from, to, now).await?;
         if goes_along {
             rekey_show(&mut transaction, from, to, rules, now).await?;
         }

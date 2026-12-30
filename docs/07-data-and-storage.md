@@ -613,7 +613,7 @@ Other columns without a use: `shows.kitsu_id` is neither read nor written;
   | `collection_entries` | The rows go with those of `library_entries` |
   | `continue_hidden` | The later time |
   | `show_playback_prefs` | The row with the newest `updated_at` |
-  | `local_groups`, `local_files` | The rows take the new ID |
+  | `local_groups`, `local_files` | The rows take the new ID, also when nothing else moves, and the groups become `manual` |
   | `tracker_links`, `sync_conflicts`, `sync_outbox`, `notifications` | The rows take the new ID |
 
   Whether the show is completed is judged again by the new ID's episodes, also when only the
