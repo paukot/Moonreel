@@ -3,7 +3,7 @@ resolver = "3"
 members = ["src-tauri", "crates/catalog", "crates/common", "crates/library", "crates/player", "crates/storage", "crates/tools", "crates/trackers", "crates/updates"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/paukot/Moonreel"
