@@ -10,7 +10,6 @@ import { MiniPlayer } from './MiniPlayer';
 import { usePlayerStore } from './store';
 
 afterEach(() => {
-  vi.useRealTimers();
   usePlayerStore.setState({ snapshot: null, offer: null });
   clearMocks();
 });

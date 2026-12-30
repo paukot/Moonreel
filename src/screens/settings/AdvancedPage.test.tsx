@@ -12,7 +12,6 @@ import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => {
   clearMocks();
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

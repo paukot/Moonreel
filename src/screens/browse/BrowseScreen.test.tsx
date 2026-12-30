@@ -14,7 +14,6 @@ import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => {
   clearMocks();
-  vi.useRealTimers();
 });
 
 function open(path = '/browse', names: ScenarioName[] = [], more: Answers = {}) {

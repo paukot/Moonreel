@@ -15,7 +15,6 @@ import { pressPad } from '../../test/pad';
 
 afterEach(() => {
   clearMocks();
-  vi.useRealTimers();
 });
 
 const embeddedSnapshot: PlayerSnapshot = {

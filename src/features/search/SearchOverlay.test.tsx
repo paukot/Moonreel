@@ -12,7 +12,6 @@ import { pressPad } from '../../test/pad';
 
 afterEach(() => {
   clearMocks();
-  vi.useRealTimers();
 });
 
 const field = () => screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search' });

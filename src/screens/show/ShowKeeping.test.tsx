@@ -15,7 +15,6 @@ import { expectAccessible } from '../../test/axe';
 
 afterEach(() => {
   clearMocks();
-  vi.useRealTimers();
 });
 
 const title = (name: string) => screen.findByRole('heading', { level: 1, name });
