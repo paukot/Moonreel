@@ -150,7 +150,9 @@ export function localLibraryMock() {
     local_purge_missing: (): number => 0,
     // A folder that no show was found for. The other has nothing that could be played.
     local_group_files: ({ groupId }: Record<string, unknown>): LocalMediaFile[] =>
-      Number(groupId) === 7 ? filesOf(0, 3, 701, { group_id: 7, anilist_id: null }) : [],
+      Number(groupId) === 7 || unmatched.some(({ group }) => group.id === Number(groupId))
+        ? filesOf(0, 3, Number(groupId) * 100 + 1, { group_id: Number(groupId), anilist_id: null })
+        : [],
     local_availability: (): LocalShowSummary[] => [
       {
         anilist_id: 999,

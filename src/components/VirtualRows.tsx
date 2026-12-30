@@ -97,7 +97,9 @@ export function VirtualRows<T>({
     if (focusedAt >= 0) stood.current = focusedAt;
     if (held.current && at >= 0 && document.activeElement === document.body) {
       const item = list.current?.querySelector(`[aria-posinset="${at + 1}"]`);
-      item?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
+      // An item may say which of its controls goes on with what was done to the last one.
+      const next = item?.querySelector<HTMLElement>('[data-goes-on]') ?? item?.querySelector<HTMLElement>('a, button');
+      next?.focus({ preventScroll: true });
     }
   });
   useLayoutEffect(() => giveBack(), [columns, items, focusedAt]);

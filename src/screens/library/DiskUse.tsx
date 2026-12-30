@@ -3,29 +3,32 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
 import type { LibraryRoot } from '../../api/bindings/LibraryRoot';
 import type { LocalShow } from '../../api/bindings/LocalShow';
+import { commands } from '../../api/commands';
+import { CARD } from '../../components/card';
+import { CardGridSkeleton } from '../../components/CardGridSkeleton';
 import { LoadError } from '../../components/LoadError';
-import { ListRow } from '../../components/ui/ListRow';
-import { Skeleton } from '../../components/ui/Skeleton';
+import { Button } from '../../components/ui/Button';
 import { StatBar } from '../../components/ui/StatBar';
 import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
-import { arrangeShelf, NO_SHELF_FILTERS, sizeOf } from '../../features/local/shelf';
-import { titleLang } from '../../features/show/facts';
+import { ShowMenu, ShowPoster, ShowPreview, useQuickView } from '../../features/home/showCards';
+import { arrangeShelf, NO_SHELF_FILTERS, sizeOf, type NamedLocal } from '../../features/local/shelf';
+import { useFirstFile } from '../../features/local/useFirstFile';
 import { useNaming } from '../../features/show/named';
-import { showPath } from '../../features/show/show';
 import { byteSize } from '../../features/units';
+import { CARD_BUTTON, CardWithButtons } from './CardWithButtons';
 
-const ROW = 56;
+/** A first guess: a poster, its size with a bar, and the buttons. */
+const CARD_HEIGHT = CARD.height + 82;
 
 export function DiskUse({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; roots: readonly LibraryRoot[] }) {
   const { t, i18n } = useTranslation('local');
-  const navigate = useNavigate();
   const naming = useNaming();
   const error = useHeldError(shows);
+  const { look, quickView } = useQuickView();
   const largest = useMemo(() => {
     const named = shows.data?.map((show) => ({ ...show, title: naming(show.card.show.info, show.card.show.title) }));
     return named && arrangeShelf(named, NO_SHELF_FILTERS, 'size', i18n.language);
@@ -37,11 +40,7 @@ export function DiskUse({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; 
   if (!largest) {
     return (
       <Waiting on="computer">
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 6 }, (_, at) => (
-            <Skeleton key={at} className="h-14 w-full rounded-sm" />
-          ))}
-        </div>
+        <CardGridSkeleton />
       </Waiting>
     );
   }
@@ -59,7 +58,7 @@ export function DiskUse({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; 
           <StatBar key={root.id} label={root.label} value={root.bytes} max={all} text={byteSize(root.bytes)} />
         ))}
       </section>
-      <section aria-labelledby="disk-shows" className="flex flex-col gap-2">
+      <section aria-labelledby="disk-shows" className="flex flex-col gap-4">
         <h2 id="disk-shows" className="text-heading">
           {t('disk.shows')}
         </h2>
@@ -67,29 +66,56 @@ export function DiskUse({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; 
           label={t('disk.shows')}
           items={largest}
           keyOf={({ card }) => String(card.show.anilist_id)}
-          rowHeight={ROW}
+          cards="poster"
+          rowHeight={CARD_HEIGHT}
+          menu={({ card }) => <ShowMenu card={card} onMore={look} />}
+          preview={({ card }) => <ShowPreview card={card} onMore={look} />}
+          onQuickView={({ card }) => look(card)}
         >
-          {(show) => (
-            <ListRow onClick={() => void navigate(showPath({ anilist: show.card.show.anilist_id }))}>
-              <span className="flex flex-col gap-1 py-1">
-                <span className="flex items-baseline justify-between gap-4">
-                  <span lang={titleLang(show.title)} title={show.title} className="min-w-0 truncate">
-                    {show.title}
-                  </span>
-                  <span className="shrink-0 text-numeric text-text-secondary">{byteSize(sizeOf(show))}</span>
-                </span>
-                {/* The size is said beside the title. */}
-                <span aria-hidden="true" className="block h-2 overflow-hidden rounded-xs bg-surface-3">
-                  <span
-                    className="block h-full rounded-xs bg-text-secondary"
-                    style={{ width: `${(sizeOf(show) / most) * 100}%` }}
-                  />
-                </span>
-              </span>
-            </ListRow>
-          )}
+          {(show) => <SizedShow show={show} most={most} onMore={look} />}
         </VirtualRows>
       </section>
+      {quickView}
     </div>
+  );
+}
+
+function SizedShow({
+  show,
+  most,
+  onMore,
+}: {
+  show: NamedLocal;
+  /** What a full bar stands for. */
+  most: number;
+  onMore: Parameters<typeof ShowPoster>[0]['onMore'];
+}) {
+  const { t } = useTranslation('local');
+  const withFirst = useFirstFile();
+  const { card, title } = show;
+  return (
+    <CardWithButtons
+      name={title}
+      card={<ShowPoster card={card} onMore={onMore} />}
+      button={
+        <Button
+          className={CARD_BUTTON}
+          aria-label={t('open_folder_named', { name: title })}
+          onClick={() => void withFirst({ anilist: card.show.anilist_id }, ({ id }) => commands.local_reveal_file(id))}
+        >
+          {t('open_folder')}
+        </Button>
+      }
+      menu={<ShowMenu card={card} onMore={onMore} />}
+    >
+      <p className="text-numeric">{byteSize(sizeOf(show))}</p>
+      {/* The size is said above it. */}
+      <span aria-hidden="true" className="block h-2 overflow-hidden rounded-xs bg-surface-3">
+        <span
+          className="block h-full rounded-xs bg-text-secondary"
+          style={{ width: `${(sizeOf(show) / most) * 100}%` }}
+        />
+      </span>
+    </CardWithButtons>
   );
 }

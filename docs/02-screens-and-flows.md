@@ -224,18 +224,21 @@ folder" and "Browse", below the billboard where there is one.
 
 The filters, the sort and the view are kept while the app runs.
 
-**"Disk use"** has a bar for each folder, as its part of all, and one for each show, the largest
-first. A press on a show opens its page.
+**"Disk use"** has a bar for each folder, as its part of all, and a grid of the shows, the largest
+first. They are the cards of "Shows" with the size and a bar below, as long as its part of the
+largest, then "Open folder", which shows the first file in its folder (`local_reveal_file`), and a
+button for the card's menu.
 
-**"Unmatched"** has one row for each group that has no match or needs a look
-([04](04-local-library.md#4-match)): the parsed title, the season, part and kind that the folder names, "Needs review" or "Unmatched", the
-path, and buttons that play the group's first file, open the group's own page (`/show/local/:id`)
-and show the file in its folder (`local_reveal_file`). One that needs a look also says "Probably …"
-with the show it is taken for, and "Confirm" settles that.
-A press on the row opens the dialog "Match “…”", which searches AniList for the parsed title and then
+**"Unmatched"** has a grid with a card for each group that has no match or needs a look
+([04](04-local-library.md#4-match)): the parsed title, the season, part and kind that the folder names,
+the path where it says more than the title, and "Match". Its picture is the middle of a frame of the group's first episode, and the title where there is
+none. One that needs a look says "Probably …" with the show it is taken for, and has "Confirm" in the place of "Match", which settles that.
+A press on the card opens the group's own page (`/show/local/:id`). A button beside "Match" opens the
+card's menu: "Match" or "Choose another show", "Play first episode", "Show episodes" and "Open folder".
+"Match" opens the dialog "Match “…”", which searches AniList for the parsed title and then
 for what is typed (`catalog_search_metadata`). A press on a show settles it (`local_group_match`).
 The other folders of the same title are then searched for by the same words, until the tab is left.
-Afterwards the focus is on the row, or on the one that has taken its place.
+Afterwards the focus is on the card, or on the one that has taken its place.
 
 States: without folders "No folder yet. Add the one with your anime: Moonreel only reads
 it." with "Add folder"; skeletons in the shape of each tab; an error box with
