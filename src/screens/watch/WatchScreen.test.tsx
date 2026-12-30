@@ -3,7 +3,7 @@ import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { installMocks } from '../../api/mocks';
 import { playingFixture } from '../../api/mocks/player';
@@ -35,6 +35,44 @@ it('shows empty state when no session is active', async () => {
 
   expect(await screen.findByText('The player appears here.')).toBeTruthy();
   await expectAccessible();
+});
+
+it('says why the player failed, in place of its controls', async () => {
+  const sent = vi.fn<(args: Record<string, unknown>) => null>(() => null);
+  const play = vi.fn(() => 2);
+  // Without a layout nothing counts as a control that can take the focus.
+  const size = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 10, 10));
+  onTestFinished(() => size.mockRestore());
+  installMocks({ player_state: () => embeddedSnapshot, player_command: sent, player_play: play });
+  openApp('/watch');
+  await screen.findByRole('button', { name: 'Pause' });
+
+  await act(() =>
+    emit('moonreel://player/state', {
+      ...embeddedSnapshot,
+      state: 'error',
+      skip_offer: null,
+      error: { code: 'player.file_failed', retryable: true },
+    }),
+  );
+
+  expect((await screen.findByRole('alert')).textContent).toContain('The file could not be played to its end.');
+  expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+  // The controls took the focus with them, and a controller has to go on from somewhere.
+  expect(screen.getByRole('region', { name: 'Now playing' }).contains(document.activeElement)).toBe(true);
+  await expectAccessible();
+
+  // The keys of the player are not sent to one that is gone.
+  sent.mockClear();
+  fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+  fireEvent.keyDown(document.body, { key: ' ' });
+  expect(sent).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(play).toHaveBeenCalledOnce());
+
+  await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+  expect(sent.mock.calls.map(([args]) => args.command)).toContain('stop');
 });
 
 it('renders overlay controls, skip button, and sends commands for embedded playback', async () => {

@@ -20,6 +20,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { cn } from '../../components/ui/cn';
 import { sendPlayer } from '../../features/player/play';
+import { PlayerBar } from '../../features/player/PlayerBar';
 import { usePlayerStore } from '../../features/player/store';
 import { Facts } from '../../components/Facts';
 import { cardFacts } from '../../features/show/facts';
@@ -106,7 +107,8 @@ export function WatchScreen() {
   }, []);
 
   const active = snapshot !== null && snapshot.state !== 'idle';
-  const embedded = active && snapshot.backend === 'embedded';
+  const failed = snapshot?.state === 'error';
+  const embedded = active && !failed && snapshot.backend === 'embedded';
   const anilistId = snapshot?.anilist_id ?? null;
 
   const { catalog, own, episodes, seasons, season, chooseSeason, itemOf, playEpisode } = useSeasons(snapshot);
@@ -239,7 +241,7 @@ export function WatchScreen() {
   }, []);
 
   useWatchShortcuts({
-    active,
+    active: active && !failed,
     fullWindow,
     seekSmall,
     seekLarge,
@@ -252,7 +254,7 @@ export function WatchScreen() {
     onOsd: showOsd,
   });
 
-  const steered = active && !snapshot.ending;
+  const steered = active && !failed && !snapshot.ending;
   useEffect(() => {
     if (!steered) return;
     useInputModeStore.setState({ player: 'steers' });
@@ -263,6 +265,10 @@ export function WatchScreen() {
   useEffect(() => {
     if (browsed) focusFirst();
   }, [browsed]);
+  // The control that had the focus went with the player.
+  useEffect(() => {
+    if (failed && document.activeElement === document.body) focusFirst();
+  }, [failed]);
 
   if (snapshot?.ending) return <PostPlay snapshot={snapshot} onBack={handleBack} />;
 
@@ -288,57 +294,8 @@ export function WatchScreen() {
   const poster = anilistId !== null ? safeImg(() => coverOf(anilistId)) : null;
   const episodeName = t('overlay.episode', { episode: snapshot.episode });
 
-  const stageOverlay = (
+  const steering = (
     <>
-      {osd && (
-        <div
-          aria-live="polite"
-          className="pointer-events-none absolute top-4 right-4 z-30 rounded-lg bg-scrim/90 px-3 py-1.5 text-label font-medium text-on-video shadow-raised"
-        >
-          {osd}
-        </div>
-      )}
-      {fullWindow && (
-        <header
-          className={`flex items-center justify-between gap-4 bg-linear-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-opacity duration-(--duration-base) ${
-            showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <IconButton
-              variant="on-video"
-              label={t('overlay.back')}
-              icon={<ArrowLeft />}
-              onClick={handleExitFullscreen}
-            />
-            <div className="min-w-0">
-              <ScreenHeading>
-                <span className="line-clamp-1">{snapshot.title}</span>
-              </ScreenHeading>
-              <p className="truncate text-caption text-on-video/80">
-                <Facts facts={[episodeName, ...(currentFile?.title ? [currentFile.title] : [])]} />
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {snapshot.capabilities.mini_player && (
-              <IconButton
-                variant="on-video"
-                label={t('overlay.mini_player')}
-                icon={<Minimize2 />}
-                onClick={handleMiniPlayer}
-              />
-            )}
-            <IconButton
-              variant="on-video"
-              label={t('overlay.fullscreen')}
-              icon={<Maximize />}
-              onClick={handleExitFullscreen}
-            />
-          </div>
-        </header>
-      )}
-
       {/* Center click target + instant right-click context menu + stats HUD + play button */}
       <ContextMenu
         instant
@@ -425,6 +382,67 @@ export function WatchScreen() {
         onMiniPlayer={handleMiniPlayer}
         onToggleFullscreen={handleToggleFullscreen}
       />
+    </>
+  );
+
+  const stageOverlay = (
+    <>
+      {osd && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute top-4 right-4 z-30 rounded-lg bg-scrim/90 px-3 py-1.5 text-label font-medium text-on-video shadow-raised"
+        >
+          {osd}
+        </div>
+      )}
+      {fullWindow && (
+        <header
+          className={`flex items-center justify-between gap-4 bg-linear-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-opacity duration-(--duration-base) ${
+            showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <IconButton
+              variant="on-video"
+              label={t('overlay.back')}
+              icon={<ArrowLeft />}
+              onClick={handleExitFullscreen}
+            />
+            <div className="min-w-0">
+              <ScreenHeading>
+                <span className="line-clamp-1">{snapshot.title}</span>
+              </ScreenHeading>
+              <p className="truncate text-caption text-on-video/80">
+                <Facts facts={[episodeName, ...(currentFile?.title ? [currentFile.title] : [])]} />
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {!failed && snapshot.capabilities.mini_player && (
+              <IconButton
+                variant="on-video"
+                label={t('overlay.mini_player')}
+                icon={<Minimize2 />}
+                onClick={handleMiniPlayer}
+              />
+            )}
+            <IconButton
+              variant="on-video"
+              label={t('overlay.fullscreen')}
+              icon={<Maximize />}
+              onClick={handleExitFullscreen}
+            />
+          </div>
+        </header>
+      )}
+
+      {failed ? (
+        <div className="flex flex-1 flex-col justify-end">
+          <PlayerBar />
+        </div>
+      ) : (
+        steering
+      )}
     </>
   );
 

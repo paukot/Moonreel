@@ -211,6 +211,15 @@ it.each([
   expect(press('Retry')).toBeTruthy();
 });
 
+it('speaks for the in-window player only when that has failed', async () => {
+  await open();
+  await failure('player.file_failed', { backend: 'embedded' });
+  expect(within(bar()).getByRole('alert').textContent).toContain('The file could not be played to its end.');
+
+  await tell({ state: 'idle', backend: 'embedded' });
+  expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull();
+});
+
 it('can be dismissed after an error', async () => {
   const { user, sent } = await open();
   await failure('player.stream_failed');

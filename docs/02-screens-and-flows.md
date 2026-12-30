@@ -503,6 +503,11 @@ pause, a double click fullscreen, a right click opens the menu. Over the stage: 
 note after a key ("Muted", "1.25×"), a play mark while paused, the skip button and the
 next-episode card.
 
+**Failure.** When the session ends in an error, the bar of
+[external playback](#external-playback) takes the place of the controls, at the foot of the
+stage: what went wrong, "Retry" where it can help, "Play with…" and a button to dismiss it.
+With the mini player open it stands at the foot of the window instead.
+
 **Controls.** Under the timeline, left: "Previous episode", "Play" or "Pause", "Next
 episode", the time, the chapter. Right: "Mute", "Volume", "Audio track" (with more than
 one), "Subtitle track" (with "Show subtitles" and "Load external subtitle…",

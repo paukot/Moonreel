@@ -18,9 +18,10 @@ const OTHER_PLAYER = new Set(['player.no_backend', 'player.load_failed', 'player
 
 export function PlayerBar() {
   const snapshot = usePlayerStore((state) => state.snapshot);
-  return snapshot && snapshot.state !== 'idle' && snapshot.backend !== 'embedded' ? (
-    <Session snapshot={snapshot} />
-  ) : null;
+  if (!snapshot || snapshot.state === 'idle') return null;
+  // The in-window player has controls of its own, which are gone once it has failed.
+  if (snapshot.backend === 'embedded' && snapshot.state !== 'error') return null;
+  return <Session snapshot={snapshot} />;
 }
 
 function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
