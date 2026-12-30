@@ -3,6 +3,22 @@
 What changed for people who use Moonreel, newest first. The technical side is in the commits.
 An entry headed by a date alone is not released yet: it gets its version with the release.
 
+## 1.0.1 (2026-12-30)
+
+Moonreel uses much less memory the longer it is open, and the command that installs it updates it again.
+
+### Improved
+
+- Less memory. After browsing a large library for a while Moonreel takes a little over half of what it took
+  before, and it gives back what a video needed.
+- What's new is easier to read, and stands under Settings, Updates too.
+
+### Fixed
+
+- The install command stopped without a word before it had downloaded anything. It now installs the
+  newest version again, also over an older one.
+- Closing the window ends a video that plays inside it. It could go on unseen, and kept Moonreel running.
+
 ## 1.0.0 (2026-12-30)
 
 The first stable release. It has a new Home, one catalogue to browse, pages with tabs for every show, and
