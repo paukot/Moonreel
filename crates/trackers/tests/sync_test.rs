@@ -123,6 +123,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Watching, 3, Some(80), 100)),
             None,
             None,
+            true,
         ),
         SyncDecision::PushLocal(agreed(LibraryStatus::Watching, 3, Some(80)))
     );
@@ -134,6 +135,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             None,
             Some(&remote(LibraryStatus::Completed, 12, Some(90))),
             None,
+            true,
         ),
         SyncDecision::ApplyRemote(agreed(LibraryStatus::Completed, 12, Some(90)))
     );
@@ -153,6 +155,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Watching, 3, Some(80), 100)),
             Some(&remote(LibraryStatus::Watching, 3, Some(80))),
             Some(&prev),
+            true,
         ),
         SyncDecision::Noop
     );
@@ -164,6 +167,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Watching, 4, Some(80), 150)),
             Some(&remote(LibraryStatus::Watching, 3, Some(80))),
             Some(&prev),
+            true,
         ),
         SyncDecision::PushLocal(agreed(LibraryStatus::Watching, 4, Some(80)))
     );
@@ -175,6 +179,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Watching, 3, Some(80), 100)),
             Some(&remote(LibraryStatus::Watching, 5, Some(80))),
             Some(&prev),
+            true,
         ),
         SyncDecision::ApplyRemote(agreed(LibraryStatus::Watching, 5, Some(80)))
     );
@@ -186,6 +191,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Watching, 4, Some(85), 150)),
             Some(&remote(LibraryStatus::Completed, 12, None)),
             Some(&prev),
+            true,
         ),
         SyncDecision::MergeBoth(agreed(LibraryStatus::Completed, 12, Some(85)))
     );
@@ -197,6 +203,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Paused, 5, None, 150)),
             Some(&remote(LibraryStatus::Dropped, 5, None)),
             Some(&prev),
+            true,
         ),
         SyncDecision::Conflict(SyncConflictKind::Diverged)
     );
@@ -208,6 +215,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Watching, 6, Some(70), 150)),
             Some(&remote(LibraryStatus::Watching, 8, Some(90))),
             Some(&prev),
+            true,
         ),
         SyncDecision::Conflict(SyncConflictKind::Diverged)
     );
@@ -219,6 +227,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&local(LibraryStatus::Watching, 3, Some(80), 100)),
             None,
             Some(&prev),
+            true,
         ),
         SyncDecision::Conflict(SyncConflictKind::RemoteDeleted)
     );
@@ -238,6 +247,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             None,
             Some(&remote(LibraryStatus::Completed, 12, Some(90))),
             Some(&removed_link),
+            true,
         ),
         SyncDecision::Noop
     );
@@ -262,6 +272,7 @@ fn t4_a_show_that_was_removed_and_added_again_is_merged_as_if_never_linked() {
             Some(&local(LibraryStatus::Watching, 5, None, 50)),
             Some(&on_tracker),
             Some(&removed_link),
+            true,
         ),
         SyncDecision::PushLocal(agreed(LibraryStatus::Watching, 5, None))
     );
@@ -272,6 +283,7 @@ fn t4_a_show_that_was_removed_and_added_again_is_merged_as_if_never_linked() {
             Some(&local(LibraryStatus::Watching, 5, None, 50)),
             None,
             Some(&removed_link),
+            true,
         ),
         SyncDecision::PushLocal(agreed(LibraryStatus::Watching, 5, None))
     );

@@ -26,7 +26,6 @@ pub struct CandidateShow {
     pub synonyms: Vec<String>,
     pub format: Option<String>,
     pub season_year: Option<u32>,
-    pub episodes: Option<u32>,
 }
 
 /// Minimal relation edge used to resolve `Season 2`, `Part 2`, `Movie N`, or `OVA`.
@@ -35,7 +34,6 @@ pub struct RelatedShow {
     pub anilist_id: AnilistId,
     pub relation: String,
     pub format: Option<String>,
-    pub title: String,
 }
 
 #[async_trait]

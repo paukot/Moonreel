@@ -38,7 +38,6 @@ pub struct ScanProgress {
 #[serde(rename_all = "snake_case")]
 pub enum ScanPhase {
     Walking,
-    Indexing,
     Matching,
     Done,
 }

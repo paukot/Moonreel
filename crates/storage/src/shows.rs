@@ -605,17 +605,6 @@ impl Database {
         Ok(named && !was_flagged)
     }
 
-    /// Whether the show is one that is in no list.
-    pub async fn is_flagged(&self, id: AnilistId) -> Result<bool, StorageError> {
-        let flagged = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM shows WHERE anilist_id = ? AND is_adult)",
-        )
-        .bind(id.0)
-        .fetch_one(self.reader())
-        .await?;
-        Ok(flagged)
-    }
-
     /// The address of a picture. None for a show that AniList has not filled.
     pub async fn picture_url(
         &self,

@@ -2,12 +2,10 @@
 import { queryOptions, type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createContext, use } from 'react';
 import type { AnilistId } from '../../api/bindings/AnilistId';
-import type { DiscoverPage } from '../../api/bindings/DiscoverPage';
-import type { DiscoverQuery } from '../../api/bindings/DiscoverQuery';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
-import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
+import { UNTIL_TOLD } from '../../app/lifetimes';
 import { toastError } from '../../app/toastError';
 
 export const localKeys = {
@@ -16,8 +14,6 @@ export const localKeys = {
   shows: ['local_shows'] as const,
   unmatched: ['local_unmatched_list'] as const,
   showFiles: (id: AnilistId) => ['local_show_files', id] as const,
-  showGroups: (id: AnilistId) => ['local_show_groups', id] as const,
-  discover: (filter: DiscoverQuery) => ['catalog_discover', filter] as const,
 };
 
 /** Whether a query reads the folders of the library, by the name of its command. */
@@ -61,20 +57,6 @@ export const showFilesQuery = (show: WantedShow) =>
     queryKey: 'local' in show ? (['local_group_files', show.local] as const) : localKeys.showFiles(show.anilist),
     queryFn: () => ('local' in show ? commands.local_group_files(show.local) : commands.local_show_files(show.anilist)),
     staleTime: UNTIL_TOLD,
-  });
-
-/** What AniList says of the shows on a page, which is all that the screens show yet. */
-const infosOf = ({ shows, ...page }: DiscoverPage) => ({
-  ...page,
-  shows: shows.flatMap(({ show }) => show.info ?? []),
-});
-
-export const discoverQuery = (filter: DiscoverQuery) =>
-  queryOptions({
-    queryKey: localKeys.discover(filter),
-    queryFn: () => commands.catalog_discover(filter),
-    select: infosOf,
-    staleTime: ASKED_ANEW,
   });
 
 /** One map for the whole app, filled by `LocalAvailability`. */

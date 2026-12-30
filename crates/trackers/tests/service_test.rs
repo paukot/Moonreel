@@ -16,7 +16,6 @@ use moonreel_storage::{
     Database, LibraryStatus, OutboxAction, TrackerAccount, TrackerAccountStatus, TrackerKind,
 };
 use moonreel_trackers::identifiers::Identifiers;
-use moonreel_trackers::secrets::MemoryTokenStore;
 use moonreel_trackers::service::{
     ServiceEvent, ServiceParts, SyncStep, TrackerService, TrackerSync,
 };
@@ -62,7 +61,7 @@ impl World {
             settings: settings.clone(),
             anilist: anilist.clone(),
             mal: Arc::new(FakeTracker::new(MAL, vec![])),
-            tokens: Arc::new(MemoryTokenStore::default()),
+            tokens: Arc::new(common::MemoryTokenStore::default()),
             lookup: Arc::new(FakeLookup::default()),
             identifiers: Identifiers {
                 anilist: Some("built in"),

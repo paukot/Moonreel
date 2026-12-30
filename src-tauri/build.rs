@@ -64,7 +64,6 @@ const COMMANDS: &[&str] = &[
     "local_roots_list",
     "local_scan",
     "local_show_files",
-    "local_show_groups",
     "local_shows",
     "local_purge_missing",
     "local_unmatched_list",

@@ -406,22 +406,6 @@ impl Database {
         Ok(row.map(Into::into))
     }
 
-    pub async fn local_groups_for_root(
-        &self,
-        root_id: i64,
-    ) -> Result<Vec<LocalGroup>, StorageError> {
-        let rows = sqlx::query_as::<_, GroupRow>(
-            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
-                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
-                    manual, updated_at
-             FROM local_groups WHERE root_id = ? ORDER BY rel_path ASC",
-        )
-        .bind(root_id)
-        .fetch_all(self.reader())
-        .await?;
-        Ok(rows.into_iter().map(Into::into).collect())
-    }
-
     pub async fn unmatched_local_groups(&self) -> Result<Vec<LocalGroup>, StorageError> {
         let rows = sqlx::query_as::<_, GroupRow>(
             "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
@@ -572,24 +556,6 @@ impl Database {
              ORDER BY episode_sort ASC, path ASC",
         )
         .bind(group_id)
-        .fetch_all(self.reader())
-        .await?;
-        Ok(rows.into_iter().map(Into::into).collect())
-    }
-
-    pub async fn local_groups_for_show(
-        &self,
-        anilist_id: AnilistId,
-    ) -> Result<Vec<LocalGroup>, StorageError> {
-        let rows = sqlx::query_as::<_, GroupRow>(
-            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
-                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
-                    manual, updated_at
-             FROM local_groups
-             WHERE anilist_id = ?
-             ORDER BY rel_path ASC",
-        )
-        .bind(i64::from(anilist_id.0))
         .fetch_all(self.reader())
         .await?;
         Ok(rows.into_iter().map(Into::into).collect())

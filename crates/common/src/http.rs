@@ -8,7 +8,6 @@
     reason = "this module is what the rule points to"
 )]
 
-use std::collections::BTreeSet;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -96,8 +95,6 @@ struct RefusedRedirect(String);
 
 #[derive(Debug, Clone, Default)]
 struct AllowList {
-    /// Besides the fixed list, see [`HttpClient::also_allowing`].
-    more: BTreeSet<String>,
     /// A mock server on this machine, as `host:port`, reached without TLS.
     test_server: Option<String>,
     /// Then nothing else is reached, whatever a list names.
@@ -110,7 +107,7 @@ impl AllowList {
         let listed = !self.is_closed
             && url.scheme() == "https"
             && url.port_or_known_default() == Some(443)
-            && (ALLOWED_HOSTS.contains(&host) || self.more.contains(host));
+            && ALLOWED_HOSTS.contains(&host);
         let is_test_server = self
             .test_server
             .as_deref()
@@ -199,7 +196,6 @@ impl HttpClient {
         let allowed = AllowList {
             test_server: Some(test_server.into()),
             is_closed: true,
-            ..AllowList::default()
         };
         Self::build("test", None, allowed)
     }
@@ -238,19 +234,6 @@ impl HttpClient {
     /// Whether this client would ask this address.
     pub fn allows(&self, url: &str) -> bool {
         self.checked(url).is_ok()
-    }
-
-    /// This client, which may also reach `hosts`. For the hosts a verified list names, and for
-    /// one download: the client is dropped with it, and no other request gets the hosts. They
-    /// follow the rules of the fixed ones, redirects included. An address of this machine or
-    /// its network is refused as before.
-    pub fn also_allowing(&self, hosts: &BTreeSet<String>) -> Result<Self, HttpError> {
-        let public = hosts.iter().filter(|host| is_public_name(host));
-        let allowed = AllowList {
-            more: public.cloned().collect(),
-            ..self.allowed.clone()
-        };
-        Self::build(&self.app_version, self.proxy.clone(), allowed)
     }
 
     pub fn get(&self, url: &str) -> Result<RequestBuilder, HttpError> {

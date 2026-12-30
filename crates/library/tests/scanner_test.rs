@@ -32,7 +32,6 @@ impl MetadataLookup for FakeLookup {
                     synonyms: vec![],
                     format: Some("TV".into()),
                     season_year: Some(2021),
-                    episodes: Some(11),
                 }]);
             } else if low.contains("make a girl") {
                 out.push(vec![CandidateShow {
@@ -43,7 +42,6 @@ impl MetadataLookup for FakeLookup {
                     synonyms: vec![],
                     format: Some("MOVIE".into()),
                     season_year: Some(2025),
-                    episodes: Some(1),
                 }]);
             } else {
                 out.push(vec![]);
@@ -58,7 +56,6 @@ impl MetadataLookup for FakeLookup {
                 anilist_id: AnilistId(131586),
                 relation: "SEQUEL".into(),
                 format: Some("TV".into()),
-                title: "86: Eighty Six Part 2".into(),
             }])
         } else {
             Ok(vec![])
@@ -283,7 +280,6 @@ async fn season_2_follows_sequel_even_when_season_1_title_contains_year_2024() {
                         synonyms: vec![],
                         format: Some("TV".into()),
                         season_year: Some(2024),
-                        episodes: Some(12),
                     }]
                 })
                 .collect())
@@ -295,7 +291,6 @@ async fn season_2_follows_sequel_even_when_season_1_title_contains_year_2024() {
                     anilist_id: AnilistId(5002),
                     relation: "SEQUEL".into(),
                     format: Some("TV".into()),
-                    title: "Starlight Season 2".into(),
                 }])
             } else {
                 Ok(vec![])
@@ -351,7 +346,6 @@ fn starlight(synonyms: &[&str]) -> CandidateShow {
         synonyms: synonyms.iter().map(ToString::to_string).collect(),
         format: Some("TV".into()),
         season_year: None,
-        episodes: None,
     }
 }
 
@@ -402,7 +396,6 @@ async fn a_synonym_that_names_the_season_is_not_followed_further() {
                 anilist_id: AnilistId(5003),
                 relation: "SEQUEL".into(),
                 format: Some("TV".into()),
-                title: "Starlight Season 3".into(),
             }])
         }
     }

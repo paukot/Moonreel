@@ -144,53 +144,11 @@ async fn a_client_built_elsewhere_follows_the_same_rules() {
 }
 
 #[test]
-fn the_hosts_of_a_list_are_added_for_one_client_only() {
-    let client = HttpClient::new("1.2.3", "").unwrap();
-    let names = |names: &[&str]| names.iter().map(|&name| name.into()).collect();
-    let more = client
-        .also_allowing(&names(&["tools.example.com"]))
-        .unwrap();
-
-    assert!(more.get("https://tools.example.com/x").is_ok());
-    assert!(more.get("https://github.com/x").is_ok());
-    for url in [
-        "http://tools.example.com/x",
-        "https://tools.example.com:8443/x",
-        "https://sub.tools.example.com/x",
-        "https://example.com/x",
-    ] {
-        assert!(more.get(url).is_err(), "{url}");
-    }
-    assert!(client.get("https://tools.example.com/x").is_err());
-
-    for host in [
-        "localhost",
-        "a.localhost",
-        "printer.local",
-        "router",
-        "example.com.",
-        "127.0.0.1",
-        "192.168.1.1",
-        "0x7f.1",
-        "[::1]",
-        "user@example.com",
-        "example.com/x",
-        "",
-    ] {
-        let more = client.also_allowing(&names(&[host])).unwrap();
-        assert!(more.get(&format!("https://{host}/x")).is_err(), "{host}");
-    }
-}
-
-#[test]
 fn a_client_for_one_server_reaches_nothing_else() {
     let client = HttpClient::only_for_tests("127.0.0.1:1234").unwrap();
-    let hosts = BTreeSet::from(["tools.example.com".to_owned()]);
-    for client in [client.also_allowing(&hosts).unwrap(), client] {
-        assert!(client.get("http://127.0.0.1:1234/x").is_ok());
-        for url in ["https://github.com/x", "https://tools.example.com/x"] {
-            assert!(client.get(url).is_err(), "{url}");
-        }
+    assert!(client.get("http://127.0.0.1:1234/x").is_ok());
+    for url in ["https://github.com/x", "https://example.com/x"] {
+        assert!(client.get(url).is_err(), "{url}");
     }
 }
 
@@ -204,8 +162,6 @@ async fn a_redirect_to_a_host_the_list_does_not_name_is_refused() {
         .mount(&server)
         .await;
     let client = HttpClient::for_tests(&server.address().to_string()).unwrap();
-    let hosts = BTreeSet::from(["tools.example.com".to_owned()]);
-    let client = client.also_allowing(&hosts).unwrap();
 
     let sent = client.get(&format!("{}/tool", server.uri())).unwrap();
     let error = HttpError::from(sent.send().await.unwrap_err());
@@ -259,7 +215,12 @@ fn a_link_of_a_show_is_a_page_of_the_open_web() {
         "https://user:pass@example.org/",
         "https://localhost/",
         "https://router.local/",
+        "https://a.localhost/",
+        "https://router/",
+        "https://example.org./",
         "https://192.168.1.1/",
+        "https://0x7f.1/",
+        "https://[::1]/",
         "file:///etc/passwd",
         "javascript:alert(1)",
     ] {

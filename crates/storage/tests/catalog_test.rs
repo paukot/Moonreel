@@ -33,6 +33,15 @@ async fn run(folder: &TempDir, sql: &'static str) {
     sqlx::raw_sql(sql).execute(&mut plain).await.unwrap();
 }
 
+/// Whether a show of this ID is kept as one that is in no list.
+async fn is_flagged(folder: &TempDir, id: AnilistId) -> bool {
+    let options = SqliteConnectOptions::new().filename(folder.path().join("moonreel.db"));
+    let mut plain = options.connect().await.unwrap();
+    let flagged = "SELECT EXISTS (SELECT 1 FROM shows WHERE anilist_id = ? AND is_adult)";
+    let query = sqlx::query_scalar(flagged).bind(id.0);
+    query.fetch_one(&mut plain).await.unwrap()
+}
+
 /// A show that a search of version 0.1 named and AniList has not described.
 const STUB: &str = "INSERT INTO shows (anilist_id, title_romaji) VALUES (7, 'Stub')
   ON CONFLICT (anilist_id) DO UPDATE SET title_romaji = excluded.title_romaji";
@@ -487,16 +496,16 @@ async fn a_flagged_show_that_nothing_names_keeps_its_flag_until_it_is_old() {
     let (folder, database) = database().await;
     // No list loses a show that none had.
     assert!(!database.forget_flagged(SHOW, 100).await.unwrap());
-    assert!(database.is_flagged(SHOW).await.unwrap());
+    assert!(is_flagged(&folder, SHOW).await);
     let known = database.known_shows(&[SHOW]).await.unwrap();
     assert_eq!(known[&SHOW], KnownShow::default());
     // The source names it later, and nothing of the user's does yet.
     run(&folder, STUB).await;
-    assert!(database.is_flagged(SHOW).await.unwrap());
+    assert!(is_flagged(&folder, SHOW).await);
 
     assert_eq!(database.prune_shows(100).await.unwrap(), 0);
     assert_eq!(database.prune_shows(101).await.unwrap(), 1);
-    assert!(!database.is_flagged(SHOW).await.unwrap());
+    assert!(!is_flagged(&folder, SHOW).await);
 }
 
 #[tokio::test]

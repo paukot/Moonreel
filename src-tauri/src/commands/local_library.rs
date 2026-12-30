@@ -49,7 +49,6 @@ fn to_candidate(s: ShowData) -> CandidateShow {
         synonyms: s.synonyms,
         format: s.format,
         season_year: s.season_year,
-        episodes: s.episodes_total,
     }
 }
 
@@ -86,7 +85,6 @@ impl MetadataLookup for CatalogLookup {
                 anilist_id: r.anilist_id,
                 relation: r.relation,
                 format: r.format,
-                title: r.title_english.or(r.title_romaji).unwrap_or_default(),
             })
             .collect())
     }
@@ -253,20 +251,6 @@ pub async fn local_show_files(
     crate::error::guarded(async {
         let db = state.database()?;
         db.local_files_for_show(anilist_id)
-            .await
-            .map_err(Into::into)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn local_show_groups(
-    state: State<'_, AppState>,
-    anilist_id: AnilistId,
-) -> Result<Vec<LocalGroup>, CommandError> {
-    crate::error::guarded(async {
-        let db = state.database()?;
-        db.local_groups_for_show(anilist_id)
             .await
             .map_err(Into::into)
     })

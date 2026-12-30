@@ -118,7 +118,6 @@ pub fn run() -> tauri::Result<()> {
             commands::local_library::local_roots_list,
             commands::local_library::local_scan,
             commands::local_library::local_show_files,
-            commands::local_library::local_show_groups,
             commands::local_library::local_shows,
             commands::local_library::local_purge_missing,
             commands::local_library::local_unmatched_list,

@@ -15,12 +15,33 @@ use moonreel_storage::{
     TrackerAccountStatus, TrackerKind, TrackerLink,
 };
 use moonreel_trackers::orchestrator::{Pull, Settled, Step, Syncing, mark_removed_here};
+use moonreel_trackers::secrets::{StoredTokens, TokenStore};
 use moonreel_trackers::sync::status_key;
 use moonreel_trackers::{
     Change, Client, ConflictChoice, EntryPatch, ListOptions, LoginDetails, LoginStart, MalIdLookup,
     RemoteEntry, RemoteList, SyncReport, Tracker, TrackerError,
 };
 use tempfile::TempDir;
+
+/// The tokens of a test, which no file holds.
+#[derive(Default)]
+pub struct MemoryTokenStore(Mutex<HashMap<TrackerKind, StoredTokens>>);
+
+impl TokenStore for MemoryTokenStore {
+    fn get(&self, tracker: TrackerKind) -> Result<Option<StoredTokens>, TrackerError> {
+        Ok(self.0.lock().unwrap().get(&tracker).cloned())
+    }
+
+    fn set(&self, tracker: TrackerKind, tokens: &StoredTokens) -> Result<(), TrackerError> {
+        self.0.lock().unwrap().insert(tracker, tokens.clone());
+        Ok(())
+    }
+
+    fn delete(&self, tracker: TrackerKind) -> Result<(), TrackerError> {
+        self.0.lock().unwrap().remove(&tracker);
+        Ok(())
+    }
+}
 
 /// A tracker whose list is a vector. An update changes the list as a service would: a field
 /// that was left out of the patch keeps its value.

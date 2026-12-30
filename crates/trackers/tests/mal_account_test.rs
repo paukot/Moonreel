@@ -16,7 +16,7 @@ use moonreel_common::limiter::Limiter;
 use moonreel_storage::{Database, LibraryStatus, TrackerKind};
 use moonreel_trackers::mal::MalTracker;
 use moonreel_trackers::mal_account::{MalAccount, MalNumbers};
-use moonreel_trackers::secrets::{MemoryTokenStore, StoredTokens, TokenStore};
+use moonreel_trackers::secrets::{StoredTokens, TokenStore};
 use moonreel_trackers::{Line, TrackerError};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -41,7 +41,7 @@ impl World {
     async fn new(accounts: &[TrackerKind]) -> Self {
         let server = MockServer::start().await;
         let (folder, database) = database(accounts).await;
-        let tokens = MemoryTokenStore::default();
+        let tokens = common::MemoryTokenStore::default();
         let stored = StoredTokens {
             access_token: "token".into(),
             refresh_token: None,

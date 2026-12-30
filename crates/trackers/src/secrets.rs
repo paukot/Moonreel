@@ -41,40 +41,6 @@ pub trait TokenStore: Send + Sync {
     fn delete(&self, tracker: TrackerKind) -> Result<(), TrackerError>;
 }
 
-/// In-memory token store for offline unit tests.
-#[derive(Default)]
-pub struct MemoryTokenStore {
-    inner: Mutex<HashMap<TrackerKind, StoredTokens>>,
-}
-
-impl TokenStore for MemoryTokenStore {
-    fn get(&self, tracker: TrackerKind) -> Result<Option<StoredTokens>, TrackerError> {
-        let guard = self
-            .inner
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        Ok(guard.get(&tracker).cloned())
-    }
-
-    fn set(&self, tracker: TrackerKind, tokens: &StoredTokens) -> Result<(), TrackerError> {
-        let mut guard = self
-            .inner
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        guard.insert(tracker, tokens.clone());
-        Ok(())
-    }
-
-    fn delete(&self, tracker: TrackerKind) -> Result<(), TrackerError> {
-        let mut guard = self
-            .inner
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        guard.remove(&tracker);
-        Ok(())
-    }
-}
-
 /// File-backed token store restricted to owner read/write (`0600`) in the app data directory.
 pub struct FileTokenStore {
     path: PathBuf,

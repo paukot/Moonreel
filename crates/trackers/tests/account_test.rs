@@ -19,7 +19,7 @@ use moonreel_trackers::account::{
     Vote,
 };
 use moonreel_trackers::anilist::AnilistTracker;
-use moonreel_trackers::secrets::{MemoryTokenStore, StoredTokens, TokenStore};
+use moonreel_trackers::secrets::{StoredTokens, TokenStore};
 use moonreel_trackers::{Line, TrackerError};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -43,7 +43,7 @@ impl World {
     async fn new() -> Self {
         let server = MockServer::start().await;
         let (folder, database) = database(&[ANILIST]).await;
-        let tokens = MemoryTokenStore::default();
+        let tokens = common::MemoryTokenStore::default();
         let stored = StoredTokens {
             access_token: "token".into(),
             refresh_token: None,

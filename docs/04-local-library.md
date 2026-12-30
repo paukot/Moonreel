@@ -38,8 +38,7 @@ When AniList cannot be asked, the matching ends and the scan does not: the files
 folder are found first, and `library.match_failed` is told at the end.
 
 While it runs, the host sends `moonreel://library/scan-progress` with the folder, the
-phase (`walking`, `matching`, `done`) and the counts. `ScanPhase` also has `indexing`,
-which nothing sends. When a scan added, changed or lost a file, or matched a group, the
+phase (`walking`, `matching`, `done`) and the counts. When a scan added, changed or lost a file, or matched a group, the
 host sends `moonreel://library/changed` and the page reads its lists again.
 
 When a scan that started by itself found new or changed files and
@@ -206,7 +205,7 @@ subfolders, through the `notify` crate. It writes nothing.
 | `local_scan` | Starts a scan and returns its summary |
 | `local_availability` | For every matched show: counts of episodes, movies and extras, their size, the number of missing files and when the last file was added, with the cached AniList data |
 | `local_shows` | The same shows for My Library: each as a card, what its files take in each folder, their resolutions, whether one has several languages of sound, and how many episodes were watched |
-| `local_show_files`, `local_show_groups` | The files and the groups of one AniList ID |
+| `local_show_files` | The files of one AniList ID |
 | `local_unmatched_list`, `local_group_files` | The groups that are unmatched or need review, and the files of one group |
 | `local_group_match` | Sets or clears a match by hand |
 | `local_reveal_file` | Shows a file in the file manager |

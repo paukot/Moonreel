@@ -14,9 +14,7 @@ use moonreel_storage::{
 };
 
 use crate::outbox::retry_at;
-use crate::sync::{
-    Agreed, LocalEntrySnapshot, SyncDecision, reconcile_entry_with_options, status_key,
-};
+use crate::sync::{Agreed, LocalEntrySnapshot, SyncDecision, reconcile_entry, status_key};
 use crate::{
     ConflictChoice, EntryPatch, ListComparison, ListOptions, MalIdLookup, RemoteEntry, RemoteList,
     SyncReport, Tracker, TrackerError,
@@ -232,7 +230,7 @@ impl Syncing<'_> {
             let local = entry.as_ref().map(|entry| self.snapshot(entry));
             let remote = &self.told(remote);
             let (local, scores) = (local.as_ref(), self.sync_scores);
-            match reconcile_entry_with_options(tracker, local, Some(remote), None, scores) {
+            match reconcile_entry(tracker, local, Some(remote), None, scores) {
                 SyncDecision::Noop => comparison.equal += 1,
                 _ => comparison.different += 1,
             }
@@ -329,8 +327,7 @@ impl Syncing<'_> {
         let local = entry.as_ref().map(|entry| self.snapshot(entry));
         let remote = remote.map(|remote| self.told(remote));
         let remote = remote.as_ref();
-        let decision =
-            reconcile_entry_with_options(tracker, local.as_ref(), remote, link, self.sync_scores);
+        let decision = reconcile_entry(tracker, local.as_ref(), remote, link, self.sync_scores);
         let settled = match (decision, &local) {
             (SyncDecision::Noop, Some(local)) => {
                 if let Some(remote) = remote

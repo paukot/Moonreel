@@ -184,18 +184,9 @@ pub fn score_matches(tracker: TrackerKind, local: Option<u8>, remote: Option<u8>
 
 // --- Two-way reconciliation ---
 
-/// Evaluates the exact sync table in docs/08-metadata-and-trackers.md for one show.
+/// Evaluates the exact sync table in docs/08-metadata-and-trackers.md for one show. Without
+/// `sync_scores` a difference between two scores is none.
 pub fn reconcile_entry(
-    tracker: TrackerKind,
-    local: Option<&LocalEntrySnapshot>,
-    remote: Option<&RemoteEntry>,
-    link: Option<&TrackerLink>,
-) -> SyncDecision {
-    reconcile_entry_with_options(tracker, local, remote, link, true)
-}
-
-/// Evaluates the sync table, optionally ignoring score differences when `sync_scores` is false.
-pub fn reconcile_entry_with_options(
     tracker: TrackerKind,
     local: Option<&LocalEntrySnapshot>,
     remote: Option<&RemoteEntry>,

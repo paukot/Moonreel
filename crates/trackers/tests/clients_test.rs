@@ -18,7 +18,7 @@ use moonreel_storage::{
 };
 use moonreel_trackers::anilist::AnilistTracker;
 use moonreel_trackers::mal::{LINK_REDIRECT_URI, MalTracker};
-use moonreel_trackers::secrets::{MemoryTokenStore, StoredTokens, TokenStore};
+use moonreel_trackers::secrets::{StoredTokens, TokenStore};
 use moonreel_trackers::{
     Change, Client, EntryPatch, Line, LoginStart, SyncReport, Tracker, TrackerError,
 };
@@ -30,7 +30,7 @@ use common::{Desk, FakeLookup, StillClock, account, change, database, keep, know
 use moonreel_trackers::orchestrator::Pull;
 
 fn signed_in(tracker: TrackerKind) -> Arc<dyn TokenStore> {
-    let tokens = MemoryTokenStore::default();
+    let tokens = common::MemoryTokenStore::default();
     let stored = StoredTokens {
         access_token: "token".into(),
         refresh_token: None,
@@ -600,7 +600,7 @@ async fn myanimelist_signs_in_with_a_code_and_the_verifier_of_the_sign_in() {
 
 /// A client for MyAnimeList whose token runs out in `left` seconds, of `lasts` in all.
 fn mal_with(server: &MockServer, left: i64, lasts: i64) -> (MalTracker, Arc<dyn TokenStore>) {
-    let tokens = MemoryTokenStore::default();
+    let tokens = common::MemoryTokenStore::default();
     let stored = StoredTokens {
         access_token: "old".into(),
         refresh_token: Some("once".into()),
