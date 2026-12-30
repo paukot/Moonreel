@@ -3,7 +3,7 @@
 # Whoever publishes it adds the maintainer line and the checksum of the release's file.
 
 pkgname=moonreel-bin
-pkgver=1.0.1
+pkgver=1.0.2
 pkgrel=1
 pkgdesc='A local-first desktop anime library and player wrapper (the release build)'
 arch=('x86_64')

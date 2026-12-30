@@ -3,6 +3,15 @@
 What changed for people who use Moonreel, newest first. The technical side is in the commits.
 An entry headed by a date alone is not released yet: it gets its version with the release.
 
+## 1.0.2 (2026-12-30)
+
+A small fix for the player.
+
+### Fixed
+
+- A click on the seek bar of the player no longer leaves a border around it. The border still shows
+  where the keyboard or a controller is.
+
 ## 1.0.1 (2026-12-30)
 
 Moonreel uses much less memory the longer it is open, and the command that installs it updates it again.
