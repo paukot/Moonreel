@@ -17,7 +17,6 @@ import { ListSize } from './listSize';
 import { ListParts } from './ListParts';
 import { useHeldFocus } from './useHeldFocus';
 import { bringIntoView, CARD_MARGIN } from './intoView';
-import { cn } from './ui/cn';
 
 /** Rows drawn beyond the view in each direction, so that focus always has where to go. */
 const OVERSCAN = 3;
@@ -35,7 +34,6 @@ export function VirtualRows<T>({
   menu,
   rowHeight,
   gap: apart = 0,
-  cardWidth,
   cards,
   preview,
   onQuickView,
@@ -54,8 +52,6 @@ export function VirtualRows<T>({
    */
   rowHeight: number | ((item: T) => number);
   gap?: number;
-  /** Makes it a grid: as many cards of this width in a row as fit, the rest of it in the gaps. */
-  cardWidth?: number;
   /**
    * Makes it a grid of these cards, which share its width from edge to edge. The gap is that of the
    * cards, and a first guess for the height is for one of the least width.
@@ -75,12 +71,12 @@ export function VirtualRows<T>({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const size = useContext(ListSize);
-  const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, rows: NONE });
+  const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, rows: NONE });
   /** How the cards of a grid share its width. Nothing before it is laid out. */
   const [shared, setShared] = useState<{ count: number; width: number; gap: number }>();
   const gap = shared?.gap ?? apart;
   const place = useMemo(() => shared && { width: shared.width }, [shared]);
-  const isGrid = cardWidth !== undefined || cards !== undefined;
+  const isGrid = cards !== undefined;
   const [focused, setFocused] = useState<string | undefined>(reveal?.key);
   // Kept mounted like a focused one, so that it is there to take the focus.
   const [asked, setAsked] = useState(reveal);
@@ -88,8 +84,7 @@ export function VirtualRows<T>({
     setAsked(reveal);
     if (reveal) setFocused(reveal.key);
   }
-  const fitting = cardWidth ? Math.max(1, Math.floor((layout.width + gap) / (layout.card + gap))) : 1;
-  const columns = shared?.count ?? fitting;
+  const columns = shared?.count ?? 1;
   const guessOf = (row: number) => (typeof rowHeight === 'number' ? rowHeight : rowHeight(items[row * columns]!));
   const focusedAt = focused === undefined ? -1 : items.findIndex((item) => keyOf(item) === focused);
 
@@ -126,31 +121,27 @@ export function VirtualRows<T>({
       // The rows are of another height then, and are looked at once they are drawn anew.
       if (!same) return setShared({ count: room.count, width: room.width, gap: room.gap });
     }
-    let next = { width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, rows: NONE };
+    let next = { width: size?.width ?? 0, top: 0, rows: NONE };
     // A test names the room, which has no layout of its own to measure.
     if (!size) {
-      // A card is wider and taller in controller mode, so the drawn one has the say.
-      const drawn = cardWidth ? element.querySelector<HTMLElement>('[role="listitem"] > *') : null;
-      const card = cardWidth ? drawn?.offsetWidth || cardWidth : 0;
       // Where the list begins in the scrolled content, whatever it is positioned against.
       const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
       // A guess in pixels knows nothing of the text size, or of a row that took a second line, so
       // the drawn rows have the say for the others of their kind, which is what brings Back to the
-      // same place in a long one. Each kind is learned once for a width and a size of card. Rows
-      // are not all as tall, and a guess that followed whichever of them is drawn first would
-      // change what is drawn, and so itself, without end.
+      // same place in a long one. Each kind is learned once for a width. Rows are not all
+      // as tall, and a guess that followed whichever of them is drawn first would change what is
+      // drawn, and so itself, without end.
       const width = element.offsetWidth;
-      const rows = new Map(width === layout.width && card === layout.card ? layout.rows : NONE);
+      const rows = new Map(width === layout.width ? layout.rows : NONE);
       const seen = new Map<number, number[]>();
       for (const row of element.querySelectorAll<HTMLElement>(':scope > [data-index]')) {
         const guess = guessOf(Number(row.dataset.index));
         if (row.offsetHeight && !rows.has(guess)) seen.set(guess, [...(seen.get(guess) ?? []), row.offsetHeight]);
       }
       for (const [guess, tall] of seen) rows.set(guess, median(tall));
-      next = { width, top: Math.round(top), card, rows };
+      next = { width, top: Math.round(top), rows };
     }
-    const { width, top, card } = layout;
-    const same = width === next.width && top === next.top && card === next.card;
+    const same = layout.width === next.width && layout.top === next.top;
     if (same && layout.rows.size === next.rows.size) return;
     setLayout(next);
   });
@@ -198,7 +189,7 @@ export function VirtualRows<T>({
   // At once, for a list that comes or changes, until it has said all there is to learn. From then on
   // a size that changes is what asks for it: a scroll would have the layout worked out each time.
   const isDrawn = drawn.length > 0;
-  useLayoutEffect(() => measure(), [items, cardWidth, cards, shared, size, layout, isDrawn]);
+  useLayoutEffect(() => measure(), [items, cards, shared, size, layout, isDrawn]);
   // Asked of the range in view, not of what is drawn: a focused row far down is drawn too.
   const nearEnd = (virtualizer.range?.endIndex ?? -1) >= Math.ceil(items.length / columns) - 1 - OVERSCAN;
   const reachedEnd = useEffectEvent(() => onNearEnd?.());
@@ -227,11 +218,8 @@ export function VirtualRows<T>({
             className="absolute inset-x-0 top-0 grid"
             style={{
               transform: `translateY(${row.start - layout.top}px)`,
-              gridTemplateColumns: cardWidth
-                ? `repeat(${columns}, ${layout.card}px)`
-                : `repeat(${columns}, minmax(0, 1fr))`,
+              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
               columnGap: gap,
-              justifyContent: cardWidth ? 'space-between' : undefined,
             }}
           >
             {items.slice(row.index * columns, (row.index + 1) * columns).map((item, column) => (
@@ -240,8 +228,7 @@ export function VirtualRows<T>({
                 role="listitem"
                 aria-setsize={items.length}
                 aria-posinset={row.index * columns + column + 1}
-                // As wide as its card and not as its place, or the measured card would be the guess.
-                className={cn(cardWidth && 'w-fit', isGrid && CARD_MARGIN)}
+                className={isGrid ? CARD_MARGIN : undefined}
                 onFocus={(event) => {
                   setFocused(keyOf(item));
                   if (isGrid) bringIntoView(event);

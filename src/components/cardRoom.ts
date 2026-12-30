@@ -115,5 +115,5 @@ export interface CardPlaceValue {
   tabIndex?: 0 | -1;
 }
 
-/** Nothing for a card that stands by itself, or in a list that leaves the width to it. */
+/** Nothing for a card that stands by itself, or for a row of a list. */
 export const CardPlace = createContext<CardPlaceValue | undefined>(undefined);
