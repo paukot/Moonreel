@@ -96,7 +96,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
       )}
 
       {gridView ? (
-        <ul className="grid max-h-130 grid-cols-5 gap-1.5 overflow-y-auto p-3 @lg:max-h-185 @xl:max-h-235">
+        <ul className="grid max-h-130 fade-edges grid-cols-5 gap-1.5 overflow-y-auto p-3 @lg:max-h-185 @xl:max-h-235">
           {episodes.map((ep) => {
             const current = ep.episode === currentEpisode;
             return (
@@ -211,7 +211,7 @@ function EpisodeListView(props: ListProps) {
   const { episodes, currentEpisode, ...rest } = props;
   if (episodes.length <= VIRTUALIZE_THRESHOLD) {
     return (
-      <ul className="flex max-h-135 flex-col gap-2 overflow-y-auto p-2.5 @lg:max-h-190 @xl:max-h-240">
+      <ul className="flex max-h-135 fade-edges flex-col gap-2 overflow-y-auto p-2.5 @lg:max-h-190 @xl:max-h-240">
         {episodes.map((ep) => (
           <li key={ep.episode}>
             <EpisodeListItem {...rest} ep={ep} current={ep.episode === currentEpisode} />
@@ -238,7 +238,7 @@ function VirtualizedEpisodeListView({ episodes, currentEpisode, ...rest }: ListP
   const rows = virtualizer.getVirtualItems();
 
   return (
-    <div ref={scrollRef} className="max-h-135 overflow-y-auto p-2.5 @lg:max-h-190 @xl:max-h-240">
+    <div ref={scrollRef} className="max-h-135 fade-edges overflow-y-auto p-2.5 @lg:max-h-190 @xl:max-h-240">
       <ul className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {rows.map((vRow) => {
           const ep = episodes[vRow.index]!;

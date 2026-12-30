@@ -2,7 +2,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Check, ChevronRight } from 'lucide-react';
 import { createContext, use, useId, useRef, type ReactElement, type ReactNode } from 'react';
-import { menuBox, menuBoxInstant } from './menuBox';
+import { menuBox, menuBoxInstant, menuScroll } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
 const item =
@@ -34,9 +34,11 @@ export function Menu({
               leaves.current = false;
               return stays;
             }}
-            className={`${menuBox.className} max-h-(--available-height) overflow-y-auto`}
+            className={`${menuBox.className} max-h-(--available-height)`}
           >
-            <Leaving value={() => (leaves.current = true)}>{children}</Leaving>
+            <div className={menuScroll}>
+              <Leaving value={() => (leaves.current = true)}>{children}</Leaving>
+            </div>
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
@@ -190,8 +192,8 @@ export function MenuSubmenu({
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={4} alignOffset={-4}>
-          <BaseMenu.Popup {...menuBoxInstant} className={`${menuBoxInstant.className} max-h-96 overflow-y-auto`}>
-            {children}
+          <BaseMenu.Popup {...menuBoxInstant} className={`${menuBoxInstant.className} max-h-96`}>
+            <div className={menuScroll}>{children}</div>
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

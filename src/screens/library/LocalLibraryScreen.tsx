@@ -8,6 +8,7 @@ import type { LibraryRoot } from '../../api/bindings/LibraryRoot';
 import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { sendOff } from '../../components/sendOff';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
@@ -181,7 +182,12 @@ function Folders({ roots }: { roots: readonly LibraryRoot[] }) {
             <IconButton
               label={t('roots.remove_named', { name: root.label })}
               icon={<Trash2 />}
-              onClick={() => remove.mutate(root.id)}
+              onClick={(event) => {
+                // It says itself why it failed.
+                sendOff(event.currentTarget.closest('li'), () => remove.mutateAsync(root.id), { closes: false }).catch(
+                  () => {},
+                );
+              }}
             />
           </li>
         ))}

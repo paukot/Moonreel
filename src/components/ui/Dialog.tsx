@@ -64,7 +64,7 @@ export function Dialog(props: DialogProps) {
     ref: watchOverflow,
     tabIndex: scrolls ? 0 : undefined,
     // The margin is the room a focus ring needs, which a scrolling box would cut.
-    className: '-m-1 min-h-0 max-w-prose overflow-y-auto p-1',
+    className: '-m-1 min-h-0 max-w-prose overflow-y-auto fade-edges p-1',
   };
 
   return (

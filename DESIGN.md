@@ -786,8 +786,10 @@ Everything is a square or a rectangle with slightly rounded corners. Nothing is 
 - What opens beside something grows out of the side that is nearest to it. The menus over a video
   open at once.
 - The sign of the current choice, in tabs and in a segmented switch, glides to the next one.
-- Animate `opacity` and `transform` only. One exception is the width and the height of that sign,
-  which takes no part in the layout.
+- Animate `opacity` and `transform` only. There are two exceptions: the width and the height of
+  that sign, which takes no part in the layout, and the height of a row that was removed.
+- A removed row fades and those below it close up, before it is taken away. If that is refused, it
+  comes back. A tile of a grid only fades.
 - Nothing loops except loading skeletons (a slow 1.6 s shimmer), the spinner of what is waited
   for, and the sign of a running scan.
 - A new screen fades in over the page. The old one is gone at once, so nothing waits for it, and the
@@ -895,8 +897,9 @@ has it in this form yet.
 - Don't draw glows or patterns on chrome. A slight gradient is allowed on a surface:
   two neighbouring surface tokens of the same hue, no accent colour, no more than one
   step apart, and never behind body text without the contrast pair still passing. Besides
-  these there are four: artwork fading into `canvas`, the wash ending above the player
-  controls, the cut edge of a row of cards, and the shimmer of a skeleton. Strong,
+  these there are five: artwork fading into `canvas`, the wash ending above the player
+  controls, the cut edge of a row of cards, the cut edges of a list
+  that scrolls in a box of its own, and the shimmer of a skeleton. Strong,
   multi-colour and other animated gradients stay out.
 - Don't use blur.
 - Don't put text on an image without the wash.

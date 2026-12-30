@@ -17,6 +17,7 @@ import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
 import { Picture } from '../../components/Picture';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { sendOff } from '../../components/sendOff';
 import { Button } from '../../components/ui/Button';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -43,8 +44,8 @@ const PAGE = 100;
 const ROW = 88;
 const FIRST_ROW = 128;
 
-function remove(id: number) {
-  commands.history_remove(id).catch(toastError);
+function remove(id: number, row: HTMLElement | null) {
+  sendOff(row, () => commands.history_remove(id)).catch(toastError);
 }
 
 /** The picture of the episode, or its number where there is none. */
@@ -77,6 +78,7 @@ function Frame({ item: { file_id, episode, position, duration } }: { item: Histo
 const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; title: string }) {
   const { t, i18n } = useTranslation(['history', 'common', 'local']);
   const client = useQueryClient();
+  const box = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const settings = useSettings();
   const show = { anilist: item.show.anilist_id };
@@ -100,54 +102,58 @@ const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; titl
       <MenuItem icon={<Info />} onClick={open}>
         {t('row.open')}
       </MenuItem>
-      <MenuItem icon={<Trash2 />} onClick={() => remove(item.id)}>
+      <MenuItem icon={<Trash2 />} onClick={() => remove(item.id, box.current)}>
         {t('row.remove')}
       </MenuItem>
     </>
   );
 
   return (
-    <ListRow
-      onClick={here ? start : open}
-      wrap={(row) => (
-        <ContextMenu menu={menu}>
-          <Tooltip label={title}>{row}</Tooltip>
-        </ContextMenu>
-      )}
-      actions={
-        <Menu trigger={<IconButton label={t('row.open_menu', { title, episode })} icon={<Ellipsis />} />}>{menu}</Menu>
-      }
-    >
-      <span className="flex items-center gap-4 py-1">
-        <Frame item={item} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span lang={titleLang(title)} className="truncate text-label">
-            {title}
+    <div ref={box}>
+      <ListRow
+        onClick={here ? start : open}
+        wrap={(row) => (
+          <ContextMenu menu={menu}>
+            <Tooltip label={title}>{row}</Tooltip>
+          </ContextMenu>
+        )}
+        actions={
+          <Menu trigger={<IconButton label={t('row.open_menu', { title, episode })} icon={<Ellipsis />} />}>
+            {menu}
+          </Menu>
+        }
+      >
+        <span className="flex items-center gap-4 py-1">
+          <Frame item={item} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span lang={titleLang(title)} className="truncate text-label">
+              {title}
+            </span>
+            <span className="text-text-secondary">
+              <Facts
+                facts={[
+                  t('episode', { episode }),
+                  ...(left ? [t('left', { count: left })] : item.watched ? [t('watched')] : []),
+                ]}
+              />
+            </span>
+            <span className="text-caption text-text-secondary">
+              <Facts facts={[time, t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })]} />
+            </span>
           </span>
-          <span className="text-text-secondary">
-            <Facts
-              facts={[
-                t('episode', { episode }),
-                ...(left ? [t('left', { count: left })] : item.watched ? [t('watched')] : []),
-              ]}
-            />
-          </span>
-          <span className="text-caption text-text-secondary">
-            <Facts facts={[time, t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })]} />
+          <span className="hidden shrink-0 items-center gap-2 text-label text-text-secondary @sm:flex">
+            {here ? (
+              <>
+                {icon}
+                {does}
+              </>
+            ) : (
+              t('local:show.not_here')
+            )}
           </span>
         </span>
-        <span className="hidden shrink-0 items-center gap-2 text-label text-text-secondary @sm:flex">
-          {here ? (
-            <>
-              {icon}
-              {does}
-            </>
-          ) : (
-            t('local:show.not_here')
-          )}
-        </span>
-      </span>
-    </ListRow>
+      </ListRow>
+    </div>
   );
 });
 

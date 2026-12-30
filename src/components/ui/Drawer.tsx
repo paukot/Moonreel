@@ -44,7 +44,7 @@ export function Drawer({ open, onOpenChange, trigger, title, children, actions }
             <BaseDialog.Close render={<IconButton label={t('close')} icon={<X />} className="-me-2" />} />
           </div>
           {/* The padding is also the room a focus ring needs, which a scrolling box would cut. */}
-          <div ref={body} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-1">
+          <div ref={body} className="flex min-h-0 flex-1 fade-edges flex-col gap-6 overflow-y-auto px-6 py-1">
             {children}
           </div>
           {actions && <div className="flex flex-wrap justify-end gap-2 px-6">{actions}</div>}

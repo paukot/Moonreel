@@ -195,7 +195,7 @@ export function SettingsScreen() {
       <div className="flex items-start gap-8">
         <aside
           data-nav-group="pages"
-          className="sticky top-0 -m-1 hidden max-h-[calc(100dvh-var(--page-top))] w-58 shrink-0 flex-col gap-4 overflow-y-auto p-1 @md:flex"
+          className="sticky top-0 -m-1 hidden max-h-[calc(100dvh-var(--page-top))] w-58 shrink-0 fade-edges flex-col gap-4 overflow-y-auto p-1 @md:flex"
         >
           <Input
             label={t('filter_placeholder')}

@@ -19,7 +19,7 @@ export function NotOnTracker({ tracker, service }: { tracker: TrackerKind; servi
     <SettingGroup
       title={t('trackers.missing.title', { service })}
       note={t('trackers.missing.note', { service })}
-      className="max-h-80 overflow-y-auto"
+      className="max-h-80 fade-edges overflow-y-auto"
     >
       {missing.map((show) => {
         const title = naming(show.info, show.title);

@@ -2,8 +2,11 @@
 // What waits to be played in this session (docs/05, The queue).
 import { X } from 'lucide-react';
 import { useRef } from 'react';
+import { commands } from '../../api/commands';
+import { toastError } from '../../app/toastError';
 import { useTranslation } from 'react-i18next';
 import type { QueueEntry } from '../../api/bindings/QueueEntry';
+import { sendOff } from '../../components/sendOff';
 import { Beat } from '../../components/ui/Beat';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
@@ -38,7 +41,7 @@ export function QueuePanel({ queue }: { queue: readonly QueueEntry[] }) {
           {t('queue.clear')}
         </Button>
       </div>
-      <ol className="flex max-h-96 flex-col gap-1 overflow-y-auto p-2">
+      <ol className="flex max-h-96 fade-edges flex-col gap-1 overflow-y-auto p-2">
         {queue.map(({ id, item }) => (
           <li key={id} className="flex items-center gap-1">
             <button
@@ -60,7 +63,11 @@ export function QueuePanel({ queue }: { queue: readonly QueueEntry[] }) {
             <IconButton
               label={t('queue.remove', { show: item.title, episode: item.episode })}
               icon={<X />}
-              onClick={() => void sendPlayer({ queue_remove: id })}
+              onClick={(event) => {
+                sendOff(event.currentTarget.closest('li'), () => commands.player_command({ queue_remove: id })).catch(
+                  toastError,
+                );
+              }}
             />
           </li>
         ))}

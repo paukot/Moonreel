@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import type { ImportSummary } from '../../api/bindings/ImportSummary';
 import { commands } from '../../api/commands';
 import { toastError } from '../../app/toastError';
+import { sendOff } from '../../components/sendOff';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { Switch } from '../../components/ui/Switch';
@@ -93,7 +94,14 @@ export function LibraryPage() {
                 checked={root.enabled}
                 onChange={(enabled) => setEnabled.mutate({ rootId: root.id, enabled })}
               />
-              <Button variant="ghost" icon={<Trash2 />} onClick={() => removeRoot.mutate(root.id)}>
+              <Button
+                variant="ghost"
+                icon={<Trash2 />}
+                onClick={(event) => {
+                  // It says itself why it failed.
+                  sendOff(event.currentTarget.closest('li'), () => removeRoot.mutateAsync(root.id)).catch(() => {});
+                }}
+              >
                 {t('local:roots.remove')}
               </Button>
             </div>

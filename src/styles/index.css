@@ -41,6 +41,60 @@
   }
 }
 
+/* How much of a list fades above and below: animated by where it is scrolled to. */
+@property --fade-above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fade-above {
+  from {
+    --fade-above: 0px;
+  }
+  to {
+    --fade-above: 1.5rem;
+  }
+}
+
+@keyframes fade-below {
+  from {
+    --fade-below: 1.5rem;
+  }
+  to {
+    --fade-below: 0px;
+  }
+}
+
+/*
+ * A list that scrolls fades where it is cut, and not at an end that is reached. One that fits does
+ * not fade, and in a web view without scroll timelines none does.
+ */
+@utility fade-edges {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black var(--fade-above),
+      black calc(100% - var(--fade-below)),
+      transparent
+    );
+    animation:
+      fade-above linear both,
+      fade-below linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 1.5rem,
+      calc(100% - 1.5rem) 100%;
+  }
+}
+
 @layer base {
   body {
     @apply bg-canvas font-sans text-body text-text;
