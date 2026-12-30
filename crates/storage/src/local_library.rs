@@ -337,9 +337,7 @@ impl Database {
                parsed_year = excluded.parsed_year,
                inferred_kind = excluded.inferred_kind,
                updated_at = excluded.updated_at
-             RETURNING id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
-                       parsed_year, inferred_kind, anilist_id, match_status, confidence,
-                       manual, updated_at",
+             RETURNING *",
         )
         .bind(group.root_id)
         .bind(&group.rel_path)
@@ -394,23 +392,16 @@ impl Database {
     }
 
     pub async fn local_group(&self, id: i64) -> Result<Option<LocalGroup>, StorageError> {
-        let row = sqlx::query_as::<_, GroupRow>(
-            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
-                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
-                    manual, updated_at
-             FROM local_groups WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_optional(self.reader())
-        .await?;
+        let row = sqlx::query_as::<_, GroupRow>("SELECT * FROM local_groups WHERE id = ?")
+            .bind(id)
+            .fetch_optional(self.reader())
+            .await?;
         Ok(row.map(Into::into))
     }
 
     pub async fn unmatched_local_groups(&self) -> Result<Vec<LocalGroup>, StorageError> {
         let rows = sqlx::query_as::<_, GroupRow>(
-            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
-                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
-                    manual, updated_at
+            "SELECT *
              FROM local_groups
              WHERE match_status IN ('unmatched', 'needs_review')
                AND EXISTS (SELECT 1 FROM local_files AS f
@@ -452,9 +443,7 @@ impl Database {
                video_codec = excluded.video_codec,
                release_group = excluded.release_group,
                missing = 0
-             RETURNING id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
-                       episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
-                       video_codec, release_group, missing, added_at",
+             RETURNING *",
         )
         .bind(file.group_id)
         .bind(file.anilist_id.map(|id| i64::from(id.0)))
@@ -513,15 +502,10 @@ impl Database {
         &self,
         file_id: i64,
     ) -> Result<Option<LocalMediaFile>, StorageError> {
-        let row = sqlx::query_as::<_, FileRow>(
-            "SELECT id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
-                    episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
-                    video_codec, release_group, missing, added_at
-             FROM local_files WHERE id = ?",
-        )
-        .bind(file_id)
-        .fetch_optional(self.reader())
-        .await?;
+        let row = sqlx::query_as::<_, FileRow>("SELECT * FROM local_files WHERE id = ?")
+            .bind(file_id)
+            .fetch_optional(self.reader())
+            .await?;
         Ok(row.map(Into::into))
     }
 
@@ -530,9 +514,7 @@ impl Database {
         anilist_id: AnilistId,
     ) -> Result<Vec<LocalMediaFile>, StorageError> {
         let rows = sqlx::query_as::<_, FileRow>(
-            "SELECT id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
-                    episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
-                    video_codec, release_group, missing, added_at
+            "SELECT *
              FROM local_files
              WHERE anilist_id = ? AND missing = 0
              ORDER BY episode_sort ASC, path ASC",
@@ -548,9 +530,7 @@ impl Database {
         group_id: i64,
     ) -> Result<Vec<LocalMediaFile>, StorageError> {
         let rows = sqlx::query_as::<_, FileRow>(
-            "SELECT id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
-                    episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
-                    video_codec, release_group, missing, added_at
+            "SELECT *
              FROM local_files
              WHERE group_id = ? AND missing = 0
              ORDER BY episode_sort ASC, path ASC",
