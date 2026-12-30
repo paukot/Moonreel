@@ -59,6 +59,31 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
     })
 }
 
+/// Nobody could see the video, or pause it, and a paused one would keep the app for good.
+#[test]
+fn a_video_in_the_window_ends_with_it() {
+    let in_window = |state| {
+        session(state).map(|session| PlayerSnapshot {
+            backend: Backend::Embedded,
+            ..session
+        })
+    };
+    for state in [
+        PlayerState::Playing,
+        PlayerState::Paused,
+        PlayerState::Ended,
+    ] {
+        let (_changes, snapshots) = watch::channel(in_window(state));
+        assert_eq!(
+            close_window(&mut Background::default(), &snapshots),
+            [Step::Exit]
+        );
+        // What restarts the app has to know of it all the same.
+        let now = snapshots.borrow();
+        assert!(now.as_ref().is_some_and(PlayerSnapshot::ends_with_the_app));
+    }
+}
+
 /// The session is looked at as the window closes, not before the tray was asked: an end up to
 /// then is seen there, and a later one by the watch of the session.
 #[test]

@@ -873,8 +873,9 @@ Routes and layouts stay the same: there is no second interface for the sofa.
 - **One instance.** A second start brings the running window forward and ends. An address
   `moonreel://auth/…` given to it finishes a tracker's sign-in
   ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)).
-- **Closing the window** ends Moonreel, unless a player under its control runs
-  ([G34](17-decisions.md)): then the window is hidden, the host goes on saving the
+- **Closing the window** ends Moonreel, and with it a video that plays in the window; its
+  position is saved. Only while mpv runs in a window of its own under Moonreel's control
+  ([G34](17-decisions.md)) does it go on: then the window is hidden, the host goes on saving the
   position and playing the next episode, and Moonreel ends with the session. Starting it
   again meanwhile shows the window. A launch-only player does not keep Moonreel running.
 - **`Ctrl+Q`** quits from anywhere, after pending settings are written.
