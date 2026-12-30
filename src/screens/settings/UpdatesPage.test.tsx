@@ -4,6 +4,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import changelog from 'virtual:changelog';
 import { commands } from '../../api/commands';
 import { installMocks, type Answers } from '../../api/mocks';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
@@ -35,6 +36,13 @@ it('says when it last looked for a new version, and looks again', async () => {
   await page().findByText('Moonreel is up to date.');
   page().getByText('Last checked 1 minute ago');
   await expectAccessible();
+});
+
+it('shows what changed, also when nothing can be looked for', async () => {
+  await open({}, ['update-off']);
+
+  const changes = within(screen.getByRole('region', { name: "What's new" }));
+  changes.getByText(changelog[0]!.intro[0]!);
 });
 
 it('says only when it last looked before a list has answered in this run', async () => {

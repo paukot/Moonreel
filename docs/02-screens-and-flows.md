@@ -803,7 +803,7 @@ go, such as a proxy or the user's own command.
 | Interface | General | Language, theme, which title a show is listed under, text size, reduced motion. Start screen, remember searches. "Home rows": a switch for each row of [Home](#home), and buttons that move it up and down. Controller mode, steering external mpv with a controller, button glyphs | yes |
 | System | Privacy | The table "Where Moonreel goes online": each host, when, and what it learns. "Clear…" for the history, as on the History screen | |
 | | Advanced | Proxy, picture cache. Log level, "Show log" (`app_read_log`), "Open logs folder", "Export diagnostics" (`app_export_diagnostics`). "Clear image cache", "Clear metadata cache", "Reset all settings", "Delete all data" (`app_reset`), each after a question | yes |
-| | Updates | The installed version; the state of an update with "Check now", "Install and restart" or "Open download page", "Skip this version", "What's new" ([12](12-updates.md)). Automatic checks, and which versions to look for | |
+| | Updates | The installed version; the state of an update with "Check now", "Install and restart" or "Open download page", "Skip this version", "What's new" ([12](12-updates.md)). Automatic checks, and which versions to look for. "What's new": the newest entry of the changelog open, each older one behind its version | |
 | | About | Version, "What's new", the source of this version, "Read the licence", "Report a problem", the disclaimer | |
 
 "Delete all data" removes the lists, history, settings, caches and logs and closes
@@ -873,8 +873,9 @@ Routes and layouts stay the same: there is no second interface for the sofa.
 - **One instance.** A second start brings the running window forward and ends. An address
   `moonreel://auth/…` given to it finishes a tracker's sign-in
   ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)).
-- **Closing the window** ends Moonreel, unless a player under its control runs
-  ([G34](17-decisions.md)): then the window is hidden, the host goes on saving the
+- **Closing the window** ends Moonreel, and with it a video that plays in the window; its
+  position is saved. Only while mpv runs in a window of its own under Moonreel's control
+  ([G34](17-decisions.md)) does it go on: then the window is hidden, the host goes on saving the
   position and playing the next episode, and Moonreel ends with the session. Starting it
   again meanwhile shows the window. A launch-only player does not keep Moonreel running.
 - **`Ctrl+Q`** quits from anywhere, after pending settings are written.

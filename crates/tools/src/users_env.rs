@@ -19,12 +19,20 @@ const OF_THE_IMAGE: [&str; 6] = [
     "PYTHONDONTWRITEBYTECODE",
 ];
 
+/// Has the garbage collector of the page's process work as on a computer with 512 MB of memory. It
+/// goes by all there is, and on a large one lets hundreds of megabytes pile up. WebKit has no
+/// function for it, and one that does not know the variable leaves it alone.
+pub const PAGE_HEAP: (&str, &str) = ("JSC_forceRAMSize", "536870912");
+
 /// A program of the system must not load the libraries and plugins of the image, so every
-/// path into it goes. A variable that held nothing else goes as well.
+/// path into it goes. A variable that held nothing else goes as well, and so does what is meant for
+/// Moonreel's own page: a browser may be of WebKit too.
 pub fn users_env(
     vars: impl IntoIterator<Item = (OsString, OsString)>,
 ) -> Vec<(OsString, OsString)> {
-    let vars: Vec<_> = vars.into_iter().collect();
+    let of_the_page =
+        |(name, value): &(OsString, OsString)| name == PAGE_HEAP.0 && value == PAGE_HEAP.1;
+    let vars: Vec<_> = vars.into_iter().filter(|var| !of_the_page(var)).collect();
     let image = vars
         .iter()
         .find(|(name, value)| name == "APPDIR" && !value.is_empty())

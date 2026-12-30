@@ -32,6 +32,11 @@ const IDLE_S = 10;
 /** What a start leaves to do is done by then. */
 const SETTLE_S = 5;
 const PICTURES = 24;
+/** How often the main screens are walked through. What only grows shows after that. */
+const ROUNDS = 10;
+const CLIP_S = 60;
+/** What the video is played for. Only this one is there. */
+const PLAYED = 1;
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
@@ -152,6 +157,15 @@ function makePictures(folder, name, size) {
   });
 }
 
+/** A video as large as most, since what a player keeps goes by the size of a picture. */
+function makeClip(folder) {
+  const clip = path.join(folder, 'clip.mkv');
+  const made = `testsrc2=size=1920x1080:rate=24:duration=${CLIP_S}`;
+  const encoder = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p'];
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', made, ...encoder, clip]);
+  return clip;
+}
+
 /** Fills the database that the app has made, and its picture cache. */
 function fill(data, folder, shows) {
   const database = new DatabaseSync(path.join(data, 'moonreel.db'));
@@ -170,6 +184,7 @@ function fill(data, folder, shows) {
   };
   const covers = makePictures(folder, 'cover', '460x650');
   const banners = makePictures(folder, 'banner', '1900x400');
+  const clip = makeClip(folder);
 
   database.exec('BEGIN; PRAGMA defer_foreign_keys = ON');
   const settings = {
@@ -258,7 +273,7 @@ function fill(data, folder, shows) {
       put('local_files', {
         group_id: id,
         anilist_id: id,
-        path: `/made-up/Anime/${show.title}/${episode}.mkv`,
+        path: id === PLAYED && episode === 1 ? clip : `/made-up/Anime/${show.title}/${episode}.mkv`,
         size_bytes: 850_000_000,
         mtime_unix: at,
         episode: String(episode),
@@ -339,26 +354,37 @@ async function scroll(app, find, isSideways = false) {
 }
 
 const MAIN = "return document.querySelector('main')";
+const LONG_LIST = `return document.querySelectorAll('main [aria-setsize="1840"]').length > 0`;
 const LONGEST_ROW = `return [...document.querySelectorAll('main *')]
   .reduce((one, other) => (other.scrollWidth - other.clientWidth > one.scrollWidth - one.clientWidth ? other : one))`;
 
-/** The app and its two web processes, which are the only ones of their name in here. */
-const ofApp = () => [
-  ...running(program),
-  ...fs.readdirSync('/proc').filter((id) => {
+const named = (name) =>
+  fs.readdirSync('/proc').filter((id) => {
     try {
-      return /^WebKit(WebProces|NetworkPr)/.test(fs.readFileSync(`/proc/${id}/comm`, 'utf8'));
+      return fs.readFileSync(`/proc/${id}/comm`, 'utf8').startsWith(name);
     } catch {
       return false;
     }
-  }),
-];
+  });
+/** The app and its two web processes, which are the only ones of their name in here. */
+const PARTS = {
+  app: () => running(program),
+  page: () => named('WebKitWebProces'),
+  network: () => named('WebKitNetworkPr'),
+};
+const ofApp = () => Object.values(PARTS).flatMap((find) => find());
 const sum = (numbers) => numbers.reduce((one, other) => one + other, 0);
 
-/** In MiB. What several processes share is counted once. */
+/** In MiB, for each part. What several processes share is counted once. */
 const memory = () =>
-  sum(ofApp().map((id) => Number(/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${id}/smaps_rollup`, 'utf8'))[1]))) /
-  1024;
+  Object.fromEntries(
+    Object.entries(PARTS).map(([part, find]) => [
+      part,
+      sum(find().map((id) => Number(/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${id}/smaps_rollup`, 'utf8'))[1]))) /
+        1024,
+    ]),
+  );
+const total = (parts) => sum(Object.values(parts));
 
 /** Time on the processor so far, in hundredths of a second. */
 const worked = () =>
@@ -372,6 +398,22 @@ const worked = () =>
       return Number(user) + Number(system);
     }),
   );
+
+/** Plays the one video that is there inside the window, until it has gone on for a while. */
+async function play(app, shows) {
+  const { title } = shows.find((show) => show.anilist_id === PLAYED);
+  const request = {
+    ...{ show: { anilist: PLAYED }, title, episode: '1', mode: 'sub', start: 'beginning' },
+    ...{ backend: 'embedded', queue: [] },
+  };
+  await app.invoke('player_play', { request });
+  await app.go('/watch');
+  await until('the video', async () => {
+    const now = await app.invoke('player_state');
+    if (now?.error) throw new Error(`the video does not play: ${JSON.stringify(now.error)}`);
+    return now?.state === 'playing' && now.position > SETTLE_S;
+  });
+}
 
 async function measure(folder, starts) {
   const shows = largeShows();
@@ -410,7 +452,7 @@ async function measure(folder, starts) {
   const { app } = warm.at(-1);
   try {
     await pause(SETTLE_S * 1000);
-    const home = memory();
+    const moments = { 'Home open': memory() };
     const before = worked();
     await pause(IDLE_S * 1000);
     const idle = (worked() - before) / IDLE_S;
@@ -424,22 +466,48 @@ async function measure(folder, starts) {
     };
     await goTo('/library', 'My Library');
     scrolled['a grid of 2,000'] = await scroll(app, MAIN);
-    const grid = memory();
+    moments['a grid of 2,000'] = memory();
     await goTo('/watchlist', 'My List');
     await app.click(
       'the tab "Completed"',
       `return [...document.querySelectorAll('[role=tab]')].find((one) => one.innerText.startsWith('Completed')) ?? null`,
     );
     await app.press('List');
-    await until('the list', () => app.js(`return document.querySelectorAll('main [aria-setsize="1840"]').length > 0`));
+    await until('the list', () => app.js(LONG_LIST));
     scrolled['a list of 1,840'] = await scroll(app, MAIN);
+
+    const goHome = async () => {
+      await app.go('/');
+      await until('Home, whole', () => app.js(`${IS_WHOLE} return location.hash === '#/' && isWhole()`));
+    };
+    await goHome();
+    await pause(SETTLE_S * 1000);
+    moments['Home, after both'] = memory();
+    for (let round = 0; round < ROUNDS; round += 1) {
+      await goTo('/library', 'My Library');
+      // It stays a list, which has no pictures to wait for.
+      await app.go('/watchlist');
+      await until('the list', () => app.js(LONG_LIST));
+      const show = shows[round];
+      await goTo(`/show/${show.anilist_id}`, show.title);
+      await goHome();
+    }
+    await pause(SETTLE_S * 1000);
+    moments[`Home, after ${ROUNDS} rounds`] = memory();
+
+    await play(app, shows);
+    moments['a video plays'] = memory();
+    await app.invoke('player_command', { command: 'stop' });
+    await goHome();
+    await pause(SETTLE_S * 1000);
+    moments['Home, after the video'] = memory();
 
     const of = (name) => warm.map(({ times }) => times[name]);
     const frames = Object.entries(scrolled).flatMap(([name, { inTime, longest }]) => [
       { what: `Scrolling ${name}: frames under 20 ms`, budget: 95, found: inTime, unit: '%', atLeast: true },
       { what: `Scrolling ${name}: longest frame`, budget: 100, found: longest, unit: 'ms' },
     ]);
-    return [
+    const rows = [
       { what: 'Home, first content from cache', budget: 1_000, found: median(of('content')), unit: 'ms' },
       { what: 'Home, usable', budget: 2_000, found: median(of('usable')), unit: 'ms' },
       ...frames,
@@ -451,18 +519,30 @@ async function measure(folder, starts) {
       },
       { what: 'AniList requests to open Home, cold', budget: 4, found: cold.requests, gated: true },
       { what: 'The same within the cache lifetime', budget: 0, found: warm.at(-1).requests, gated: true },
-      { what: 'Memory, Home open', budget: 300, found: home, unit: 'MB' },
-      { what: 'Memory, a grid of 2,000', budget: 400, found: grid, unit: 'MB' },
+      { what: 'Memory, Home open', budget: 300, found: total(moments['Home open']), unit: 'MB' },
+      { what: 'Memory, a grid of 2,000', budget: 400, found: total(moments['a grid of 2,000']), unit: 'MB' },
       { what: 'Processor with nothing playing', budget: 1, found: idle, unit: '%', digits: 1 },
     ];
+    return { rows, moments };
   } catch (error) {
     await app.picture('failed');
     throw error;
   }
 }
 
-/** Prints the table, and says whether every gated budget is met. */
-function report(rows) {
+function print(all) {
+  const widths = all[0].map((_, at) => Math.max(...all.map((cells) => cells[at].length)));
+  for (const cells of all)
+    console.log(
+      cells
+        .map((cell, at) => cell.padEnd(widths[at]))
+        .join('  ')
+        .trimEnd(),
+    );
+}
+
+/** Prints the tables, and says whether every gated budget is met. */
+function report({ rows, moments }) {
   const written = rows.map(({ what, budget, found, unit = '', atLeast = false, digits = 0, gated = false }) => {
     // Judged as it is printed.
     const shown = Number(found.toFixed(digits));
@@ -474,15 +554,15 @@ function report(rows) {
       gated,
     };
   });
-  const all = [['Measure', 'Budget', 'Here', '', ''], ...written.map(({ cells }) => cells)];
-  const widths = all[0].map((_, at) => Math.max(...all.map((cells) => cells[at].length)));
-  for (const cells of all)
-    console.log(
-      cells
-        .map((cell, at) => cell.padEnd(widths[at]))
-        .join('  ')
-        .trimEnd(),
-    );
+  print([['Measure', 'Budget', 'Here', '', ''], ...written.map(({ cells }) => cells)]);
+  console.log();
+  print([
+    ['Memory in MB', ...Object.keys(PARTS), 'together'],
+    ...Object.entries(moments).map(([moment, parts]) => [
+      moment,
+      ...[...Object.values(parts), total(parts)].map((one) => one.toFixed(0)),
+    ]),
+  ]);
   return written.every(({ isMet, gated }) => isMet || !gated);
 }
 

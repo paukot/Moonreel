@@ -83,7 +83,6 @@
   "whats_new": {
     "none": "No changes are listed yet.",
     "earlier": "Earlier changes",
-    "release": "{{version}} ({{date}})",
     "new": "New",
     "improved": "Improved",
     "fixed": "Fixed"

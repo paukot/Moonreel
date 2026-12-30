@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-use moonreel_tools::users_env::users_env;
+use moonreel_tools::users_env::{PAGE_HEAP, users_env};
 
 fn env(vars: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
     let own = |(name, value): &(&str, &str)| (name.into(), value.into());
@@ -19,6 +19,16 @@ fn without_an_image_nothing_changes() {
         ("APPDIR", ""),
     ]);
 
+    assert_eq!(users_env(vars.clone()), vars);
+}
+
+#[test]
+fn what_is_meant_for_the_page_stays_with_it() {
+    let vars = env(&[("DISPLAY", ":0"), PAGE_HEAP]);
+    assert_eq!(users_env(vars), env(&[("DISPLAY", ":0")]));
+
+    // Another value is the user's own.
+    let vars = env(&[(PAGE_HEAP.0, "1")]);
     assert_eq!(users_env(vars.clone()), vars);
 }
 

@@ -329,14 +329,15 @@ written down for each release ([G85](17-decisions.md)).
 
 ```bash
 npm run perf:build              # a release build with the feature `e2e`
-npm run perf                    # about a minute; -- --starts N for more or fewer than five
+npm run perf                    # about two minutes; -- --starts N for more or fewer than five
 ```
 
 `scripts/perf.mjs` fills the database of a built app with the 2,000 shows of the scenario
 `large` (`src/api/mocks/large.ts`), gives it pictures and a mock AniList, and starts it off
 the screen, 1280×800, with [the driver](#the-flows). It takes the median time of several
 starts, scrolls Home, its longest row, the grid of My Library and a long list at 3,000 px a second for
-five seconds each, and prints a table. The machine should have little else to do meanwhile.
+five seconds each, and prints a table. A second table has the memory of each process, also after
+ten rounds through the main screens and after a video, which shows what only grows. The machine should have little else to do meanwhile.
 
 Only a budget that counts something is **gated**: the script ends with an error when one is
 not met. A time or an amount of memory depends on the machine, and is for a person to judge.
@@ -363,18 +364,18 @@ laptop.
 
 | Measure | Result | |
 |---|---|---|
-| Home, first content from the cache | 239 ms | Met |
-| Home, usable | 389 ms | Met |
-| Scrolling Home | 96 % of the frames under 20 ms, the longest 50 ms | Met |
-| Scrolling its longest row | 82 %, the longest 54 ms | **Over** |
-| Scrolling a grid of 2,000 | 100 %, the longest 19 ms | Met |
-| Scrolling a list of 1,840 | 100 %, the longest 20 ms | Met |
+| Home, first content from the cache | 250 ms | Met |
+| Home, usable | 405 ms | Met |
+| Scrolling Home | 96 % of the frames under 20 ms, the longest 52 ms | Met |
+| Scrolling its longest row | 75 %, the longest 60 ms; from 62 to 80 % in other runs | **Over** |
+| Scrolling a grid of 2,000 | 98 %, the longest 54 ms | Met |
+| Scrolling a list of 1,840 | 99 %, the longest 22 ms | Met |
 | Commands asked for by scrolling | 0 | Met |
 | Requests to AniList, cold | 3 | Met |
 | Requests to AniList within the lifetime of the cache | 0 | Met |
-| Memory, Home open | 415 MB | **Over** |
-| Memory, a grid of 2,000 | 637 MB | **Over** |
-| Processor with nothing playing | 0.1 %; 1.7 % in an earlier run | See below |
+| Memory, Home open | 399 MB | **Over** |
+| Memory, a grid of 2,000 | 516 MB | **Over** |
+| Processor with nothing playing | 0 %; 1.7 % in an earlier run | See below |
 
 What is known of those over budget:
 
@@ -384,8 +385,18 @@ What is known of those over budget:
   once the pictures were known. Runs differed, from 86 to 99 %. The rows of today have the
   same edge; what they cost apart from it has not been measured.
 - **Memory.** An app with an empty database already takes 319 MB: the page 158, the app 129
-  and the WebView's network process 32. In the grid the page grows to a level and stays
-  there, and gives most of it back when the grid is left ([G87](17-decisions.md)).
+  and the WebView's network process 32. What came on top was mostly dead objects of the
+  page's scripts, and freed blocks that the app's allocator kept
+  ([G101](17-decisions.md)). Both are held back now, and what is left of the page has not
+  been taken apart. In MB, before and after:
+
+  | Moment | App | Page | Together |
+  |---|---|---|---|
+  | Home open | 153, now 137 | 232, now 230 | 416, now 399 |
+  | A grid of 2,000 | 188, now 143 | 413, now 342 | 632, now 516 |
+  | Home, after the grid and a list | 190, now 134 | 569, now 306 | 790, now 467 |
+  | Home, after ten rounds through the main screens | 209, now 135 | 635, now 320 | 875, now 483 |
+  | Home, after a video | 243, now 162 | 620, now 322 | 895, now 512 |
 - **The processor.** After some starts WebKit goes on drawing 60 times a second for the
   rows that can be scrolled, although nothing on the page changes. It stops about five
   seconds after Home has been left once.

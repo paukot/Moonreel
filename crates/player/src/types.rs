@@ -309,6 +309,11 @@ impl PlayerSnapshot {
     /// Whether the session goes on without Moonreel's window: its player has one of its own.
     /// While the first player is not there yet, closing the window means to give up.
     pub fn outlives_the_window(&self) -> bool {
+        self.backend != Backend::Embedded && self.is_steered()
+    }
+
+    /// Whether a player runs that Moonreel controls, or did until it could not be reached.
+    fn is_steered(&self) -> bool {
         let is_over = matches!(self.state, PlayerState::Idle | PlayerState::Error);
         // An error in a session that goes on is a player that cannot be reached any more.
         !is_over && (self.capabilities.control || self.error.is_some())
@@ -317,8 +322,7 @@ impl PlayerSnapshot {
     /// Whether the end of the app cuts the session off, also while its first episode is being
     /// opened. A player that was only launched goes on.
     pub fn ends_with_the_app(&self) -> bool {
-        matches!(self.state, PlayerState::Resolving | PlayerState::Loading)
-            || self.outlives_the_window()
+        matches!(self.state, PlayerState::Resolving | PlayerState::Loading) || self.is_steered()
     }
 }
 

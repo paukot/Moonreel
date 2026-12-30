@@ -21,6 +21,7 @@ use libmpv2::render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamA
 use libmpv2::{Format, Mpv, mpv_end_file_reason};
 use moonreel_storage::settings::{Backend, HardwareDecoding};
 use tokio::sync::{mpsc, watch};
+use tokio_util::task::AbortOnDropHandle;
 
 use crate::args;
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
@@ -30,6 +31,10 @@ use crate::types::{
 
 /// How long the host may take to connect the video surface before another player is tried.
 const SURFACE_CONNECTS: Duration = Duration::from_secs(5);
+
+/// How long libmpv stays ready after a session. What it keeps, its scripts and its drawing context,
+/// is given back then, and the next play makes it anew.
+const IDLE: Duration = Duration::from_secs(10 * 60);
 
 /// Function signature for resolving OpenGL / EGL / GLES symbols by name.
 pub type GlProcLookup = fn(&str) -> *mut c_void;
@@ -204,13 +209,15 @@ struct Running {
     event_thread: Option<JoinHandle<()>>,
     /// What the properties of [`OF_A_SESSION`] were before any play.
     began_with: Vec<(&'static str, String)>,
+    /// Runs between two sessions, and ends libmpv when it is over.
+    idle: Option<AbortOnDropHandle<()>>,
 }
 
 /// In-window `libmpv` player back end.
 pub struct EmbeddedMpv {
     surface: Arc<dyn VideoSurface>,
     settings: Box<dyn Fn() -> EmbeddedSettings + Send + Sync>,
-    state: Mutex<Option<Running>>,
+    state: Arc<Mutex<Option<Running>>>,
     probed: Mutex<Option<Result<String, String>>>,
 }
 
@@ -222,7 +229,7 @@ impl EmbeddedMpv {
         Self {
             surface,
             settings,
-            state: Mutex::new(None),
+            state: Arc::new(Mutex::new(None)),
             probed: Mutex::new(None),
         }
     }
@@ -253,7 +260,8 @@ impl EmbeddedMpv {
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if guard.is_some() {
+        if let Some(running) = guard.as_mut() {
+            running.idle = None;
             return Ok(());
         }
         let settings = (self.settings)();
@@ -370,6 +378,7 @@ impl EmbeddedMpv {
             stop_events,
             event_thread: Some(event_thread),
             began_with,
+            idle: None,
         });
         Ok(())
     }
@@ -407,6 +416,27 @@ impl EmbeddedMpv {
         if let Some(running) = self.take_running() {
             stop_running(running);
         }
+    }
+}
+
+async fn end_when_idle(state: Arc<Mutex<Option<Running>>>, surface: Arc<dyn VideoSurface>) {
+    tokio::time::sleep(IDLE).await;
+    let running = {
+        let mut state = state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // A play may have come first, and only then found this timer to stop.
+        if state.as_ref().is_none_or(|running| running.idle.is_none()) {
+            return;
+        }
+        // While the state is held, so that the surface of the next libmpv comes after it.
+        surface.detach();
+        state.take()
+    };
+    if let Some(running) = running {
+        tracing::info!("the player in the window was idle for long enough");
+        // Dropping it stops this task at the next wait, so there is none.
+        tokio::task::spawn_blocking(move || stop_running(running));
     }
 }
 
@@ -708,9 +738,10 @@ impl PlayerPort for EmbeddedMpv {
     }
 
     async fn load(&self, media: Media) -> Result<PortEvents, PortError> {
-        // The GtkGLArea is realized when it is shown, which libmpv's RenderContext needs.
-        self.surface.set_visible(true);
         self.ensure_started()?;
+        // The GtkGLArea is realized when it is shown, which libmpv's RenderContext needs. Not
+        // before the start: the end of an idle libmpv hides it.
+        self.surface.set_visible(true);
         if let Err(err) = self.surface_connected().await {
             // The next try starts afresh, and another player does not play behind a hole in the page.
             self.quit().await;
@@ -902,11 +933,11 @@ impl PlayerPort for EmbeddedMpv {
         self.surface.set_visible(false);
         self.surface.set_mini_player(false);
         self.surface.set_rect(None);
-        let guard = self
+        let mut guard = self
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(running) = guard.as_ref() {
+        if let Some(running) = guard.as_mut() {
             if let Ok(mut tx) = running.sender.lock() {
                 *tx = None;
             }
@@ -914,6 +945,10 @@ impl PlayerPort for EmbeddedMpv {
             for (name, value) in &running.began_with {
                 let _ = running.mpv.set_property(name, value.as_str());
             }
+            running.idle = Some(AbortOnDropHandle::new(tokio::spawn(end_when_idle(
+                self.state.clone(),
+                self.surface.clone(),
+            ))));
         }
     }
 

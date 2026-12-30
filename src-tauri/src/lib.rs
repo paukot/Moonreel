@@ -18,6 +18,7 @@ mod licences;
 mod lifecycle;
 mod local_runtime;
 mod logging;
+pub mod memory;
 mod notifications;
 mod overrides;
 mod player;

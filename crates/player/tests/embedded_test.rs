@@ -193,6 +193,36 @@ async fn a_surface_that_never_answers_fails_the_start() {
     assert!(!surface.visible.load(Ordering::SeqCst));
 }
 
+const IDLE: Duration = Duration::from_secs(10 * 60);
+
+#[tokio::test(start_paused = true)]
+async fn an_idle_player_is_given_up_and_made_anew() {
+    let surface = Arc::new(SpySurface::new());
+    let port = EmbeddedMpv::new(surface.clone(), Box::new(EmbeddedSettings::default));
+    let mut load = port.load(media());
+    assert!(waits(&mut load));
+    surface.report(Ok(()));
+    load.await.expect("the file is loaded");
+
+    // The next play stops the time.
+    port.stop().await;
+    tokio::time::sleep(IDLE / 2).await;
+    port.load(media()).await.expect("the next file is loaded");
+    tokio::time::sleep(IDLE).await;
+    assert!(!surface.detached.load(Ordering::SeqCst));
+
+    port.stop().await;
+    tokio::time::sleep(IDLE + Duration::from_secs(1)).await;
+    assert!(surface.detached.load(Ordering::SeqCst));
+
+    let mut again = port.load(media());
+    assert!(waits(&mut again), "the surface is connected anew");
+    assert!(surface.visible.load(Ordering::SeqCst));
+    surface.report(Ok(()));
+    again.await.expect("it plays again");
+    port.quit().await;
+}
+
 async fn hears(events: &mut PortEvents, wanted: &PortEvent) -> bool {
     let heard = async {
         while let Some(event) = events.recv().await {

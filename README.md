@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | b
 curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --format appimage
 
 # Pin a specific release tag
-curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --version v1.0.0
+curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --version v1.0.1
 ```
 
 Manual downloads (`.AppImage`, `.tar.gz`, `.deb`, `.rpm`, and `SHA256SUMS`) are also available on

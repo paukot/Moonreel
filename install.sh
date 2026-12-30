@@ -71,7 +71,8 @@ case "$FORMAT" in
 esac
 
 run_tty() {
-  if [ -r /dev/tty ]; then
+  # It is there also without a terminal, and then only opening it fails.
+  if { : </dev/tty; } 2>/dev/null; then
     "$@" </dev/tty
   else
     "$@"
@@ -163,16 +164,14 @@ if [ -z "$VERSION" ]; then
   echo "Checking latest Moonreel release..."
   # Uses /releases (not /releases/latest) so alpha pre-releases are found too.
   api_json=$(curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/releases?per_page=20")
+  # Reads to the end: awk that left after the first one would end printf by a signal, and with
+  # `pipefail` this script too, without a word. The list has no drafts, which only a member sees.
   VERSION=$(printf '%s\n' "$api_json" | awk '
-    /"draft"[[:space:]]*:[[:space:]]*true/ { draft = 1 }
-    /"draft"[[:space:]]*:[[:space:]]*false/ { draft = 0 }
-    /"tag_name"[[:space:]]*:/ {
-      if (!draft) {
-        sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "")
-        sub(/".*/, "")
-        print
-        exit
-      }
+    !found && /"tag_name"[[:space:]]*:/ {
+      sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "")
+      sub(/".*/, "")
+      print
+      found = 1
     }
   ')
   [ -n "$VERSION" ] || die "could not find a published release for $REPO"
