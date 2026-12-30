@@ -80,7 +80,7 @@ it('names a folder without a show by a search of AniList', async () => {
   const matched = vi.spyOn(commands, 'local_group_match');
   open();
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('tab', { name: 'Unmatched (1)' }));
+  await user.click(await screen.findByRole('tab', { name: 'Unmatched (4)' }));
 
   await user.click(await screen.findByRole('button', { name: /^Unknown Fan Project/ }));
   const dialog = await screen.findByRole('dialog', { name: 'Match “Unknown Fan Project”' });
@@ -93,6 +93,72 @@ it('names a folder without a show by a search of AniList', async () => {
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(matched).toHaveBeenCalledWith(99, expect.any(Number));
+});
+
+const folders = async () =>
+  within(await screen.findByRole('list', { name: 'Folders without a show' })).getAllByRole('listitem');
+
+it('says what a folder is taken for, and settles it with one press', async () => {
+  const matched = vi.spyOn(commands, 'local_group_match');
+  open();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('tab', { name: 'Unmatched (4)' }));
+  const guessed = (await folders())[3]!;
+  expect(guessed.textContent).toContain('Probably The Lantern Keeper: Second Watch');
+  expect(screen.getAllByText('Confirm')).toHaveLength(1);
+  await expectAccessible();
+
+  await user.click(within(guessed).getByRole('button', { name: /^Confirm The Lantern Keeper/ }));
+
+  await waitFor(async () => expect(await folders()).toHaveLength(3));
+  expect(matched).toHaveBeenCalledWith(96, 2);
+  // The list goes on by the keys where it was.
+  await waitFor(() => expect(document.activeElement?.textContent).toContain('Season 2'));
+});
+
+it('says why a folder could not be settled', async () => {
+  open(undefined, { local_group_match: () => Promise.reject({ code: 'storage.io', retryable: true }) });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('tab', { name: 'Unmatched (4)' }));
+  await user.click(await screen.findByRole('button', { name: /^Confirm The Lantern Keeper/ }));
+
+  expect(await screen.findAllByText("Could not read or write Moonreel's data.")).not.toHaveLength(0);
+  expect(await folders()).toHaveLength(4);
+});
+
+it('searches for the next folder of a name by what the last one was found by', async () => {
+  const searched = vi.spyOn(commands, 'catalog_search_metadata');
+  open();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('tab', { name: 'Unmatched (4)' }));
+  await user.click(await screen.findByRole('button', { name: /^TLK.*Season 1/ }));
+  let dialog = await screen.findByRole('dialog', { name: 'Match “TLK”' });
+  expect(within(dialog).getByText('TLK S01-S02/S01')).toBeTruthy();
+  const field = within(dialog).getByRole('textbox', { name: 'Search AniList title…' });
+  await user.clear(field);
+  await user.type(field, 'keeper');
+  await waitFor(() => expect(searched).toHaveBeenLastCalledWith('keeper'));
+  await user.click(await within(dialog).findByRole('button', { name: /Second Watch/ }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  // The next folder has taken the place of the first, and the focus.
+  await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^TLK.*Season 2/));
+  await user.keyboard('{Enter}');
+  dialog = await screen.findByRole('dialog', { name: 'Match “TLK”' });
+  expect(within(dialog).getByRole<HTMLInputElement>('textbox').value).toBe('keeper');
+  expect(await within(dialog).findByRole('button', { name: /Second Watch/ })).toBeTruthy();
+
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^TLK.*Season 2/));
+});
+
+it('opens the page of a folder without a show', async () => {
+  const router = open();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('tab', { name: 'Unmatched (4)' }));
+  await user.click(await screen.findByRole('button', { name: 'Episodes of Unknown Fan Project' }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe('/show/local/99'));
 });
 
 it('invites to add a folder where there is none', async () => {

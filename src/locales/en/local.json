@@ -35,7 +35,13 @@
     "list": "Folders without a show",
     "results": "Shows on AniList",
     "play": "Play {{name}}",
-    "reveal": "Show {{name}} in its folder"
+    "reveal": "Show {{name}} in its folder",
+    "episodes": "Episodes of {{name}}",
+    "season": "Season {{number}}",
+    "part": "Part {{number}}",
+    "guess": "Probably {{title}}",
+    "confirm": "Confirm",
+    "confirm_named": "Confirm {{title}} for {{name}}"
   },
   "roots": {
     "title": "Library folders",

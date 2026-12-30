@@ -517,6 +517,24 @@ async fn a_match_by_hand_takes_the_numbers_of_the_files() {
 }
 
 #[tokio::test]
+async fn a_confirmed_guess_leaves_the_files_where_they_were_placed() {
+    let file = "[SubsPlease] Black Clover - 177 (1080p) [A3E35911].mkv";
+    let (_tmp, db, service) = library_of(&[file.into()]).await;
+    keep_shows(&db).await;
+    service.scan_all(Some(&AniList), None).await.unwrap();
+    let group = groups_of(&db).await[file].clone();
+    db.doubt_group_match(group.id).await.unwrap();
+
+    service
+        .set_manual_match(group.id, group.anilist_id)
+        .await
+        .unwrap();
+    service.scan_all(Some(&AniList), None).await.unwrap();
+    assert_eq!(places_of(&db).await[file], (Some(195604), "7".into()));
+    assert!(service.unmatched_groups().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn specials_that_are_more_than_their_show_has_are_to_check() {
     let folder = "[Reaktor] Fullmetal Alchemist Brotherhood/OVA";
     let files = [1, 9].map(|number| format!("{folder}/FMA OVA - E{number}.mkv"));

@@ -15,7 +15,6 @@ import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
 import type { LibraryRoot } from '../bindings/LibraryRoot';
-import type { LocalGroup } from '../bindings/LocalGroup';
 import type { LocalShow } from '../bindings/LocalShow';
 import type { CatalogSchedule } from '../bindings/CatalogSchedule';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
@@ -29,12 +28,14 @@ import type { ShowInfo } from '../bindings/ShowInfo';
 import type { StaffPage } from '../bindings/StaffPage';
 import type { StatsOverview } from '../bindings/StatsOverview';
 import type { StudioPage } from '../bindings/StudioPage';
+import type { UnmatchedFolder } from '../bindings/UnmatchedFolder';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
 import { catalogFixture, homeShowFixture, showInfoFixture } from './catalog';
 import { libraryEntry, noCounts } from './library';
 import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
+import { unmatchedFixture } from './localLibrary';
 import { backendsFixture } from './player';
 import { cardOf, discoverFixture, filtersFixture, foundFixture, ownFixture, rowFixture } from './rows';
 import { licencesFixture } from './settings';
@@ -318,22 +319,13 @@ const longLists: Answers = {
       },
       watched: 99_999,
     })),
-  local_unmatched_list: (): LocalGroup[] =>
-    TITLES.map((title, at) => ({
-      id: at + 1,
-      root_id: 1,
-      rel_path: `${'A folder in a folder/'.repeat(8)}${title}`,
-      parsed_title: title,
-      parsed_season: null,
-      parsed_part: null,
-      parsed_year: null,
-      inferred_kind: 'series',
-      anilist_id: null,
-      match_status: at % 2 ? 'needs_review' : 'unmatched',
-      confidence: null,
-      manual: false,
-      updated_at: 1,
-    })),
+  local_unmatched_list: (): UnmatchedFolder[] =>
+    TITLES.map((title, at) =>
+      unmatchedFixture(
+        { id: at + 1, rel_path: `${'A folder in a folder/'.repeat(8)}${title}`, parsed_title: title },
+        at % 2 ? 1 : undefined,
+      ),
+    ),
   /** Twenty at noon of the third day, and one now and then. */
   catalog_schedule: ({ from }): CatalogSchedule => ({
     shows: Array.from({ length: 28 }, (_, at) => ({
@@ -655,22 +647,12 @@ function large(): Answers {
         },
         watched: show.progress,
       })),
-    local_unmatched_list: (): LocalGroup[] =>
-      shows.slice(0, 400).map((show) => ({
-        id: show.anilist_id,
-        root_id: 1,
-        rel_path: `Unsorted/${show.title}`,
-        parsed_title: show.title,
-        parsed_season: null,
-        parsed_part: null,
-        parsed_year: null,
-        inferred_kind: 'series',
-        anilist_id: null,
-        match_status: 'unmatched',
-        confidence: null,
-        manual: false,
-        updated_at: 1,
-      })),
+    local_unmatched_list: (): UnmatchedFolder[] =>
+      shows
+        .slice(0, 400)
+        .map(({ anilist_id: id, title }) =>
+          unmatchedFixture({ id, rel_path: `Unsorted/${title}`, parsed_title: title }),
+        ),
     local_availability: (): LocalShowSummary[] =>
       shows.map((show) => ({
         anilist_id: show.anilist_id,

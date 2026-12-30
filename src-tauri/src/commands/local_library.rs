@@ -36,6 +36,15 @@ pub struct LocalShowSummary {
     pub info: Option<ShowInfo>,
 }
 
+/// A folder that has no show, or one that was guessed.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct UnmatchedFolder {
+    pub group: LocalGroup,
+    /// The show it is taken for until somebody says so.
+    pub guess: Option<ShowInfo>,
+}
+
 struct CatalogLookup {
     catalog: Arc<Catalog>,
 }
@@ -238,13 +247,18 @@ pub async fn local_scan(
 #[tauri::command]
 pub async fn local_unmatched_list(
     state: State<'_, AppState>,
-) -> Result<Vec<LocalGroup>, CommandError> {
+) -> Result<Vec<UnmatchedFolder>, CommandError> {
     crate::error::guarded(async {
         let db = state.database()?.clone();
-        LibraryService::new(db)
-            .unmatched_groups()
-            .await
-            .map_err(Into::into)
+        let groups = LibraryService::new(db.clone()).unmatched_groups().await?;
+        let ids: Vec<AnilistId> = groups.iter().filter_map(|group| group.anilist_id).collect();
+        let known = db.known_shows(&ids).await?;
+        let guess_of = |id| Some(known.get(&id)?.stored.as_ref()?.data.clone().into());
+        let folders = groups.into_iter().map(|group| UnmatchedFolder {
+            guess: group.anilist_id.and_then(guess_of),
+            group,
+        });
+        Ok(folders.collect())
     })
     .await
 }

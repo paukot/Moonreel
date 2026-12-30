@@ -446,8 +446,8 @@ impl Database {
         let writer = self.writer()?;
         let mut tx = writer.begin().await?;
         let id_val = anilist_id.map(|id| i64::from(id.0));
-        let before: Option<Option<i64>> =
-            sqlx::query_scalar("SELECT anilist_id FROM local_groups WHERE id = ?")
+        let before: Option<(Option<i64>, MatchStatus)> =
+            sqlx::query_as("SELECT anilist_id, match_status FROM local_groups WHERE id = ?")
                 .bind(group_id)
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -468,8 +468,11 @@ impl Database {
         if updated.rows_affected() == 0 {
             return Ok(());
         }
-        // The same show found again leaves the files where they were placed.
-        let all_files = manual || before != Some(id_val);
+        // The same show found again, or a guess that is confirmed, leaves the files where they
+        // were placed.
+        let same = before.is_some_and(|(id, _)| id == id_val);
+        let settled = before.is_some_and(|(_, status)| status != MatchStatus::NeedsReview);
+        let all_files = !same || (manual && settled);
         sqlx::query(
             "UPDATE local_files
              SET anilist_id = ?, episode = file_episode,

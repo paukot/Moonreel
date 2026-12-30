@@ -215,7 +215,10 @@ show has the files of all of them.
 
 **A match by hand** (`local_group_match`) sets the ID with confidence 1 and marks the
 group `manual`. No scan changes a manual match, also not one that was made while it ran. Clearing it leaves the group unmatched
-and manual, so it is not matched again by itself.
+and manual, so it is not matched again by itself. "Wrong show?" on a show's page does the same
+for every group that has its ID ([08](08-metadata-and-trackers.md#wrong-show)). When the ID of a
+`needs_review` group is confirmed, its files stay where step 5 placed them; any other match by
+hand gives all of them to the show, under the numbers in their names.
 
 ### 5. Place
 
@@ -260,7 +263,7 @@ subfolders, through the `notify` crate. It writes nothing.
 | `local_availability` | For every matched show: counts of episodes, movies and extras, their size, the number of missing files and when the last file was added, with the cached AniList data |
 | `local_shows` | The same shows for My Library: each as a card, what its files take in each folder, their resolutions, whether one has several languages of sound, and how many episodes were watched |
 | `local_show_files` | The files of one AniList ID |
-| `local_unmatched_list`, `local_group_files` | The groups that are unmatched or need review, and the files of one group |
+| `local_unmatched_list`, `local_group_files` | The groups that are unmatched or need review, each with what is stored of the show it is taken for, and the files of one group |
 | `local_group_match` | Sets or clears a match by hand |
 | `local_reveal_file` | Shows a file in the file manager |
 | `local_purge_missing` | Removes the rows of missing files |

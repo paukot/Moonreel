@@ -6,6 +6,7 @@ import type { LocalMediaFile } from '../bindings/LocalMediaFile';
 import type { LocalShow } from '../bindings/LocalShow';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { ScanSummary } from '../bindings/ScanSummary';
+import type { UnmatchedFolder } from '../bindings/UnmatchedFolder';
 import { metadataFixture } from './catalog';
 import { ON_DISK, showCardFixture } from './rows';
 
@@ -24,6 +25,29 @@ export const localShowsFixture = (): LocalShow[] =>
   }));
 
 const TAGS = { resolution: '1080p', audio_tags: 'Dual Audio', video_codec: 'HEVC', release_group: 'EMBER' };
+
+/** A folder without a show, or with a guess of this one. */
+export function unmatchedFixture(group: Partial<LocalGroup>, guess?: number): UnmatchedFolder {
+  return {
+    group: {
+      id: 1,
+      root_id: 1,
+      rel_path: 'Unknown Fan Project',
+      parsed_title: 'Unknown Fan Project',
+      parsed_season: null,
+      parsed_part: null,
+      parsed_year: null,
+      inferred_kind: 'series',
+      anilist_id: guess ?? null,
+      match_status: guess ? 'needs_review' : 'unmatched',
+      confidence: null,
+      manual: false,
+      updated_at: 1,
+      ...group,
+    },
+    guess: metadataFixture.find((show) => show.anilist_id === guess) ?? null,
+  };
+}
 
 /** The files of a show, named so that the numbers of the cards of Home fit them. */
 const filesOf = (
@@ -67,22 +91,12 @@ export function localLibraryMock() {
     },
   ];
 
-  const unmatched: LocalGroup[] = [
-    {
-      id: 99,
-      root_id: 1,
-      rel_path: 'Unknown Fan Project OVA',
-      parsed_title: 'Unknown Fan Project',
-      parsed_season: null,
-      parsed_part: null,
-      parsed_year: null,
-      inferred_kind: 'ova',
-      anilist_id: null,
-      match_status: 'unmatched',
-      confidence: null,
-      manual: false,
-      updated_at: Math.floor(Date.now() / 1000) - 300,
-    },
+  const unmatched: UnmatchedFolder[] = [
+    unmatchedFixture({ id: 99, rel_path: 'Unknown Fan Project OVA', inferred_kind: 'ova' }),
+    // Two of one release, whose name AniList does not know.
+    unmatchedFixture({ id: 97, rel_path: 'TLK S01-S02/S01', parsed_title: 'TLK', parsed_season: 1 }),
+    unmatchedFixture({ id: 98, rel_path: 'TLK S01-S02/S02', parsed_title: 'TLK', parsed_season: 2 }),
+    unmatchedFixture({ id: 96, rel_path: 'Lantern', parsed_title: 'Lantern' }, 2),
   ];
 
   return {
@@ -122,9 +136,9 @@ export function localLibraryMock() {
         groups_unmatched: unmatched.length,
       };
     },
-    local_unmatched_list: (): LocalGroup[] => unmatched,
+    local_unmatched_list: (): UnmatchedFolder[] => [...unmatched],
     local_group_match: ({ groupId, anilistId }: Record<string, unknown>) => {
-      const idx = unmatched.findIndex((g) => g.id === Number(groupId));
+      const idx = unmatched.findIndex(({ group }) => group.id === Number(groupId));
       if (idx >= 0 && anilistId != null) unmatched.splice(idx, 1);
       void emit('moonreel://library/changed', { anilist_id: anilistId ?? null });
       return null;

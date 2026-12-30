@@ -228,10 +228,14 @@ The filters, the sort and the view are kept while the app runs.
 first. A press on a show opens its page.
 
 **"Unmatched"** has one row for each group that has no match or needs a look
-([04](04-local-library.md#4-match)): the parsed title, "Needs review" or "Unmatched", the path, a
-button that plays the group's first file and one that shows it in its folder (`local_reveal_file`).
+([04](04-local-library.md#4-match)): the parsed title, the season, part and kind that the folder names, "Needs review" or "Unmatched", the
+path, and buttons that play the group's first file, open the group's own page (`/show/local/:id`)
+and show the file in its folder (`local_reveal_file`). One that needs a look also says "Probably …"
+with the show it is taken for, and "Confirm" settles that.
 A press on the row opens the dialog "Match “…”", which searches AniList for the parsed title and then
 for what is typed (`catalog_search_metadata`). A press on a show settles it (`local_group_match`).
+The other folders of the same title are then searched for by the same words, until the tab is left.
+Afterwards the focus is on the row, or on the one that has taken its place.
 
 States: without folders "No folder yet. Add the one with your anime: Moonreel only reads
 it." with "Add folder"; skeletons in the shape of each tab; an error box with
