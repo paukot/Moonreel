@@ -159,7 +159,13 @@ export function themeCss(tokens) {
       '  color-scheme: light;',
       declarations([...colors(lightColors), ...shadows(lightShadows)]),
     ),
-    block("[data-input='controller']", declarations(Object.keys(controller).flatMap(controllerSizes))),
+    block(
+      "[data-input='controller']",
+      declarations([
+        ...Object.keys(controller).flatMap(controllerSizes),
+        ...Object.entries(group(tokens, 'controller.layout')).map(([name, value]) => [name, remAll(value)]),
+      ]),
+    ),
     block("[data-motion='reduced']", declarations(motion(group(tokens, 'motion.reduced')))),
     layoutClasses(classes, breakpoints),
     ...features,

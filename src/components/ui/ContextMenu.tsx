@@ -52,6 +52,7 @@ export function ContextMenu({
   return (
     <BaseContextMenu.Root {...useMenuOpen(subject)}>
       <BaseContextMenu.Trigger
+        data-nav-menu=""
         className={className}
         onKeyDown={openOnKeys}
         onContextMenu={leaveElsewhere}
@@ -122,7 +123,13 @@ export function ListContextMenu<T>({
         setOpen(next);
       }}
     >
-      <BaseContextMenu.Trigger ref={list} onKeyDown={openOnKeys} onContextMenu={ask} onTouchStart={ask}>
+      <BaseContextMenu.Trigger
+        ref={list}
+        data-nav-menu="items"
+        onKeyDown={openOnKeys}
+        onContextMenu={ask}
+        onTouchStart={ask}
+      >
         {children}
       </BaseContextMenu.Trigger>
       <BaseContextMenu.Portal>

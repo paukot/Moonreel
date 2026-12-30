@@ -117,7 +117,7 @@ in the keychain ([07](07-data-and-storage.md#secrets)).
 | `search.remember` | bool | true | Keep recent searches. Off: none is stored; those stored stay until they are cleared. |
 | `ui.controller_mode` | `auto`, `on`, `off` | `auto` | [14](14-i18n-and-accessibility.md#input-modes) |
 | `ui.controller_remote` | `auto`, `on`, `off` | `auto` | A controller steers external mpv while its window is in front. `auto`: only in Steam's Gaming Mode. |
-| `ui.gamepad_glyphs` | `auto`, `xbox`, `playstation`, `nintendo`, `steamdeck` | `auto` | Which buttons the hint bar draws. No effect yet. |
+| `ui.gamepad_glyphs` | `auto`, `xbox`, `playstation`, `nintendo`, `steamdeck` | `auto` | Which buttons the hint bar draws. `auto`: those of the controller in use. |
 
 ## Updates
 
@@ -182,7 +182,6 @@ Stored, checked and reset like every other key, but nothing acts on the value ye
 
 | Key | State |
 |---|---|
-| `ui.gamepad_glyphs` | The hint bar always draws the Xbox names |
 | `playback.embedded_disabled_reason` | Read when the in-window player is set up; nothing writes it, so it is always null |
 | `playback.mode`, `playback.quality` | Sent along by the page; the host reads neither |
 

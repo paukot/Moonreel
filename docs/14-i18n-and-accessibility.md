@@ -158,35 +158,69 @@ direction, trigger or scroll repeats after 400 ms, then every 110 ms.
 
 ## Spatial navigation
 
-Used by the controller's directions. It is in `src/nav/spatial.ts`: a pure function over
-rectangles, which is unit-tested without a browser layout, and a small part that reads
-the rectangles from the page.
+One set of rules moves the focus for a controller's directions and for the arrow keys. It is in
+`src/nav/spatial.ts`: a pure choice among rectangles, which is unit-tested without a browser
+layout, and the part that reads the rectangles from the page. Nothing registers itself: every
+control is a real, focusable element, and the page marks what belongs together.
 
-**Arrow keys do not use it.** With a keyboard, Tab and Shift+Tab move between controls,
-and the arrow keys do what the focused control does with them: move inside a menu, a
-tab bar, a radio group, a slider or a row of cards.
+### Groups
+
+A group is the screen itself (`main`), anything with `data-nav-group`, a tab list and a radio
+group. A direction looks inside the group of the focused element first and then in the one around
+it, where each other group counts as one thing.
+
+- **A row** (`data-nav-group="row"`: the top bar, the billboard, each row of cards, a line of
+  filters, the player bar) keeps Left and Right to itself. Up and Down leave it.
+- **Each group remembers** the element it was left at, and is entered there again. The first time
+  it is entered at its current item, else at what lies nearest. A tab list, a radio group and a row
+  of cards are entered at the one of them that Tab stops at too.
+- **While something is open** (a dialog, a menu, a list box, a popover, the on-screen keyboard),
+  only what is inside the topmost one counts.
 
 ### Choosing the next element
 
 Given the focused rectangle `F` and a direction:
 
-1. Candidates are all visible, enabled controls of the page (links, buttons, fields,
-   anything with a tab stop, menu items) whose centre lies beyond `F`'s edge in that
-   direction. While a dialog, a menu, a list box or the on-screen keyboard is open, only
-   the controls inside the topmost one count.
+1. Candidates are the visible, enabled controls of the group (links, buttons, fields, anything
+   with a tab stop, and in a menu, a tab list or a row of cards all of its members) and the groups
+   in it, whose centre lies beyond `F`'s edge in that direction.
 2. Score each: `distance along the direction + 2 × distance across it`, with the
    across-distance counted as zero when the two rectangles overlap on that axis.
 3. The lowest score wins. Ties go to the earlier element in the page.
-4. No candidate: nothing happens. There is no wrap-around.
+4. Left and Right keep to the line: what does not overlap `F` on the other axis is no candidate.
+5. Up and Down jump over nothing: what lies wholly before the one chosen comes first, however far
+   to the side it is. The title of a row that leads to its whole list is the exception. It gets the
+   focus only from what stands right above or below it, or every step down would take two.
+6. No candidate, or one more than half a view away: the content scrolls by half of what is seen of
+   it, so that a long text can be read. In a dialog that is the text above its buttons.
+7. Nothing to scroll either: the focused element gives way by 4 px and comes back
+   ([`DESIGN.md`](../DESIGN.md#motion--micro-interaction)). Not while the direction is held, and not
+   with reduced motion. There is no wrap-around.
 
-With nothing focused, or a focus outside what counts, the first control gets it. The
-element that gets the focus is scrolled into view.
+With nothing focused, or a focus outside what counts, the first control of the screen or of the
+open layer gets it. If the content was scrolled away from the focused element, the next one is
+looked for from the edge of what is seen. All positions are read once for each move.
+
+### Arrow keys
+
+The arrow keys move the focus by the same rules wherever the focused control has no use of its own
+for them (`src/nav/keys.ts`). They keep their meaning
+
+- in a menu, a list box, a tab list, a radio group and on a slider;
+- on a field that steps by them, such as a date or a number;
+- Left and Right in a text field, where they move the caret. Up and Down leave a field of one line;
+- on the watch screen, where they seek and change the volume;
+- with a modifier.
+
+So a pair of choices such as Grid and List is left with Tab. A controller has no Tab: its directions
+go to the control only in a menu or a list box, and Left and Right on a slider; everywhere else they
+move the focus, also out of a radio group.
 
 ### Other rules
 
 - **Back** (Escape, controller B, the mouse's back button): close the topmost layer; else
   leave a text field; else, on a page of the top bar, move focus to its item there, or to the
-  menu that holds it; else go back in history.
+  menu that holds it; else go back in history. In the setup it is the step before.
 - Opening a dialog or a menu moves focus into it and holds it there; closing it gives the
   focus back to what opened it. This is Base UI's doing, in the shared primitives. A menu
   item that leads to another screen leaves the focus to that screen.
@@ -200,45 +234,48 @@ element that gets the focus is scrolled into view.
 
 ### Not built
 
-- **No sections and no policies.** Every control is a candidate for every direction;
-  there is no `grid`, `row` or `column` that would keep a move inside a rail or a list.
-- **No memory.** A row remembers its card for the Tab key and for Back, but a direction goes
-  by geometry alone.
-- **Not for the keyboard**, as said above.
-- **No bump** when there is nowhere to go.
 - **Virtual lists** keep to what is drawn: a row that is not rendered cannot be reached
-  by a direction until scrolling has drawn it.
+  by a direction until scrolling has drawn it. At least one row more than is seen is drawn.
 
 ### Controller mapping
 
-Names follow the Xbox layout. `ui.gamepad_glyphs` is stored and read by nothing: the hint
-bar writes the Xbox names.
+Names follow the Xbox layout and mean the place of the button: what is A here is B on a Nintendo
+controller and the cross on a PlayStation one. The hint bar draws what is printed on the controller
+in use (`src/components/PadGlyph.tsx`), which the host tells by the maker's USB number; a maker it
+does not know counts as Xbox. Before a controller was used, it is the Steam Deck in Gaming Mode and
+Xbox elsewhere. `ui.gamepad_glyphs` names one kind for good.
 
 | Button | Browsing | On the watch screen |
 |---|---|---|
 | D-pad, left stick | Move focus | Left and right: seek ∓`playback.seek_small`. Up and down: volume ±5, and sound on if it was muted |
 | A | Activate what has the focus; on a text field, open the on-screen keyboard | Play or pause |
-| B | Close the on-screen keyboard; else close the topmost layer; else back | Leave full screen; else back |
-| X | Nothing | Skip the offered segment; else subtitles on or off |
-| Y | Open the search. Nothing while a dialog or a menu is open | Nothing: the watch screen has no search |
+| B | Close the on-screen keyboard; else Back, by the rules above | Leave full screen; else back |
+| X | Open the [list editor](02-screens-and-flows.md#list-editor) of the show in focus | Skip the offered segment; else subtitles on or off |
+| Y | Open the search. Nothing while a dialog or a menu is open | Move among the controls and what is beside the picture, as when browsing, until B |
 | LB, RB | Previous, next page of the top bar, around the ends. Only on one of those pages | As when browsing, which does nothing there |
-| LT, RT | Scroll up, down by 360 px | Seek ∓`playback.seek_large` |
+| LT, RT | Scroll up, down by 360 px what is around the focus | Seek ∓`playback.seek_large` |
 | Right stick | Scroll by 180 px, without moving focus | As when browsing |
-| Start (Menu) | Close the on-screen keyboard; else open the settings | Pause |
+| Start (Menu) | Close the on-screen keyboard; else open the menu of the card or line in focus; else the settings | Pause |
 | Select (View) | Show or hide the hint bar | Full screen on or off |
-| Left stick click | Nothing | Mute on or off |
+| Left stick click | To the controls of the now-playing bar or the mini player, and back | Mute on or off |
 
 On the watch screen the player column holds while no dialog, menu or on-screen keyboard
-is open; with one open, the browsing column applies.
+is open and Y was not pressed; else the browsing column applies. After the last episode there is
+nothing to steer, and it applies too.
 
-Not built: the options menu of the focused item on X, the episode list on Y, holding LB
+X, Y, LB, RB, Start and the left stick click do nothing under a dialog or a menu. An element says
+itself what it offers: `data-show` names its show and `data-nav-menu` marks what has a menu
+(`src/nav/actions.ts`). The hint bar reads the same marks.
+
+Not built: holding LB
 or RB for the previous or next episode, and seeking that speeds up while a trigger is
 held.
 
 ### On-screen keyboard
 
 In controller mode, pressing A on a text field opens Moonreel's own keyboard at the
-bottom of the window. Focus is held inside it.
+bottom of the window, over everything else. Focus is held inside it, and starts at Q. For a field
+in a dialog it is part of that dialog, which holds the focus too.
 
 ```
   [ frieren                                        Close ]
@@ -251,7 +288,7 @@ bottom of the window. Focus is held inside it.
 - The directions move between the keys and A presses the focused one. Shift holds for one
   letter. Every key writes into the field at once, so a field that filters while it is typed
   does so here too.
-- Done and Close, and B and Start on the controller, close it. Done puts the focus back
+- Done and Close, and B and Start on the controller, close it. Each puts the focus back
   into the field. Nothing is undone: what was typed stays.
 - A physical keyboard keeps working while it is open.
 - While it is open the hint bar is hidden.
@@ -272,6 +309,7 @@ is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 | Key | Action |
 |---|---|
 | `Tab`, `Shift+Tab` | Next, previous control |
+| The arrow keys | The next control that way ([Arrow keys](#arrow-keys)) |
 | `Enter`, `Space` | Activate |
 | `Escape` | Back (rules above) |
 | `Ctrl+K`, or `/` outside a text field | Open the search |

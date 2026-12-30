@@ -794,9 +794,15 @@ How the mode is entered and what each button does is in
   cards wider.
 - The focus ring is 3 px and shows on every focused element; a focused card grows by 4 %
   unless motion is reduced.
-- A **hint bar** lies along the bottom edge: "A Select", "B Back", "Y Search", "LB/RB
-  Switch tab", "Start Settings". It is the same on every screen, and Select hides it. The
-  screen and the now-playing bar end above it.
+- A **hint bar** lies along the bottom edge and names what the buttons do where the focus is, with
+  the signs of the controller in use: on a card "A Select", "B Back", "X Edit entry", "Y Search",
+  "Start Menu"; on a page of the top bar also "LB RB Switch tab"; "A Type" on a field; "B Close"
+  in a dialog; and on the watch screen what steers the player. Select hides it. The screen and the
+  now-playing bar end above it.
+- The **billboard** of [Home](#home) is 44 % of the height of the content, and shows the show of the
+  card that has had the focus for 300 ms, as long as at least half of it is seen. Moving to its
+  buttons keeps that show, so what is seen can be played. Nothing is read out for the change.
+- Screens return to their very top when the focus comes back to what fits there with it.
 - A on a text field opens the
   [on-screen keyboard](14-i18n-and-accessibility.md#on-screen-keyboard).
 

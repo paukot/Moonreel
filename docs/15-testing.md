@@ -166,8 +166,11 @@ generated file to one another ([19](19-stack.md#typed-ipc)).
   `large` with 2,000 shows, and others). The Schedule screen has no test.
 - **Components:** the primitives of `src/components/ui/` that have a test are tried in
   their states, with axe checks. Not every primitive has one.
-- **Spatial navigation** as pure functions (`src/nav/spatial.test.ts`), on one grid of
-  posters, and the input mode (`inputMode.test.ts`).
+- **Spatial navigation** (`src/nav/spatial.test.ts`): the choice among rectangles as a pure
+  function, on a grid of posters and on layouts of 1280×800, and the moves on a page whose places
+  a test sets (`src/test/layout.ts`): groups, memory, layers, scrolling, the bump. Beside it the
+  arrow keys (`keys.test.ts`), the buttons of a controller and the hint bar on whole screens
+  (`useGamepad.test.tsx`), and the input mode (`inputMode.test.ts`).
 - **Player overlay:** controls map to the right `player_command` calls; capability flags
   hide what a back end cannot do.
 - **i18n:** `npm run i18n:check`; a test that renders the app with the pseudo-locale and
@@ -203,7 +206,7 @@ hand, or brings its tests with it.
 | Library | Twelve tests | The matcher by itself; a corpus of real names with the outcome each should have; the watcher beyond one case |
 | Kitsu | None | The client, its two requests and its cache |
 | The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates; the video surface |
-| Spatial navigation | Four tests on one grid | Layouts of the real screens, sections, memory, Back; the gamepad hook |
+| Spatial navigation | The rules, on made-up layouts; the gamepad hook | Layouts measured on the real screens |
 | End-to-end | The app is built | [No flow runs](#the-flows) |
 
 ## End-to-end

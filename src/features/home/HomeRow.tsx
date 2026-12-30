@@ -79,6 +79,7 @@ function Card({
         left={left === undefined ? undefined : t('minutes_left', { count: left })}
         image={next?.file_id != null ? frameOf(next.file_id) : undefined}
         progress={next && left !== undefined ? next.position / next.duration! : undefined}
+        show={poster.show}
         onClick={poster.onClick}
       />
     );

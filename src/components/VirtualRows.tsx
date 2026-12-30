@@ -212,6 +212,7 @@ export function VirtualRows<T>({
         ref={list}
         role="list"
         aria-label={label}
+        data-nav-group="grid"
         className="relative w-full"
         style={{ height: virtualizer.getTotalSize() }}
         {...holding}

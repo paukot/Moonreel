@@ -10,6 +10,7 @@ import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useNotificationsMirror } from '../features/notifications/useNotificationsMirror';
 import { useTrackersMirror } from '../features/trackers/useTrackersMirror';
 import { useAppUpdateMirror } from '../features/updates/useAppUpdateMirror';
+import { useArrowKeys } from '../nav/keys';
 import { useGamepad } from '../nav/useGamepad';
 import { useHostConnection } from './connection';
 import { loadWords } from './i18n';
@@ -50,6 +51,7 @@ export function Root() {
   useNotificationsMirror();
   useTrackersMirror();
   useShortcuts();
+  useArrowKeys();
   useHeadingFocus();
   useScreenPreload();
   useGamepad(

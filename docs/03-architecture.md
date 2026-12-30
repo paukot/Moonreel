@@ -272,7 +272,7 @@ The host sends thirteen events. The page listens through `src/api/events.ts` and
 | `moonreel://trackers/sync` | `{ tracker, step }` | A sync started, moved on by a show or finished with its report or error; something else waits for the tracker; the favourites or the suggestions were read |
 | `moonreel://trackers/conflict` | `{ tracker, anilist_id }` | A show was found that the user has to decide about |
 | `moonreel://updates/app` | `AppUpdate` | The state of the app's update changes |
-| `moonreel://input/gamepad` | `{ action, pressed, repeat }` | A gamepad button or direction, while Moonreel's window has the focus ([14](14-i18n-and-accessibility.md#input-modes)) |
+| `moonreel://input/gamepad` | `{ action, make, pressed, repeat }` | A gamepad button or direction and the kind of controller it came from, while Moonreel's window has the focus ([14](14-i18n-and-accessibility.md#input-modes)) |
 | `moonreel://auth/callback` | `{ tracker, error }` | The browser came back from a tracker sign-in, which has succeeded or failed |
 
 ## Images

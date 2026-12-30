@@ -25,6 +25,8 @@ import { cardFacts } from '../../features/show/facts';
 import { wantedShow } from '../../features/show/show';
 import { PlayerContextMenu } from './PlayerContextMenu';
 import { PostPlay } from './PostPlay';
+import { useInputModeStore } from '../../nav/inputMode';
+import { focusFirst } from '../../nav/spatial';
 import { QueuePanel } from './QueuePanel';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatsOverlay } from './StatsOverlay';
@@ -249,6 +251,18 @@ export function WatchScreen() {
     onOsd: showOsd,
   });
 
+  const steered = active && !snapshot.ending;
+  useEffect(() => {
+    if (!steered) return;
+    useInputModeStore.setState({ player: 'steers' });
+    return () => useInputModeStore.setState({ player: 'none' });
+  }, [steered]);
+  // The controls are on screen by now, and one of them has the focus to go on from.
+  const browsed = useInputModeStore((state) => state.player === 'browses');
+  useEffect(() => {
+    if (browsed) focusFirst();
+  }, [browsed]);
+
   if (snapshot?.ending) return <PostPlay snapshot={snapshot} onBack={handleBack} />;
 
   if (!active) {
@@ -267,7 +281,7 @@ export function WatchScreen() {
   }
 
   const paused = snapshot.paused || snapshot.state === 'paused';
-  const showChrome = controlsVisible || paused || snapshot.state !== 'playing';
+  const showChrome = controlsVisible || browsed || paused || snapshot.state !== 'playing';
   const skipKey = snapshot.skip_offer ? SKIP_LABEL[snapshot.skip_offer.kind] : null;
   const info = catalog?.info;
   const poster = anilistId !== null ? safeImg(() => coverOf(anilistId)) : null;
@@ -452,7 +466,7 @@ export function WatchScreen() {
       </header>
 
       <main className="mx-auto flex w-full max-w-[2400px] flex-col gap-4 bg-transparent p-4 @md:flex-row @md:items-start @lg:gap-6 @lg:p-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div data-nav-group="episode" className="flex min-w-0 flex-1 flex-col gap-4">
           <section className="overflow-hidden rounded-xl border border-border/70 bg-transparent">
             <div
               ref={stageRef}
@@ -517,7 +531,10 @@ export function WatchScreen() {
           </section>
         </div>
 
-        <aside className={cn('flex w-full shrink-0 flex-col gap-4 @md:w-96 @lg:w-108 @xl:w-120', dim)}>
+        <aside
+          data-nav-group="lists"
+          className={cn('flex w-full shrink-0 flex-col gap-4 @md:w-96 @lg:w-108 @xl:w-120', dim)}
+        >
           <QueuePanel queue={snapshot.queue} />
           <WatchEpisodesSidebar
             episodes={episodes}

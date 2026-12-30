@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,6 +8,7 @@ import { foundFixture } from '../../api/mocks/rows';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressPad } from '../../test/pad';
 
 afterEach(() => {
   clearMocks();
@@ -186,7 +186,7 @@ it('opens on Y, and leaves Y alone while a dialog is open', async () => {
   installMocks();
   openApp('/history');
   await screen.findByRole('heading', { level: 1, name: 'History' });
-  const press = () => act(() => emit('moonreel://input/gamepad', { action: 'y', pressed: true, repeat: false }));
+  const press = () => pressPad('y');
 
   await press();
   const input = await field();

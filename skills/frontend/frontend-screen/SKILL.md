@@ -101,14 +101,17 @@ When the screen needs a command or event that 03 IPC contract does not list:
 - A screen is not done until it works in all three input modes (02 Conventions).
 - The page works the input mode out itself (`src/nav/inputMode.ts`). Gamepad input
   arrives as `moonreel://input/gamepad`: the host reads gamepads, not the WebView (G23).
-- A controller's directions move the focus by geometry over everything that can take it
-  (`src/nav/spatial.ts`). Nothing is registered, and there are no sections or policies
-  yet: keep every control a real, focusable element (14 Spatial navigation).
+- A controller's directions and the arrow keys move the focus by geometry
+  (`src/nav/spatial.ts`). Nothing is registered: keep every control a real, focusable element,
+  and mark what belongs together with `data-nav-group`, as `"row"` where Left and Right stay
+  in it. A list with one tab stop also has `data-nav-roving` (14 Spatial navigation).
+- A card or line of a show has `data-show`, and what has a menu has `data-nav-menu`: X, Start
+  and the hint bar go by them (14 Controller mapping).
 - Back closes the topmost layer; else leaves a text field; else goes back in history; on
   a page of the top bar it moves focus to its item there (14 Spatial navigation).
 - Shortcuts are the tables in 14 Keyboard shortcuts. Single-letter ones are off while a
   text field has focus.
-- In controller mode the hint bar shows the same hints on every screen (02 Controller
+- In controller mode the hint bar names what the buttons do where the focus is (02 Controller
   mode).
 - Virtualise long lists and poster grids with `@tanstack/react-virtual` (19 Frontend).
   Render at least one row beyond the viewport in every direction: a row that is not
@@ -127,8 +130,8 @@ When the screen needs a command or event that 03 IPC contract does not list:
   uses, so a screen and its test cannot drift apart (15 Frontend).
 - Render the screen with the pseudo-locale. The test fails on any visible string that is
   not bracketed (15 Frontend).
-- Add rectangle fixtures for the screen's layout at 1280×800 to the spatial navigation
-  tests (15 Frontend).
+- Where a layout asks something new of the spatial navigation, add it with its places to
+  `src/nav/spatial.test.ts` (15 Frontend).
 - Player overlay: test that controls map to the right `player_command` calls and that
   capability flags hide what a back end cannot do (15 Frontend).
 - Check accessibility through the project's small test helper, which calls `axe-core`

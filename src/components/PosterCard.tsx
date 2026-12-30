@@ -2,6 +2,7 @@
 import { use, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../api/bindings/LibraryStatus';
+import type { AnilistId } from '../api/bindings/AnilistId';
 import type { PictureSource } from '../api/images';
 import { LIST_STATUSES } from '../features/show/facts';
 import { CARD } from './card';
@@ -50,6 +51,8 @@ export interface PosterCardProps {
     /** Makes it a control of its own, beside the card. `name` says which show's it is. */
     action?: { name: string; onClick: () => void };
   };
+  /** Which show it is, for what a controller does with it. */
+  show?: AnilistId;
   onClick?: () => void;
 }
 
@@ -64,6 +67,7 @@ export function PosterCard({
   rank,
   progress,
   badge,
+  show,
   onClick,
 }: PosterCardProps) {
   const { t, i18n } = useTranslation(['a11y', 'common']);
@@ -92,6 +96,7 @@ export function PosterCard({
     <Tooltip label={listed ? `${title}\n${listed}` : title}>
       <button
         type="button"
+        data-show={show}
         onClick={onClick}
         tabIndex={place?.tabIndex}
         aria-labelledby={rank === undefined ? `${id}-title` : `${id}-rank ${id}-title`}

@@ -99,6 +99,7 @@ export function EntryCard({ item }: Pick<EntryProps, 'item'>) {
       image={info?.poster ? coverOf(id) : undefined}
       color={info?.cover_color ?? undefined}
       progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
+      show={id}
       onClick={() => void navigate(showPath({ anilist: id }))}
     />
   );
@@ -149,6 +150,7 @@ export function EntryRow(props: EntryProps) {
 
   return (
     <ListRow
+      show={item.show.anilist_id}
       onClick={() => void navigate(showPath({ anilist: item.show.anilist_id }))}
       wrap={(row) => <Tooltip label={item.title}>{row}</Tooltip>}
       actions={
@@ -201,6 +203,7 @@ export function TableRow(props: EntryProps) {
 
   return (
     <ListRow
+      show={show.anilist}
       onClick={() => void navigate(showPath(show))}
       wrap={(row) => <Tooltip label={item.title}>{row}</Tooltip>}
       actions={

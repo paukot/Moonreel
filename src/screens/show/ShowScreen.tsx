@@ -174,7 +174,7 @@ function Show({ show }: { show: WantedShow }) {
   ) : null;
 
   return (
-    <div ref={page} className="flex flex-col gap-8">
+    <div ref={page} data-show={known?.anilist_id ?? undefined} className="flex flex-col gap-8">
       {(catalog.isPending && !unread) || unnamed ? (
         <Waiting on="anilist">
           <Header

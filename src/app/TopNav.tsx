@@ -39,6 +39,7 @@ export function TopNav() {
       />
       <nav
         id={MAIN_BAR}
+        data-nav-group="row"
         aria-label={t('a11y:main_navigation')}
         data-over-art={overArt || undefined}
         className="group/bar pointer-events-auto relative flex h-(--bar-height) items-center gap-2 px-(--page-padding) data-over-art:[--color-focus:var(--color-on-video)]"

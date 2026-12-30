@@ -164,6 +164,7 @@ export function PostPlay({ snapshot, onBack }: { snapshot: PlayerSnapshot; onBac
                       image={coverOf(one.anilist_id)}
                       color={one.cover_color ?? undefined}
                       badge={badge(onDisk.get(one.anilist_id)?.availability)}
+                      show={one.anilist_id}
                       onClick={() => void navigate(showPath({ anilist: one.anilist_id }))}
                     />
                   </li>

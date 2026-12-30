@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { emit } from '@tauri-apps/api/event';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks } from '../api/mocks';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
+import { pressPad } from '../test/pad';
 
 afterEach(() => {
   clearMocks();
@@ -105,13 +105,11 @@ it('goes to the page beside it on the shoulder buttons of a controller, around t
   installMocks();
   const router = openApp('/history');
   await screen.findByRole('heading', { level: 1, name: 'History' });
-  const press = (action: string) =>
-    act(() => emit('moonreel://input/gamepad', { action, pressed: true, repeat: false }));
 
-  await press('rb');
+  await pressPad('rb');
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
-  await press('lb');
+  await pressPad('lb');
   await waitFor(() => expect(router.state.location.pathname).toBe('/history'));
-  await press('lb');
+  await pressPad('lb');
   await waitFor(() => expect(router.state.location.pathname).toBe('/watchlist'));
 });

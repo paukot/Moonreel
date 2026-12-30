@@ -183,6 +183,7 @@
   --text-display-lg--line-height: 1.12;
   --text-rank: 9rem;
   --text-rank--line-height: 0.8;
+  --billboard-height: clamp(17.5rem, 44cqh, 45rem);
 }
 
 [data-motion='reduced'] {

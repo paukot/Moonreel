@@ -18,7 +18,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, type To } from 'react-router';
 import { CardPlace, useCardRoom, type CardKind, type CardRoom } from './cardRoom';
-import { bringIntoView, CARD_MARGIN_Y } from './intoView';
+import { bringIntoView, cameByKey, CARD_MARGIN_Y } from './intoView';
 import { LandscapeCardSkeleton } from './LandscapeCard';
 import { ListSize } from './listSize';
 import { ListParts } from './ListParts';
@@ -250,9 +250,10 @@ function Row<T>({
     if (!event.currentTarget.contains(event.target as Node)) return;
     const end = items.length - 1;
     const to = { ArrowLeft: stopAt - 1, ArrowRight: stopAt + 1, Home: 0, End: end }[event.key];
-    if (to === undefined) return;
+    // At an end there is nothing to do with the key here, and the app says so.
+    if (to === undefined || to < 0 || to > end) return;
     event.preventDefault();
-    if (to < 0 || to > end || to === stopAt) return;
+    if (to === stopAt) return;
     asked.current = true;
     show(to);
     setStop(keyOf(items[to]!));
@@ -261,7 +262,7 @@ function Row<T>({
   function onFocus(event: FocusEvent<HTMLElement>, at: number) {
     if (!event.currentTarget.contains(event.target)) return;
     setStop(keyOf(items[at]!));
-    if (event.target.matches(':focus-visible')) show(at);
+    if (cameByKey(event.target)) show(at);
     bringIntoView(event);
   }
 
@@ -283,6 +284,8 @@ function Row<T>({
       <div className="group/rail relative">
         <div
           ref={scroller}
+          data-nav-group="row"
+          data-nav-roving=""
           // No scrollbar: the arrows are the pointer's way along, and a key moves the row by
           // moving the focus. The part of the next card fades; before the first there is only room.
           className={cn(

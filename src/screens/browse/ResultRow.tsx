@@ -14,10 +14,10 @@ export const ROW_HEIGHT = 64;
 /** A show in the list view: what its card says, in one line. */
 export function ResultRow(props: ShowCardProps) {
   const { t } = useTranslation(['common']);
-  const { title, lang, facts, score, status, badge, image, color, onClick } = usePoster(props);
+  const { title, lang, facts, score, status, badge, image, color, show, onClick } = usePoster(props);
   const StatusIcon = status && STATUS_ICONS[status];
   return (
-    <ListRow onClick={onClick}>
+    <ListRow show={show} onClick={onClick}>
       <span className="flex w-full items-center gap-3">
         <span className="h-12 w-8 shrink-0 overflow-hidden rounded-sm bg-surface-3" style={{ backgroundColor: color }}>
           {image && <Picture image={image} width={8} lazy className="size-full" />}

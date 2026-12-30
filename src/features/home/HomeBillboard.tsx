@@ -27,7 +27,19 @@ export function billboardShows(continuing: readonly ShowCard[], season: readonly
   return [...(goesOn ? [goesOn] : []), ...others].slice(0, MOST);
 }
 
-export function HomeBillboard({ cards, onMore }: { cards: readonly ShowCard[]; onMore: (card: ShowCard) => void }) {
+export function HomeBillboard({
+  cards,
+  focused,
+  onLeaveFocused,
+  onMore,
+}: {
+  cards: readonly ShowCard[];
+  /** The card a controller rests on, in the place of those above. */
+  focused: ShowCard | undefined;
+  /** It was turned to another show. */
+  onLeaveFocused: () => void;
+  onMore: (card: ShowCard) => void;
+}) {
   const { t } = useTranslation('home');
   const navigate = useNavigate();
   const naming = useNaming();
@@ -39,7 +51,7 @@ export function HomeBillboard({ cards, onMore }: { cards: readonly ShowCard[]; o
     0,
     cards.findIndex(({ show }) => String(show.anilist_id) === chosen),
   );
-  const card = cards[at]!;
+  const card = focused ?? cards[at]!;
   const { anilist_id: id, info } = card.show;
   const { title, play } = useNextEpisode(card);
   const actions = useShowActions({ anilist: id });
@@ -76,11 +88,13 @@ export function HomeBillboard({ cards, onMore }: { cards: readonly ShowCard[]; o
       }
       shows={cards.map(({ show }) => naming(show.info, show.title))}
       at={at}
-      onTurn={(to) =>
+      follows={focused !== undefined}
+      onTurn={(to) => {
+        onLeaveFocused();
         useRailStore.setState(({ places }) => ({
           places: { ...places, [place]: { first: to, card: String(cards[to]!.show.anilist_id) } },
-        }))
-      }
+        }));
+      }}
     />
   );
 }

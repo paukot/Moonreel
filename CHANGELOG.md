@@ -25,6 +25,10 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   disk, new files, the top ten of this week, what airs today from your list, shows like those
   you watched, your genres, sequels you have not started and shows to watch again.
 - Choose which rows Home has and in what order, under Settings, General.
+- The arrow keys move between cards, rows and buttons on every screen, and each row remembers its place.
+- With a controller, the show at the top of Home follows the card you are on, X opens the list editor and
+  Start the card's menu, Y on the watch screen leads to its controls, and the bar at the bottom names what the
+  buttons do right there, drawn as they are on your controller.
 - Browse is now one page for the whole catalogue of AniList, in place of Discover, the lists and the search
   results. Filter by genre, tag, year, season, format, status, score, episodes, length, country, what is
   on your disk and what is in your list. Coming back from a show finds the same results at the same place.

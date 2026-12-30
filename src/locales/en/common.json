@@ -95,7 +95,22 @@
     "back": "Back",
     "search": "Search",
     "tabs": "Switch tab",
-    "settings": "Settings"
+    "settings": "Settings",
+    "type": "Type",
+    "edit": "Edit entry",
+    "menu_of": "Menu",
+    "pause": "Play or pause",
+    "skip": "Skip",
+    "subtitles": "Subtitles",
+    "controls": "Controls",
+    "player": "Player",
+    "seek": "Seek",
+    "cross": "Cross",
+    "circle": "Circle",
+    "square": "Square",
+    "triangle": "Triangle",
+    "plus": "Plus",
+    "menu": "Menu button"
   },
   "osk": {
     "title": "On-screen keyboard",

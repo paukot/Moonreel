@@ -50,6 +50,8 @@ export function MiniPlayer() {
 
   return (
     <aside
+      data-nav-group="row"
+      data-nav-player=""
       aria-label={t('overlay.mini_player')}
       className="group fixed right-4 bottom-4 z-(--z-video) flex h-[180px] w-80 flex-col justify-between overflow-hidden rounded-lg border border-border-strong bg-transparent shadow-dialog"
     >

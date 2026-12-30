@@ -249,6 +249,7 @@ function TableRow({ show, onMore }: { show: NamedLocal; onMore: Parameters<typeo
   ] as const;
   return (
     <ListRow
+      show={card.show.anilist_id}
       onClick={onClick}
       actions={
         <Menu trigger={<IconButton label={t('menu_of', { title })} icon={<Ellipsis />} />}>

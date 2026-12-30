@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { ReactElement, ReactNode } from 'react';
+import type { AnilistId } from '../../api/bindings/AnilistId';
 import { cn } from './cn';
 
 export interface ListRowProps {
   children: ReactNode;
+  /** Which show it is of, for what a controller does with it. */
+  show?: AnilistId;
   onClick: () => void;
   /** The row's name, where its text alone does not do. */
   label?: string;
@@ -17,7 +20,7 @@ export interface ListRowProps {
 }
 
 /** One entry of a list. The whole row is what is pressed. */
-export function ListRow({ children, onClick, label, second, selected, actions, wrap }: ListRowProps) {
+export function ListRow({ children, show, onClick, label, second, selected, actions, wrap }: ListRowProps) {
   const row = (
     <button
       type="button"
@@ -38,7 +41,7 @@ export function ListRow({ children, onClick, label, second, selected, actions, w
     </button>
   );
   return (
-    <div className="flex w-full items-center gap-1">
+    <div data-show={show} className="flex w-full items-center gap-1">
       <div className="min-w-0 flex-1">{wrap ? wrap(row) : row}</div>
       {actions}
     </div>

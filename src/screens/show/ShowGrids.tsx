@@ -70,6 +70,7 @@ function Grid({
           badge={badge(onDisk.get(id)?.availability)}
           image={anilistPicture(cover_url) ?? coverOf(id)}
           color={color ?? undefined}
+          show={id}
           onClick={() => void navigate(showPath({ anilist: id }))}
         />
       )}

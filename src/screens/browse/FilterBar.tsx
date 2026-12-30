@@ -61,7 +61,7 @@ export function FilterBar({ set, ...props }: FilterProps & { set: number }) {
   const names = Object.keys(FORMATS) as (keyof typeof FORMATS)[];
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div data-nav-group="row" className="flex flex-wrap items-center gap-2">
       <form
         role="search"
         className="min-w-48 flex-1 @md:max-w-80"

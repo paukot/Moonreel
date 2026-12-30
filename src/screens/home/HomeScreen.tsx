@@ -3,7 +3,7 @@
 // of which is there only when it has something.
 import { useQuery } from '@tanstack/react-query';
 import { FolderPlus } from 'lucide-react';
-import { Fragment, useLayoutEffect } from 'react';
+import { Fragment, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { RowId } from '../../api/bindings/RowId';
@@ -20,6 +20,7 @@ import { billboardShows, HomeBillboard } from '../../features/home/HomeBillboard
 import { HomeRow } from '../../features/home/HomeRow';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
 import { useQuickView } from '../../features/home/showCards';
+import { useFocusedShow } from '../../features/home/useFocusedShow';
 import { useHomeRows } from '../../features/home/useHomeRows';
 import { localAvailabilityQuery, localRootsQuery } from '../../features/local/queries';
 import { useAddFolder } from '../../features/local/useAddFolder';
@@ -83,6 +84,10 @@ export function HomeScreen() {
 
   const { look, quickView } = useQuickView();
 
+  const billboard = useRef<HTMLDivElement>(null);
+  const [rested, leaveRested] = useFocusedShow(billboard);
+  const focused = rows.flatMap(({ shows }) => shows ?? []).find(({ show }) => show.anilist_id === rested);
+
   // A card or a whole row can go while it has the focus, such as after "Remove". A row gives
   // it to a neighbour itself. With the row gone, the heading has it.
   const [held, holding] = useHeldFocus();
@@ -102,7 +107,9 @@ export function HomeScreen() {
       <ScreenHeading quiet>{t('title')}</ScreenHeading>
 
       {top.length > 0 ? (
-        <HomeBillboard cards={top} onMore={look} />
+        <div ref={billboard}>
+          <HomeBillboard cards={top} focused={focused} onLeaveFocused={leaveRested} onMore={look} />
+        </div>
       ) : (
         !unread &&
         (continuing === undefined || season === undefined) && (

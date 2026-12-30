@@ -62,6 +62,7 @@ export function usePoster(props: ShowCardProps) {
     badge: badge(card.availability),
     image: info?.poster ? coverOf(id) : undefined,
     color: info?.cover_color ?? undefined,
+    show: id,
     onClick: onOpen,
   };
 }

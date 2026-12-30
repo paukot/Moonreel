@@ -44,6 +44,8 @@ export interface BillboardProps {
   shows: readonly string[];
   at: number;
   onTurn: (at: number) => void;
+  /** It shows what has the focus elsewhere, which has been read out there. */
+  follows?: boolean;
 }
 
 /** One show at the top of a screen, out of a few. It changes only when it is asked to. */
@@ -61,6 +63,7 @@ export function Billboard({
   shows,
   at,
   onTurn,
+  follows = false,
 }: BillboardProps) {
   const { t } = useTranslation('show');
   const heading = useId();
@@ -72,13 +75,13 @@ export function Billboard({
   const cover = wide ? undefined : usable(poster);
 
   return (
-    <section aria-labelledby={heading} className="relative">
+    <section aria-labelledby={heading} data-nav-group="row" className="relative">
       {wide && <ArtBehind image={wide} onFail={() => fail(wide)} />}
       <div className={cn(ROOM, wide && ON_ART)}>
         <div className={cn(WORDS, 'wrap-anywhere')}>
           <div className="flex w-full flex-col gap-2">
             {/* Told when another show was asked for. The focus stays on the button that did it. */}
-            <div aria-live="polite">
+            <div aria-live={follows ? 'off' : 'polite'}>
               <Tooltip label={title}>
                 <h2 id={heading} lang={lang} className="-mb-1 line-clamp-2 w-fit pb-1 text-display-lg">
                   {title}

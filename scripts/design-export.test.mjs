@@ -24,6 +24,8 @@ controller:
     poster: { fontSize: 64px, lineHeight: 1.1 }
   fluid:
     poster: 32px
+  layout:
+    tall: clamp(280px, 44cqh, 720px)
 breakpoints:
   xs: 640px
   sm: 1280px
@@ -70,6 +72,7 @@ describe('themeCss', () => {
     expect(block(css, "[data-theme='light']")).toContain('--color-canvas: #FFFFFF;');
     expect(block(css, "[data-theme='light']")).toContain('--shadow-raised: 0 1px 2px grey;');
     expect(block(css, "[data-input='controller']")).toContain('--text-numeric: 1rem;');
+    expect(block(css, "[data-input='controller']")).toContain('--tall: clamp(17.5rem, 44cqh, 45rem);');
     expect(block(css, ':root')).toContain('--duration-fast: 120ms;');
     expect(block(css, "[data-motion='reduced']")).toContain('--duration-fast: 0ms;');
   });

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import { cameByKey } from '../../components/intoView';
 import { Button } from '../../components/ui/Button';
 import { uncovered } from '../../components/uncovered';
 import { unwatchedBelow } from '../../features/show/marks';
@@ -60,7 +61,7 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
       const item = focused?.closest('[role="listitem"]');
       if (!item || !list.contains(item)) return;
       row.current = item;
-      if (!focused!.matches(':focus-visible')) return;
+      if (!cameByKey(focused!)) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const main = question.closest('main')!;

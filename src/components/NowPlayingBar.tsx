@@ -104,6 +104,8 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
   return (
     <section
       ref={section}
+      data-nav-group="row"
+      data-nav-player=""
       {...holding}
       aria-label={t('bar.label')}
       className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 bg-surface-4 px-4 py-2 text-text shadow-raised light:border-t light:border-border"

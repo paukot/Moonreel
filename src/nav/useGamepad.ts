@@ -12,8 +12,11 @@ import { PAGES } from '../app/pages';
 import { openSearch } from '../app/search';
 import { layerIsOpen } from '../app/useShortcuts';
 import { usePlayerStore } from '../features/player/store';
+import { editEntry } from '../features/library/listStore';
+import { actionsOf } from './actions';
 import { useInputModeStore } from './inputMode';
-import { moveSpatialFocus } from './spatial';
+import { press, sendKey } from './keys';
+import { activeNavScope, scrollerOf, scrollView, switchToPlayer } from './spatial';
 
 const NON_TEXT_TYPES = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit', 'file', 'hidden']);
 
@@ -23,14 +26,7 @@ function isEditableField(el: Element | null): el is HTMLInputElement | HTMLTextA
   return false;
 }
 
-function scrollPage(deltaY: number): void {
-  const main = document.querySelector('main');
-  if (main && main.scrollHeight > main.clientHeight) {
-    main.scrollBy({ top: deltaY, behavior: 'smooth' });
-  } else {
-    window.scrollBy({ top: deltaY, behavior: 'smooth' });
-  }
-}
+const scrollPage = (by: number) => scrollView(scrollerOf(document.activeElement, activeNavScope()), by);
 
 export function useGamepad(
   controllerMode: AutoOnOff | undefined,
@@ -66,9 +62,14 @@ export function useGamepad(
       if (!event.pressed) return;
       const store = useInputModeStore.getState();
       store.setMode('controller');
+      if (store.make !== event.make) useInputModeStore.setState({ make: event.make });
 
-      const onWatch = pathnameRef.current.startsWith('/watch');
-      if (onWatch && !layerIsOpen() && !store.oskTarget) {
+      const layered = layerIsOpen();
+      if (store.player === 'browses' && event.action === 'b' && !layered && !store.oskTarget) {
+        useInputModeStore.setState({ player: 'steers' });
+        return;
+      }
+      if (store.player === 'steers' && !layered && !store.oskTarget) {
         const snapshot = usePlayerStore.getState().snapshot;
         switch (event.action) {
           case 'a':
@@ -124,6 +125,9 @@ export function useGamepad(
                 .catch(() => undefined);
             }
             return;
+          case 'y':
+            useInputModeStore.setState({ player: 'browses' });
+            return;
           case 'left_stick_click':
             if (snapshot) {
               void commands.player_command({ set_muted: !snapshot.muted }).catch(() => undefined);
@@ -145,7 +149,7 @@ export function useGamepad(
         case 'down':
         case 'left':
         case 'right':
-          moveSpatialFocus(event.action);
+          press(event.action, event.repeat);
           break;
         case 'a': {
           const el = document.activeElement;
@@ -157,33 +161,42 @@ export function useGamepad(
           break;
         }
         case 'b': {
-          if (store.oskTarget) {
-            store.closeOsk();
-          } else if (layerIsOpen()) {
-            (document.activeElement ?? document.body).dispatchEvent(
-              new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-            );
-          } else {
-            void navigate(-1);
-          }
+          // Back means the same everywhere: src/app/useShortcuts.ts has the rules of Escape.
+          if (store.oskTarget) store.closeOsk();
+          else sendKey('Escape');
+          break;
+        }
+        case 'x': {
+          const focused = document.activeElement;
+          const { show } = actionsOf(focused);
+          if (show === undefined || layered || !(focused instanceof HTMLElement)) break;
+          // What had the focus may be gone by the time the editor closes.
+          editEntry(show, () => (focused.isConnected ? focused : null));
           break;
         }
         case 'y':
-          if (!store.oskTarget && !layerIsOpen()) openSearch();
+          if (!store.oskTarget && !layered) openSearch();
           break;
         case 'start':
           if (store.oskTarget) {
             store.closeOsk();
+          } else if (layered) {
+            break;
+          } else if (actionsOf(document.activeElement).menu) {
+            sendKey('ContextMenu');
           } else {
             void navigate('/settings');
           }
+          break;
+        case 'left_stick_click':
+          if (!layered && !store.oskTarget) switchToPlayer();
           break;
         case 'select':
           store.toggleHintBar();
           break;
         case 'lb':
         case 'rb': {
-          if (layerIsOpen() || store.oskTarget) break;
+          if (layered || store.oskTarget) break;
           const idx = PAGES.findIndex(({ path }) => path === pathnameRef.current);
           if (idx >= 0) {
             const delta = event.action === 'rb' ? 1 : -1;

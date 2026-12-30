@@ -13,6 +13,7 @@ import { installMocks, type Answers } from '../../api/mocks';
 import { continuedFixture, rowFixture, showCardFixture } from '../../api/mocks/rows';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
+import { useInputModeStore } from '../../nav/inputMode';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 import { pressAndFail, unreadable } from '../../test/retry';
@@ -49,6 +50,7 @@ afterEach(() => {
   clearMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  useInputModeStore.setState(useInputModeStore.getInitialState(), true);
 });
 
 function open(name?: ScenarioName, more: Answers = {}) {
@@ -231,6 +233,31 @@ it('turns the show at the top when asked to, and finds it so on Back', async () 
   // Past the first comes the last.
   expect(screen.queryByRole('region', { name: 'The Lantern Keeper' })).toBeNull();
   expect(screen.queryByRole('region', { name: 'Tide Tables' })).toBeNull();
+});
+
+it('shows the card a controller rests on at the top, and no other', async () => {
+  open();
+  await billboard('The Lantern Keeper');
+  const row = await rail('Continue watching');
+  const focus = (name: string) => act(() => card(row, name).focus());
+
+  vi.useFakeTimers();
+  focus('Harbour Lights');
+  act(() => void vi.advanceTimersByTime(1000));
+  // The keyboard moves the focus too, and turns nothing.
+  expect(screen.queryByRole('region', { name: 'Harbour Lights' })).toBeNull();
+
+  act(() => useInputModeStore.getState().setMode('controller'));
+  focus('The Lantern Keeper: Second Watch');
+  act(() => void vi.advanceTimersByTime(200));
+  focus('Harbour Lights');
+  act(() => void vi.advanceTimersByTime(200));
+  expect(screen.queryByRole('region', { name: 'The Lantern Keeper: Second Watch' })).toBeNull();
+  act(() => void vi.advanceTimersByTime(100));
+
+  const top = screen.getByRole('region', { name: 'Harbour Lights' });
+  // Said with every card, it would drown the card itself.
+  expect(top.querySelector('[aria-live="polite"]')).toBeNull();
 });
 
 it('has the first show of the season at the top while there is nothing to go on with', async () => {

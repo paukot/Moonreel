@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { use, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { AnilistId } from '../api/bindings/AnilistId';
 import type { PictureSource } from '../api/images';
 import { CardPlace } from './cardRoom';
 import { Picture } from './Picture';
@@ -21,6 +22,7 @@ export function LandscapeCard({
   left,
   image,
   progress,
+  show,
   onClick,
 }: {
   /** The show's title: data, never translated. */
@@ -36,6 +38,8 @@ export function LandscapeCard({
   image?: PictureSource;
   /** How far the episode was watched, from 0 to 1. */
   progress?: number;
+  /** Which show it is, for what a controller does with it. */
+  show?: AnilistId;
   onClick?: () => void;
 }) {
   const { t, i18n } = useTranslation('a11y');
@@ -51,6 +55,7 @@ export function LandscapeCard({
     <Tooltip label={`${title}\n${episode}`}>
       <button
         type="button"
+        data-show={show}
         onClick={onClick}
         tabIndex={place?.tabIndex}
         aria-labelledby={`${id}-title`}

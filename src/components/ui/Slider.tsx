@@ -153,7 +153,7 @@ export function RangeSlider({ label, thumbs, value, min, max, step, text, onComm
         <BaseSlider.Label className="text-text-secondary">{label}</BaseSlider.Label>
         <span className="tabular-nums">{text(from, to)}</span>
       </div>
-      <BaseSlider.Control className={CONTROL}>
+      <BaseSlider.Control data-nav-handles="" className={CONTROL}>
         <BaseSlider.Track className={TRACK}>
           <BaseSlider.Indicator className="rounded-full bg-accent" />
           {thumbs.map((thumb, index) => (

@@ -161,11 +161,23 @@ pub enum GamepadAction {
     ScrollDown,
 }
 
+/// Whose names are on the buttons of a controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum GamepadMake {
+    Xbox,
+    Playstation,
+    Nintendo,
+    Steamdeck,
+}
+
 /// Payload of [`GAMEPAD_EVENT`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct GamepadEvent {
     pub action: GamepadAction,
+    pub make: GamepadMake,
     pub pressed: bool,
     pub repeat: bool,
 }

@@ -85,6 +85,11 @@
     outline-offset: 2px;
   }
 
+  /* What is next is seen too. A card has room of its own around it. */
+  [data-input='controller'] :focus:not([data-show]) {
+    scroll-margin-block: --spacing(20);
+  }
+
   [data-input='controller'] :focus {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;

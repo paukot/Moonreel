@@ -195,7 +195,10 @@ export function SettingsScreen() {
         />
       </div>
       <div className="flex items-start gap-8">
-        <aside className="sticky top-0 -m-1 hidden max-h-[calc(100dvh-var(--page-top))] w-58 shrink-0 flex-col gap-4 overflow-y-auto p-1 @md:flex">
+        <aside
+          data-nav-group="pages"
+          className="sticky top-0 -m-1 hidden max-h-[calc(100dvh-var(--page-top))] w-58 shrink-0 flex-col gap-4 overflow-y-auto p-1 @md:flex"
+        >
           <Input
             label={t('filter_placeholder')}
             hideLabel
@@ -250,7 +253,11 @@ export function SettingsScreen() {
             {filteredGroups.length === 0 && <p className="px-3 text-caption text-text-muted">{t('filter_empty')}</p>}
           </nav>
         </aside>
-        <section aria-labelledby="settings-page" className="flex max-w-192 min-w-0 flex-1 flex-col gap-6 wrap-anywhere">
+        <section
+          data-nav-group="page"
+          aria-labelledby="settings-page"
+          className="flex max-w-192 min-w-0 flex-1 flex-col gap-6 wrap-anywhere"
+        >
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
             <div className="flex min-w-0 items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">

@@ -320,9 +320,11 @@ What the code does (`src-tauri/src/gamepad.rs`, `src/nav/useGamepad.ts`):
 | Sticks and held buttons | A dead zone of 0.5; a held direction repeats after 400 ms and then every 110 ms |
 | Gaming Mode | Taken from `SteamDeck=1` or `SteamGamepadUI=1` in the environment |
 | An external player in front | Input goes to a controlled player while `ui.controller_remote` allows it |
-| Tests | Four in the host. The page's side has none |
+| Kind of controller | By the maker's USB number (`054c`, `057e`, `28de`, else Xbox), for the signs of the hint bar |
+| Tests | In the host the axes, the held buttons and the kinds; in the page the rules of the focus, the buttons on Home, the setup and the watch screen, and the hint bar |
+| Tried | Every screen at 1280×800 in the mock mode, in WebKit, with the events the host would send and nothing else: Play on Home, a filter in Browse, an episode on a show page, a score in the list editor, the search with the on-screen keyboard, the settings, the setup and the controls of the watch screen are reached. Home and a show page also at 640×480 and 2560×1440 |
 
-Not shown by anything: that `gilrs` sees Steam Input's virtual gamepad, that the two
+Not shown by anything: what a controller of any make really sends, that `gilrs` sees Steam Input's virtual gamepad, that the two
 variables are set for a non-Steam game, focus and size under gamescope, and what the Steam
 button chords do.
 

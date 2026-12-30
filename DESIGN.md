@@ -214,6 +214,8 @@ controller:
     rank: { fontSize: 144px, lineHeight: 0.8 }
   fluid:
     display-lg: 36px
+  layout:
+    billboard-height: clamp(280px, 44cqh, 720px)
 components:
   button-primary:
     backgroundColor: "{colors.accent}"
@@ -669,7 +671,8 @@ number of cards in a row or a grid go by them; which grids do is said
   bar. The text keeps to a column of 672 px on the wash, which thins out to the right of it;
   the lower edge fades into `canvas` in the 32 px before the next section.
 - **Billboard.** 56 % of the height of the content, at least 280 px and at most 720 px
-  (`billboard-height`), with a picture or without, so that the rows below it never move.
+  (`billboard-height`), with a picture or without, so that the rows below it never move. In
+  controller mode 44 %, so that a first row of wide cards is seen whole with it at 1280×800.
 - **Rails:** a title, with an arrow behind it where it leads to the whole list, 12 px
   (`rail-title-gap`), then a single row of cards that scrolls sideways, with a 24 px fade at the
   cut edge. 32 px between rails (`rail-gap`).
@@ -766,7 +769,7 @@ wash looks soft and is not blur.
 - Nothing loops except loading skeletons (a slow 1.6 s shimmer) and the buffering
   spinner.
 - Pictures never move by themselves, and nothing plays by itself. The billboard changes only
-  when asked to. A preview is movement the user starts, by resting on a card or by a key, and
+  when asked to, or to the card a controller rests on. A preview is movement the user starts, by resting on a card or by a key, and
   leaving the card ends it.
 - With reduced motion: no slides, scales, shimmer or bump; cross-fades of at most 100 ms. A
   drawer and a preview then appear in their place and their full size.
@@ -818,7 +821,7 @@ has it in this form yet.
 | Rank card | 1 to 10 | as Poster card | A poster with its place as a large numeral (`rank`) before it, whose foot stands on the lower edge of the poster and which the poster may cover by a part of its width, as it does with the 10. The place is a part of the card's name for a screen reader |
 | Preview card | | opening, open, loading (the facts not known yet are skeletons) | What a poster card holds back: a picture with the buttons on its wash (Play or Resume, list status, the heart where there is an AniList account, More info; all `on-video`), then title, facts, the count on disk and two lines about the show, on `surface-4` with level 3 elevation. A poster stands whole beside the buttons where there is no wide picture. It grows out of its card and stays inside the window; the row under it does not move. One at a time. It opens on a rested pointer, which leaves the focus where it is, or on the key `I`, which takes the focus into it; it closes when the pointer leaves, on Escape, on the wheel and when the page scrolls. A press beside its buttons is one on the card. Not in controller mode and not at `xs`, where the quick view opens instead. Its buttons are in the card's menu too |
 | Quick view | with a wide picture, with a poster | loading, open, error, offline | A dialog, 640 px wide: the picture on top with the title on its wash, facts, synopsis, the gold Play, the list button, the first episodes on disk and "Open page", which is the gold button where there is nothing to play. Without any picture it has the plain title of a dialog. While it is open it is the view, so its gold button is the only one |
-| Billboard | with a wide picture, with a poster | loading (skeleton), one show, several shows, focus | Up to six shows, one at a time, and it changes only when asked: by the buttons for the previous and the next, or by a mark for each show, the current one longer and not only brighter. Title in `display-lg`, at most two lines, facts, two or three lines about the show, the one gold button of the screen in its large size, More info and the list button. All of it is `on-video` on the wash. It is as tall with a picture as without, and the words stand on its lower edge, so that the button keeps its place when another show comes. A poster stands after the words, and is left out where there is no room for it. A key has the two buttons, so the marks are for the pointer only and are left out in controller mode |
+| Billboard | with a wide picture, with a poster | loading (skeleton), one show, several shows, focus | Up to six shows, one at a time, and it changes only when asked: by the buttons for the previous and the next, or by a mark for each show, the current one longer and not only brighter. In controller mode it also shows the card that has had the focus for 300 ms. Title in `display-lg`, at most two lines, facts, two or three lines about the show, the one gold button of the screen in its large size, More info and the list button. All of it is `on-video` on the wash. It is as tall with a picture as without, and the words stand on its lower edge, so that the button keeps its place when another show comes. A poster stands after the words, and is left out where there is no room for it. A key has the two buttons, so the marks are for the pointer only and are left out in controller mode |
 | Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row, or on a large frame), selected (a tick box leads the row), loading, not on disk (`text-muted`, and it says so) | Whole row is the hit target; its menu button stands beside it. A frame of the episode leads the row where there is one, 16:9 with `rounded.sm`. On the show page the frame is large and there are two lines about the episode, its length and the tags of its file. At `xs` the lines about it are left out |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Choice menu | one of several, several | as Button, open | A secondary Button that names a filter and opens a menu. Once something is chosen it says what, or how many |
@@ -843,8 +846,8 @@ has it in this form yet.
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Up next card | next of the show, from the queue | counting | On the video, above the controls: `surface-2`, level 3 elevation, a 16:9 frame, the seconds as text, the gold Play now, Cancel. A screen reader is told once, not every second |
-| Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |
-| On-screen keyboard key | letter, wide, action | rest, focus, pressed | 48 px square minimum |
+| Hint bar | the watch screen, a layer, a card, anything else | | Button glyph plus verb, `caption` style, on `surface-1`. A glyph is what is printed on the controller in use, `label` style in a pill of `surface-3` with a `control-border`, at least 24 px square; the signs of PlayStation, Menu and Plus are icons of 14 px. It wraps where the window is narrow |
+| On-screen keyboard key | letter, wide, action | rest, focus, pressed | A secondary button at least 48 px tall, 13 in a row across at most 768 px. Shift is gold while it holds, and Done always. The keyboard lies over everything, dialogs too |
 | Empty state | | | The mark, one sentence, one action |
 
 ## Do's and Don'ts
