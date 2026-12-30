@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Which AniList show an address belongs to, by the user's word in "Wrong show?".
+//! Giving what is known of a show to another AniList entry, by the user's word in "Wrong show?".
 
 use std::time::Duration;
 
-use moonreel_common::ids::{AnilistId, SourceShow, WantedShow};
+use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
-use moonreel_storage::{LibraryRules, ShowData, StoredSource, Word};
-use serde::Deserialize;
-use ts_rs::TS;
+use moonreel_storage::{LibraryRules, ShowData};
 
-use crate::results::{or_default, unmatched_result};
+use crate::results::or_default;
 use crate::shows::{LIST_LIFETIME, older_than};
 use crate::{Catalog, CatalogError, display_title};
 
@@ -23,28 +21,12 @@ pub trait Moves: Sync {
     /// under the old ID.
     fn moving(
         &self,
-        from: WantedShow,
+        from: AnilistId,
         to: AnilistId,
         title: Option<String>,
     ) -> impl Future<Output = ()> + Send;
-    /// What is stored about these shows has changed. `replaced` is one of them, which had another
-    /// address until the user gave it that of the show that was moved to it: what was going on
-    /// there from the old address is no good, unlike what has come along.
-    fn moved(&self, shows: &[AnilistId], replaced: Option<AnilistId>);
-    /// The show has another address now, or none, because the old one was another show's: so said
-    /// the user. Told after `moved`, and it is about what is still recorded under this ID.
-    fn readdressed(&self, show: AnilistId);
-}
-
-/// What the user chose in "Wrong show?".
-#[derive(Debug, Clone, PartialEq, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum Rematch {
-    /// Another AniList entry for the same source result.
-    Anilist(AnilistId),
-    /// Another source result for the same show.
-    Source(SourceShow),
+    /// What is stored about these shows has changed.
+    fn moved(&self, shows: &[AnilistId]);
 }
 
 impl Catalog {
@@ -73,38 +55,6 @@ impl Catalog {
         or_default(self.database.show(id).await)?.data.duration_min
     }
 
-    /// Gives the address of `from` to `to` with what came with it. False when `from` has it no
-    /// more. The lock `moving` has to be held.
-    async fn move_show(
-        &self,
-        from: AnilistId,
-        to: AnilistId,
-        provider: &str,
-        title: &str,
-        moves: &impl Moves,
-    ) -> Result<bool, CatalogError> {
-        let wrong = WantedShow::Anilist(from);
-        let title = Some(title.to_owned()).filter(|title| !title.is_empty());
-        moves.moving(wrong, to, title.clone()).await;
-        let rules = LibraryRules::from(&*self.settings.current());
-        let database = &self.database;
-        let given = database.source_of(from, provider).await?;
-        let had = database.source_of(to, provider).await?;
-        let leaves = had.zip(given).is_some_and(|(had, given)| {
-            let mut addresses = given.bridge().into_iter().chain(given.fallback());
-            !addresses.any(|address| had.leads_to(&address))
-        });
-        let moved = database.move_show(from, to, provider, Word::User, rules, unix_now());
-        if !moved.await? {
-            return Ok(false);
-        }
-        // Until now `from` led to this address, so a play can have begun there since.
-        moves.moving(wrong, to, title).await;
-        moves.moved(&[from, to], leaves.then_some(to));
-        moves.readdressed(from);
-        Ok(true)
-    }
-
     /// The title of a show in the user's language, as far as AniList tells.
     async fn name_of(&self, id: AnilistId) -> Option<String> {
         let show = self.known_show(id).await?;
@@ -112,70 +62,22 @@ impl Catalog {
         display_title(&show, language).map(String::from)
     }
 
-    /// "Wrong show?": gives a show another AniList ID or another address, by the user's word.
-    /// Answers with the show to open from here on.
+    /// "Wrong show?": gives the address of `from` to `to`, with what came with it. The same entry
+    /// again settles a guess. An error when `from` has no address: there is nothing the choice
+    /// could be kept with.
     pub async fn rematch(
-        &self,
-        show: WantedShow,
-        to: Rematch,
-        moves: &impl Moves,
-    ) -> Result<WantedShow, CatalogError> {
-        // Asked before the lock: what is decided below must not be as old as this wait.
-        let name = match to {
-            Rematch::Anilist(to) if show != WantedShow::Anilist(to) => self.name_of(to).await,
-            _ => None,
-        };
-        let _one_at_a_time = self.moving.lock().await;
-        match (show, to) {
-            (WantedShow::Anilist(id), Rematch::Source(result)) => {
-                let old = self.database.latest_source(id).await?;
-                let chosen = StoredSource::chosen(id, &result, unix_now());
-                self.database.choose_source(id, &chosen).await?;
-                self.database.delete_unmatched(&result.source_ref).await?;
-                moves.moved(&[id], None);
-                if old.is_some_and(|old| !old.leads_to(&result.source_ref)) {
-                    moves.readdressed(id);
-                }
-                Ok(show)
-            }
-            // Nothing is stored about a show without an ID, so another result is another show.
-            (WantedShow::Local(_), Rematch::Source(result)) => {
-                let known = result.anilist_id.map(WantedShow::Anilist);
-                Ok(known
-                    .or(result.local_id.map(WantedShow::Local))
-                    .unwrap_or(show))
-            }
-            (WantedShow::Anilist(from), Rematch::Anilist(to)) => {
-                self.choose_id(from, to, name, moves).await?;
-                Ok(WantedShow::Anilist(to))
-            }
-            (WantedShow::Local(id), Rematch::Anilist(to)) => {
-                let address = self.database.unmatched_show(id).await?;
-                let result = unmatched_result(address.ok_or(CatalogError::ResultGone)?, id);
-                let title = name.or(Some(result.title.clone()).filter(|title| !title.is_empty()));
-                let old = self.database.latest_source(to).await?;
-                let chosen = StoredSource::chosen(to, &result, unix_now());
-                self.database.choose_source(to, &chosen).await?;
-                self.database.delete_unmatched(&result.source_ref).await?;
-                moves.moving(show, to, title).await;
-                moves.moved(&[to], None);
-                if old.is_some_and(|old| !old.leads_to(&result.source_ref)) {
-                    moves.readdressed(to);
-                }
-                Ok(WantedShow::Anilist(to))
-            }
-        }
-    }
-
-    /// The user says that the address of `from` is that of `to`. An error when `from` has none:
-    /// there is nothing the choice could be kept with.
-    async fn choose_id(
         &self,
         from: AnilistId,
         to: AnilistId,
-        name: Option<String>,
         moves: &impl Moves,
     ) -> Result<(), CatalogError> {
+        // Asked before the lock: what is decided below must not be as old as this wait.
+        let name = if from == to {
+            None
+        } else {
+            self.name_of(to).await
+        };
+        let _one_at_a_time = self.moving.lock().await;
         let database = &self.database;
         let source = database.latest_source(from).await?;
         let mut source = source.ok_or(CatalogError::ResultGone)?;
@@ -186,19 +88,20 @@ impl Catalog {
                 source.updated_at = unix_now();
             }
             database.choose_source(to, &source).await?;
-            moves.moved(&[to], None);
-        } else {
-            let title = name.unwrap_or_else(|| source.title().to_owned());
-            if !self
-                .move_show(from, to, &source.provider, &title, moves)
-                .await?
-            {
-                return Err(CatalogError::ResultGone);
-            }
+            moves.moved(&[to]);
+            return Ok(());
         }
-        if let Some(address) = source.fallback() {
-            database.delete_unmatched(&address).await?;
+        let title = name.unwrap_or_else(|| source.title().to_owned());
+        let title = Some(title).filter(|title| !title.is_empty());
+        moves.moving(from, to, title.clone()).await;
+        let rules = LibraryRules::from(&*self.settings.current());
+        let moved = database.move_show(from, to, &source.provider, rules, unix_now());
+        if !moved.await? {
+            return Err(CatalogError::ResultGone);
         }
+        // Until now `from` led to this address, so a play can have begun there since.
+        moves.moving(from, to, title).await;
+        moves.moved(&[from, to]);
         Ok(())
     }
 }

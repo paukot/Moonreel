@@ -10,7 +10,6 @@ import type { DiscoverQuery } from '../bindings/DiscoverQuery';
 import type { EpisodeMetadata } from '../bindings/EpisodeMetadata';
 import type { Filters } from '../bindings/Filters';
 import type { OwnResults } from '../bindings/OwnResults';
-import type { Rematch } from '../bindings/Rematch';
 import type { RowId } from '../bindings/RowId';
 import type { SearchResults } from '../bindings/SearchResults';
 import type { ShowInfo } from '../bindings/ShowInfo';
@@ -69,10 +68,10 @@ export const catalogCommands = {
    */
   catalog_check_connection: () => invoke<null>('catalog_check_connection'),
   /**
-   * "Wrong show?": another AniList entry or another source result. Answers with the show to go on with. Rejects with
-   * `engine.result_shifted` for another entry when nothing leads to the show any more.
+   * "Wrong show?": gives what is known of one show to another entry. Rejects with
+   * `engine.result_shifted` when the show has nothing that the choice could be kept with.
    */
-  catalog_rematch: (show: WantedShow, to: Rematch) => invoke<WantedShow>('catalog_rematch', { show, to }),
+  catalog_rematch: (from: AnilistId, to: AnilistId) => invoke<null>('catalog_rematch', { from, to }),
   /** One page of the catalog. A filter that is left out filters nothing. */
   catalog_discover: (filter: DiscoverQuery) => invoke<DiscoverPage>('catalog_discover', { filter }),
   /** Cached per-episode titles, synopses, and air dates from Kitsu. */

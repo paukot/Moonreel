@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use moonreel_common::ids::{AnilistId, LocalId, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
 use moonreel_storage::StorageError;
 use tokio::time::{Instant, timeout_at};
@@ -54,21 +54,6 @@ pub(crate) fn or_default<T: Default>(result: Result<T, StorageError>) -> T {
         tracing::warn!(%error, "the catalog could not use the database");
         T::default()
     })
-}
-
-/// A result without an AniList ID, as it is stored.
-pub(crate) fn unmatched_result(source_ref: SourceRef, id: LocalId) -> SourceShow {
-    let title = match &source_ref.kind {
-        SourceRefKind::Fallback { title, .. } => title.clone(),
-        SourceRefKind::Bridge { .. } => String::new(),
-    };
-    SourceShow {
-        source_ref,
-        title,
-        anilist_id: None,
-        local_id: Some(id),
-        mal_id: None,
-    }
 }
 
 impl Catalog {

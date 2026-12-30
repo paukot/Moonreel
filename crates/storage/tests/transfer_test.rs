@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
-use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::AnilistId;
 use moonreel_storage::{
-    Database, FileHidden, Guess, ImportSummary, LibraryEntry, LibraryFile, LibraryRules,
-    LibraryStatus, StorageError, Word,
+    Database, FileHidden, ImportSummary, LibraryEntry, LibraryFile, LibraryRules, LibraryStatus,
+    StorageError,
 };
 use serde_json::{Value, json};
 use sqlx::ConnectOptions;
@@ -533,55 +533,21 @@ async fn an_export_that_fails_leaves_the_older_file() {
     assert_eq!(leftovers, 0);
 }
 
-/// A search result whose AniList ID was guessed from its title, at the time 1000.
-async fn guessed(library: &Library, id: u32) -> SourceShow {
-    let show = SourceShow {
-        source_ref: SourceRef {
-            provider: "p".into(),
-            kind: SourceRefKind::Fallback {
-                query: "show".into(),
-                index: id,
-                title: "A show".into(),
-            },
-        },
-        title: "A show".into(),
-        anilist_id: None,
-        local_id: None,
-        mal_id: None,
-    };
-    let guess = Guess {
-        confidence: 0.7,
-        needs_check: true,
-    };
-    library
-        .database
-        .remember_guess(AnilistId(id), &show, guess, 1000)
-        .await
-        .unwrap();
-    show
-}
+/// The address of the show 7, whose AniList ID was guessed at the time 1000.
+const GUESSED: &str = "INSERT INTO source_refs
+    (anilist_id, provider, kind, query, result_index, confidence, needs_check, updated_at)
+  VALUES (7, 'p', 'fallback', 'show', 7, 0.7, 1, 1000);";
 
-/// The source names another ID for the result than the one that was guessed.
-async fn corrected(library: &Library, show: &SourceShow, from: u32, to: u32) {
+/// The user gives what is known of the show 7 to the show 8.
+async fn given_to_another(library: &Library) {
     let rules = LibraryRules {
         auto_add: true,
         auto_complete: true,
     };
     let moved = library
         .database
-        .move_show(
-            AnilistId(from),
-            AnilistId(to),
-            "p",
-            Word::Source(show),
-            rules,
-            NOW,
-        )
-        .await
-        .unwrap();
-    assert!(moved);
-    let address = library.database.latest_source(AnilistId(to)).await.unwrap();
-    assert!(address.is_some());
+        .move_show(AnilistId(7), AnilistId(8), "p", rules, NOW);
+    assert!(moved.await.unwrap());
 }
 
 /// At an equal count, only an entry that nobody has said anything about takes the list of the
@@ -636,14 +602,14 @@ async fn an_older_export_does_not_undo_a_status_set_back_by_hand() {
 #[tokio::test]
 async fn what_an_import_brings_stays_when_a_guess_is_corrected() {
     let library = Library::new().await;
-    let show = guessed(&library, 7).await;
+    library.run(GUESSED).await;
     // All of it is dated after the guess.
     let entries = json!([{"anilist_id": 7, "status": "watching", "progress": 1,
                           "added_at": 2000, "updated_at": 2000}]);
     let marks = json!([{"anilist_id": 7, "episode": "1", "watched": true, "updated_at": 2000}]);
     library.import(&file(entries, marks)).await;
 
-    corrected(&library, &show, 7, 8).await;
+    given_to_another(&library).await;
 
     assert!(library.entry(8).await.is_none());
     assert_eq!(library.entry(7).await.unwrap().progress, 1);
@@ -657,7 +623,7 @@ async fn what_an_import_brings_stays_when_a_guess_is_corrected() {
 #[tokio::test]
 async fn choosing_the_guessed_match_again_keeps_what_an_import_brought() {
     let library = Library::new().await;
-    guessed(&library, 7).await;
+    library.run(GUESSED).await;
     let marks = json!([{"anilist_id": 7, "episode": "1", "watched": true, "updated_at": 2000}]);
     library.import(&file(json!([]), marks)).await;
     let database = &library.database;
@@ -667,16 +633,8 @@ async fn choosing_the_guessed_match_again_keeps_what_an_import_brought() {
         .choose_source(AnilistId(7), &present)
         .await
         .unwrap();
-    let rules = LibraryRules {
-        auto_add: true,
-        auto_complete: true,
-    };
-    let moved = database
-        .move_show(AnilistId(7), AnilistId(8), "p", Word::User, rules, NOW)
-        .await
-        .unwrap();
+    given_to_another(&library).await;
 
-    assert!(moved);
     let rows = library.export().await.progress;
     assert_eq!(
         rows.iter().map(|row| row.anilist_id).collect::<Vec<_>>(),
@@ -689,14 +647,14 @@ async fn choosing_the_guessed_match_again_keeps_what_an_import_brought() {
 #[tokio::test]
 async fn reading_ones_own_export_does_not_settle_a_guess() {
     let library = Library::new().await;
-    let show = guessed(&library, 7).await;
+    library.run(GUESSED).await;
     library
         .run("INSERT INTO watch_progress VALUES (7, '1', 1, 5, 10, 0, NULL, NULL, 2000);")
         .await;
     let own = library.export().await;
     library.import(&own).await;
 
-    corrected(&library, &show, 7, 8).await;
+    given_to_another(&library).await;
 
     let rows = library.export().await.progress;
     assert_eq!(

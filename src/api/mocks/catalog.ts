@@ -5,38 +5,19 @@ import type { CharacterEntry } from '../bindings/CharacterEntry';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { Recommendation } from '../bindings/Recommendation';
 import type { Relation } from '../bindings/Relation';
-import type { Rematch } from '../bindings/Rematch';
 import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
-import type { SourceShow } from '../bindings/SourceShow';
 import type { EpisodeNumber } from '../bindings/EpisodeNumber';
 import type { WantedShow } from '../bindings/WantedShow';
 
 export const episodesFixture: EpisodeNumber[] = ['1', '2', '2.5', '3'];
 
-export const searchFixture: SourceShow[] = [
-  {
-    source_ref: { provider: 'fixture', kind: { type: 'bridge', token: '1:a:1' } },
-    title: 'The Lantern Keeper',
-    anilist_id: 1,
-    local_id: null,
-    mal_id: 1,
-  },
-  {
-    source_ref: { provider: 'fixture', kind: { type: 'fallback', query: 'lantern', index: 2, title: 'Paper Harbour' } },
-    title: 'Paper Harbour',
-    anilist_id: null,
-    local_id: 7,
-    mal_id: null,
-  },
-  {
-    source_ref: { provider: 'fixture', kind: { type: 'bridge', token: '2:a:2' } },
-    title: 'The Lantern Keeper: Second Watch',
-    anilist_id: 2,
-    local_id: null,
-    mal_id: 2,
-  },
-];
+/** The shows whose folders have no AniList ID, by the number of the folder. */
+export const FOLDERS: Record<number, string> = {
+  7: 'Paper Harbour',
+  8: 'Harbor Lights',
+  9: 'Harbour After Dark',
+};
 
 /** The first show: one episode watched, the next one stopped in the middle. */
 export const progressFixture: CatalogEpisode[] = [
@@ -111,8 +92,8 @@ const person = (name: string, role: string, id: number, voice?: { id: number; na
 
 const recommended = (anilist: number, rating: number): Recommendation => ({
   anilist_id: anilist,
-  title_romaji: UNLISTED[anilist]!,
-  title_english: UNLISTED[anilist]!,
+  title_romaji: TITLES[anilist]!,
+  title_english: TITLES[anilist]!,
   format: 'TV',
   episodes_total: 12,
   score: 74,
@@ -240,7 +221,9 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
 };
 
 /** The shows that are not among the results of a search. */
-const UNLISTED: Record<number, string> = {
+const TITLES: Record<number, string> = {
+  1: 'The Lantern Keeper',
+  2: 'The Lantern Keeper: Second Watch',
   3: 'The Lantern Keeper: The Long Night',
   4: 'Harbour Lights',
   5: 'Paper Harbour',
@@ -275,7 +258,7 @@ const UNLISTED: Record<number, string> = {
 
 /** A show of an AniList list, airing at so many seconds from now where that is given. */
 function listed(anilist: number, airs?: { episode: number; in: number }): ShowInfo {
-  const title = searchFixture.find((result) => result.anilist_id === anilist)?.title ?? UNLISTED[anilist];
+  const title = TITLES[anilist];
   const info = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.() };
   if (!airs) return info;
   return {
@@ -333,34 +316,12 @@ export const metadataFixture: ShowInfo[] = [
   showInfoFixture(2, 'The Lantern Keeper: Second Watch'),
 ];
 
-/** Another source result leaves a show with an ID what it is, and is a show of its own for one without. */
-export function rematchFixture(show: WantedShow, to: Rematch): WantedShow {
-  if ('anilist' in to) return to;
-  const { anilist_id, local_id } = to.source;
-  if ('anilist' in show) return show;
-  if (anilist_id !== null) return { anilist: anilist_id };
-  return local_id === null ? show : { local: local_id };
-}
-
-const fallback = (title: string, local_id: number): SourceShow => ({
-  source_ref: { provider: 'fixture', kind: { type: 'fallback', query: 'harbour', index: local_id, title } },
-  title,
-  anilist_id: null,
-  local_id,
-  mal_id: null,
-});
-
-/** Results the source named without an ID, met in the `guessed` scenario. */
-export const unmatchedFixture: SourceShow[] = [fallback('Harbor Lights', 8), fallback('Harbour After Dark', 9)];
-/** The fourth show's address is the result its entry was guessed for. */
-const GUESSED_FROM: SourceShow = { ...unmatchedFixture[0], anilist_id: 4, local_id: null };
+/** What version 0.1 found some shows as, by the AniList ID. Only these can be given another. */
+const FOUND_AS: Record<number, string> = { 1: TITLES[1], 2: TITLES[2], 4: 'Harbor Lights' };
 
 export function catalogFixture(show: WantedShow): CatalogShow {
-  const found = [...searchFixture, ...unmatchedFixture].find((result) =>
-    'anilist' in show ? result.anilist_id === show.anilist : result.local_id === show.local,
-  );
-  const title = found?.title ?? ('anilist' in show ? UNLISTED[show.anilist] : undefined);
-  const source = found ?? ('anilist' in show && show.anilist === GUESSED_FROM.anilist_id ? GUESSED_FROM : undefined);
+  const title = 'anilist' in show ? TITLES[show.anilist] : FOLDERS[show.local];
+  const foundAs = 'anilist' in show ? FOUND_AS[show.anilist] : undefined;
   // A show without an ID is never asked about.
   const info =
     'anilist' in show && title ? { ...showInfoFixture(show.anilist, title), ...DETAILS[show.anilist]?.() } : null;
@@ -368,8 +329,8 @@ export function catalogFixture(show: WantedShow): CatalogShow {
     anilist_id: 'anilist' in show ? show.anilist : null,
     local_id: 'local' in show ? show.local : null,
     title: title ?? '',
-    source_title: source?.title ?? null,
-    source_ref: source?.source_ref ?? null,
+    source_title: foundAs ?? null,
+    rematchable: foundAs !== undefined,
     episodes: 'anilist' in show && show.anilist === 1 ? progressFixture : [],
     info,
     library: null,

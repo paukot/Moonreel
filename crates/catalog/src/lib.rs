@@ -43,7 +43,7 @@ pub use answers::{CatalogSchedule, CharacterPage, DiscoverPage, StaffPage, Studi
 pub use cards::{NextEpisode, ShowCard};
 pub use error::CatalogError;
 pub use home::HomeShow;
-pub use identity::{Moves, Rematch};
+pub use identity::Moves;
 pub use images::{FrameRoute, Image, ImageRoute};
 pub use lists::{
     HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState, LocalShow, NotificationItem,

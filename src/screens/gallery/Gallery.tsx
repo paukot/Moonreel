@@ -117,7 +117,6 @@ function WrongShow() {
         onClose={() => setOpen(false)}
         show={NOBODY}
         catalog={{ ...catalogFixture({ anilist: 1 }), anilist_id: NOBODY.anilist }}
-        onNewAddress={() => {}}
         returnFocus={() => opener.current}
       />
     </>

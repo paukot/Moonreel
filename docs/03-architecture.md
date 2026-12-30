@@ -396,5 +396,5 @@ began: the database is open, the first command is answered, the window is shown.
 | `CommandError` | See [IPC contract](#ipc-contract) |
 
 Times are UTC, as Unix seconds. `ids.rs` still holds types of the time before the pivot
-(`Mode`, `QualityPref`, `SourceRef`, `SourceShow`), which the database and a few
-commands still carry and nothing acts on.
+(`Mode`, `QualityPref`), which the database and a few commands still carry and nothing
+acts on.

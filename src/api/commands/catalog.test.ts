@@ -2,24 +2,21 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from '.';
-import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import { COMMAND_NAMES } from '../commands.generated';
 import { installMocks } from '../mocks';
-import { searchFixture } from '../mocks/catalog';
 
 afterEach(clearMocks);
 
 describe('the catalog commands', () => {
   const local: WantedShow = { local: 7 };
-  const [named, unnamed] = searchFixture as [SourceShow, SourceShow];
   const calls = {
     catalog_show: () => commands.catalog_show(local),
     catalog_search_own: () => commands.catalog_search_own('a show'),
     catalog_search: () => commands.catalog_search('a show'),
     catalog_search_metadata: () => commands.catalog_search_metadata('a show'),
     catalog_check_connection: () => commands.catalog_check_connection(),
-    catalog_rematch: () => commands.catalog_rematch(local, { anilist: 3 }),
+    catalog_rematch: () => commands.catalog_rematch(1, 3),
     catalog_discover: () => commands.catalog_discover({ genres: ['Drama'], page: 2 }),
     catalog_episode_metadata: () => commands.catalog_episode_metadata(1),
     catalog_rows: () => commands.catalog_rows(['trending', 'because:1'], { refresh: true, background: true }),
@@ -43,15 +40,6 @@ describe('the catalog commands', () => {
     for (const call of Object.values(calls)) await expect(call()).resolves.toBeDefined();
   });
 
-  it('go on with the source result that was chosen for a show without an ID', async () => {
-    installMocks();
-    const known: WantedShow = { anilist: 3 };
-
-    await expect(commands.catalog_rematch(local, { source: named })).resolves.toEqual({ anilist: named.anilist_id });
-    await expect(commands.catalog_rematch({ local: 8 }, { source: unnamed })).resolves.toEqual({ local: 7 });
-    await expect(commands.catalog_rematch(known, { source: named })).resolves.toEqual(known);
-  });
-
   it('send their arguments under the names the host expects', async () => {
     const sent: unknown[] = [];
     mockIPC((command, args) => {
@@ -67,7 +55,7 @@ describe('the catalog commands', () => {
       ['catalog_search', { text: 'a show' }],
       ['catalog_search_metadata', { title: 'a show' }],
       ['catalog_check_connection', {}],
-      ['catalog_rematch', { show: local, to: { anilist: 3 } }],
+      ['catalog_rematch', { from: 1, to: 3 }],
       ['catalog_discover', { filter: { genres: ['Drama'], page: 2 } }],
       ['catalog_episode_metadata', { anilistId: 1 }],
       ['catalog_rows', { ids: ['trending', 'because:1'], refresh: true, background: true }],

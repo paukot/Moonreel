@@ -22,20 +22,12 @@ import type { LibraryList } from '../bindings/LibraryList';
 import type { LibraryPatch } from '../bindings/LibraryPatch';
 import type { LibraryState } from '../bindings/LibraryState';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
-import type { Rematch } from '../bindings/Rematch';
 import type { RemoveOptions } from '../bindings/RemoveOptions';
 import type { RowId } from '../bindings/RowId';
 import type { Settings } from '../bindings/Settings';
 import type { ShowCard } from '../bindings/ShowCard';
 import type { WantedShow } from '../bindings/WantedShow';
-import {
-  catalogFixture,
-  continueFixture,
-  episodesFixture,
-  homeShowFixture,
-  progressFixture,
-  rematchFixture,
-} from './catalog';
+import { catalogFixture, continueFixture, episodesFixture, homeShowFixture, progressFixture } from './catalog';
 import { cardOf, rowFixture } from './rows';
 
 export const recentSearchesFixture = ['lantern', 'paper harbour'];
@@ -225,13 +217,10 @@ export function libraryMock(settings: () => Settings) {
   };
 
   return {
-    catalog_rematch: ({ show, to }: Record<string, unknown>) => {
-      const from = show as WantedShow;
-      const answer = rematchFixture(from, to as Rematch);
-      if ('anilist' in from && 'anilist' in answer && from.anilist !== answer.anilist) {
-        if (catalogFixture(from).moves_along) move(from.anilist, answer.anilist);
-      }
-      return answer;
+    catalog_rematch: ({ from, to }: Record<string, unknown>) => {
+      const anilist = from as AnilistId;
+      if (anilist !== to && catalogFixture({ anilist }).moves_along) move(anilist, to as AnilistId);
+      return null;
     },
     catalog_rows: ({ ids }: Record<string, unknown>) => (ids as RowId[]).map(row),
     catalog_show: ({ show }: Record<string, unknown>): CatalogShow => {

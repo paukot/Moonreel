@@ -12,7 +12,7 @@ use std::net::{SocketAddr, TcpListener};
 use moonreel_catalog::anilist::Priority;
 use moonreel_catalog::{CatalogError, CatalogRow, FrameRoute, ImageRoute, RowId, ShowCard};
 use moonreel_common::http::HttpClient;
-use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
 use moonreel_storage::{CachedImage, LibraryStatus};
 use serde_json::{Value, json};
@@ -175,23 +175,18 @@ async fn a_row_that_only_a_search_knows_is_not_listed_on_home() {
         }))
         .await;
     refresh_lists(&world).await;
-    // As after AniList flagged it: the row went, and a search of the source found it again.
+    // As after AniList flagged it: the row went, and a search of version 0.1 found it again.
     world
         .database
         .forget_flagged(AnilistId(1), 2)
         .await
         .unwrap();
-    let found = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge { token: "t".into() },
-        },
-        title: "Title of the source".into(),
-        anilist_id: Some(AnilistId(1)),
-        local_id: None,
-        mal_id: None,
-    };
-    world.database.remember_shows(&[found], 1).await.unwrap();
+    world
+        .run(
+            "INSERT INTO shows (anilist_id, title_romaji) VALUES (1, 'Stub')
+               ON CONFLICT (anilist_id) DO UPDATE SET title_romaji = excluded.title_romaji",
+        )
+        .await;
 
     let [trending, _] = lists(&world).await;
 

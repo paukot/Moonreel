@@ -4,8 +4,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type SubmitEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import type { AnilistId } from '../api/bindings/AnilistId';
 import type { CatalogShow } from '../api/bindings/CatalogShow';
-import type { Rematch } from '../api/bindings/Rematch';
 import type { ShowInfo } from '../api/bindings/ShowInfo';
 import type { WantedShow } from '../api/bindings/WantedShow';
 import { commands } from '../api/commands';
@@ -28,12 +28,11 @@ import { RadioGroup } from './ui/RadioGroup';
 import { Waiting } from './Waiting';
 
 interface Choice {
-  value: string;
+  id: AnilistId;
   title: string;
   facts?: readonly string[];
   image?: PictureSource | null;
   current: boolean;
-  pick: Rematch;
 }
 
 export function WrongShowDialog({
@@ -41,42 +40,38 @@ export function WrongShowDialog({
   onClose,
   show,
   catalog,
-  onNewAddress,
   returnFocus,
 }: {
   open: boolean;
   onClose: () => void;
   show: WantedShow;
   catalog: CatalogShow;
-  /** The show is the same, and the source is asked at another address. */
-  onNewAddress: () => void;
   returnFocus: () => HTMLElement | null;
 }) {
   const { t } = useTranslation(['show', 'common']);
   const language = useSettings().data?.['ui.title_language'] ?? 'english';
-  // An entry is changed through an address that leads to the show.
-  const movable = 'local' in show || catalog.source_ref !== null;
-  const [pick, setPick] = useState<Rematch>();
+  const movable = 'local' in show || catalog.rematchable;
+  const [pick, setPick] = useState<AnilistId>();
   const [step, setStep] = useState<'choose' | 'confirm' | 'back'>('choose');
-  const rematch = useRematch(show, onClose, onNewAddress);
+  const rematch = useRematch(show, onClose);
   const info = catalog.info;
   const matched = (info && showTitle(info, language)) || (catalog.anilist_id !== null ? catalog.title : '');
 
-  const choose = (next: Rematch | undefined) => {
+  const choose = (next: AnilistId | undefined) => {
     setPick(next);
     rematch.reset();
   };
-  const save = (chosen: Rematch) => {
+  const save = (chosen: AnilistId) => {
     // What the user did with the show goes along, so that is asked about first.
     const kept = catalog.library !== null || catalog.episodes.length > 0;
-    const moves = 'anilist' in chosen && 'anilist' in show && chosen.anilist !== show.anilist;
+    const moves = 'anilist' in show && chosen !== show.anilist;
     if (moves && kept && step !== 'confirm') setStep('confirm');
     else rematch.mutate(chosen);
   };
   // The name of the one chosen, for the question before anything moves.
   const [pickedTitle, setPickedTitle] = useState('');
   const picked = (choice: Choice) => {
-    choose(choice.pick);
+    choose(choice.id);
     setPickedTitle(choice.title);
   };
 
@@ -170,7 +165,7 @@ export function WrongShowDialog({
 interface Side {
   show: WantedShow;
   catalog: CatalogShow;
-  pick: Rematch | undefined;
+  pick: AnilistId | undefined;
   onPick: (choice: Choice) => void;
   onSearch: () => void;
 }
@@ -227,20 +222,20 @@ function Choices({
 }: {
   label: string;
   choices: Choice[];
-  pick: Rematch | undefined;
+  pick: AnilistId | undefined;
   onPick: (choice: Choice) => void;
 }) {
   const { t } = useTranslation('show');
-  const chosen = choices.find((choice) => pick && JSON.stringify(choice.pick) === JSON.stringify(pick));
+  const listed = choices.some((choice) => choice.id === pick);
   return (
     <RadioGroup
       label={label}
       hideLabel
       stacked
-      value={chosen?.value ?? null}
-      onChange={(value) => onPick(choices.find((choice) => choice.value === value)!)}
+      value={listed ? String(pick) : null}
+      onChange={(value) => onPick(choices.find((choice) => String(choice.id) === value)!)}
       options={choices.map((choice) => ({
-        value: choice.value,
+        value: String(choice.id),
         label: (
           <span className="flex min-w-0 items-center gap-3 py-1">
             {choice.image !== undefined && <Thumb image={choice.image} />}
@@ -307,12 +302,11 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
   const { side, holdingRetry } = useBackToField();
   const title = (info: ShowInfo) => showTitle(info, language) ?? t('untitled');
   const choices = (entries.data ?? []).map((info) => ({
-    value: String(info.anilist_id),
+    id: info.anilist_id,
     title: title(info),
     facts: cardFacts(info),
     image: info.poster ? coverOf(info.anilist_id) : null,
     current: 'anilist' in show && info.anilist_id === show.anilist,
-    pick: { anilist: info.anilist_id },
   }));
 
   return (

@@ -202,7 +202,7 @@ of a range, so each is sent one further out than the user chose.
 | `catalog_show` | The show: its data from AniList, its episodes with positions and marks, its watchlist entry, when it was fetched and whether it is out of date | Only with `refresh`, and only when out of date |
 | `catalog_episode_metadata` | Titles, synopses and air dates of a show's episodes | Kitsu, when nothing is stored or it is older than 7 days |
 | `catalog_open_link` | Nothing; the page that AniList names for the show opens in the browser | Never |
-| `catalog_rematch` | The show to go on with ([Wrong show?](#wrong-show)) | AniList, for a title, at most 5 s |
+| `catalog_rematch` | Nothing ([Wrong show?](#wrong-show)) | AniList, for a title, at most 5 s |
 | `catalog_check_connection` | Nothing; the result arrives as the connection event | Always |
 
 ### Freshness
@@ -307,7 +307,7 @@ by hand changes the group and its files; it moves no position, sitting or watchl
 
 ### Wrong show?
 
-`catalog_rematch(show, to)` gives everything recorded under one AniList ID to another
+`catalog_rematch(from, to)` gives everything recorded under one AniList ID to another
 entry: positions, marks, sittings, the watchlist entry, local groups and files, tracker
 links ([07](07-data-and-storage.md#rules-the-schema-cannot-express),
 [G56](17-decisions.md), [G57](17-decisions.md)). Before it moves anything it asks AniList
@@ -323,8 +323,7 @@ dialog ([02](02-screens-and-flows.md#wrong-show)) therefore offers another entry
 show that has such a row, or for one without an AniList ID. For local files the way to
 correct a match is `local_group_match`.
 
-Also left from version 0.1 and without a caller: the choice of another source result
-(`to: {source: …}`), and the fields `source_title`, `source_ref`, `moves_along` and
+Also left from version 0.1: the fields `source_title`, `rematchable`, `moves_along` and
 `needs_check` of `catalog_show`'s answer, which are empty or false for every show added
 since.
 

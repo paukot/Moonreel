@@ -3,14 +3,12 @@
 use std::path::Path;
 
 use moonreel_catalog::RowId;
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow, WantedShow,
-};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, WantedShow};
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{
-    GroupKind, Guess, LibraryRules, MatchStatus, NewLocalGroup, Position, ShowData, StoredSource,
-};
+use moonreel_storage::{GroupKind, LibraryRules, MatchStatus, NewLocalGroup, Position, ShowData};
 use serde_json::json;
+use sqlx::ConnectOptions;
+use sqlx::sqlite::SqliteConnectOptions;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
@@ -31,20 +29,17 @@ fn open(folder: &Path) -> AppState {
     state
 }
 
-fn found(title: &str) -> SourceShow {
-    SourceShow {
-        source_ref: SourceRef {
-            provider: "test".into(),
-            kind: SourceRefKind::Bridge {
-                token: "token".into(),
-            },
-        },
-        title: title.into(),
-        anilist_id: Some(SHOW),
-        local_id: None,
-        mal_id: None,
-    }
+/// Writes what only version 0.1 did.
+fn run(folder: &TempDir, sql: &'static str) {
+    block_on(async {
+        let options = SqliteConnectOptions::new().filename(folder.path().join("moonreel.db"));
+        let mut plain = options.connect().await.unwrap();
+        sqlx::raw_sql(sql).execute(&mut plain).await.unwrap();
+    });
 }
+
+/// A show that a search of version 0.1 named and AniList has not described.
+const STUB: &str = "INSERT INTO shows (anilist_id, title_romaji) VALUES (7, 'Lantern')";
 
 fn lighthouse() -> ShowData {
     ShowData {
@@ -86,7 +81,7 @@ fn a_show_comes_with_where_each_episode_goes_on() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
     let database = state.database().unwrap();
-    block_on(database.remember_shows(&[found("Lantern")], 1)).unwrap();
+    run(&folder, STUB);
     let position = |seconds| Position {
         seconds,
         duration: Some(1000.0),
@@ -102,10 +97,7 @@ fn a_show_comes_with_where_each_episode_goes_on() {
     let shown = answer(&state, WantedShow::Anilist(SHOW));
 
     assert_eq!(shown["title"], "Lantern");
-    assert_eq!(
-        shown["source_ref"]["kind"],
-        json!({ "type": "bridge", "token": "token" })
-    );
+    assert_eq!(shown["rematchable"], false);
     assert_eq!(
         shown["episodes"],
         json!([
@@ -123,7 +115,7 @@ fn a_show_nobody_has_searched_for_is_empty() {
     let shown = answer(&state, WantedShow::Anilist(SHOW));
 
     assert_eq!(shown["title"], "");
-    assert_eq!(shown["source_ref"], json!(null));
+    assert_eq!(shown["rematchable"], false);
     assert_eq!(shown["episodes"], json!([]));
     assert_eq!(shown["moves_along"], false);
 }
@@ -133,13 +125,11 @@ fn a_show_says_whether_what_was_watched_would_go_along_to_another_entry() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
     let database = state.database().unwrap();
-    // A result that carries no ID: nothing has confirmed this one.
-    let unconfirmed = SourceShow {
-        anilist_id: None,
-        ..found("Lantern")
-    };
-    let chosen = StoredSource::chosen(SHOW, &unconfirmed, 10);
-    block_on(database.choose_source(SHOW, &chosen)).unwrap();
+    run(
+        &folder,
+        "INSERT INTO source_refs (anilist_id, provider, kind, token, manual, updated_at)
+           VALUES (7, 'test', 'bridge', 'token', 1, 10)",
+    );
     let watch = |episode: &str, at| {
         let position = Position {
             seconds: 400.0,
@@ -153,6 +143,10 @@ fn a_show_says_whether_what_was_watched_would_go_along_to_another_entry() {
 
     watch("1", 20);
     assert_eq!(moves(), true);
+    assert_eq!(
+        answer(&state, WantedShow::Anilist(SHOW))["rematchable"],
+        true
+    );
 
     // Recorded before the address was there: it was meant for this very show.
     watch("2", 5);
@@ -228,7 +222,7 @@ fn what_anilist_said_is_shown_in_the_chosen_language_and_stays_when_it_cannot_be
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
     let database = state.database().unwrap();
-    block_on(database.remember_shows(&[found("Source name")], 1)).unwrap();
+    run(&folder, STUB);
     let before = answer(&state, WantedShow::Anilist(SHOW));
     assert_eq!(before["info"], json!(null));
     assert_eq!(before["stale"], true);
@@ -280,13 +274,12 @@ fn a_show_comes_with_its_list_and_with_whether_its_entry_was_a_guess() {
         (&json!(null), &json!(false))
     );
 
-    let guess = Guess {
-        confidence: 0.8,
-        needs_check: true,
-    };
-    let mut result = found("Lantern");
-    result.anilist_id = None;
-    block_on(database.remember_guess(SHOW, &result, guess, 1)).unwrap();
+    run(
+        &folder,
+        "INSERT INTO source_refs (anilist_id, provider, kind, token, confidence, needs_check,
+                                  updated_at)
+           VALUES (7, 'test', 'bridge', 'token', 0.8, 1, 1)",
+    );
     let rules = LibraryRules::from(&*state.settings());
     let first = [EpisodeNumber("1".into())];
     block_on(database.set_watched(SHOW, &first, true, rules, 10)).unwrap();
@@ -306,7 +299,7 @@ fn home_lists_what_is_on_this_computer_without_anilist() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
     let database = state.database().unwrap();
-    block_on(database.remember_shows(&[found("Lantern")], 1)).unwrap();
+    run(&folder, STUB);
     let position = Position {
         seconds: 400.0,
         duration: Some(1000.0),

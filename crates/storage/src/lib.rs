@@ -41,7 +41,6 @@ pub use diagnostics::PrivateWords;
 pub use error::StorageError;
 pub use export::{FileEntry, FileHidden, FileProgress, FileShow, FileSitting, LibraryFile};
 pub use favourites::{Favourite, FavouriteKind};
-pub use identity::Word;
 pub use images::CachedImage;
 pub use import::ImportSummary;
 pub use library::{
@@ -66,7 +65,7 @@ pub use shows::{
     StaffEntry, StatusCount, StoredShow, StudioEntry, TrailerInfo,
 };
 pub use skip_times::{SegmentKind, StoredSegment};
-pub use sources::{Guess, GuessOutcome, StoredSource};
+pub use sources::StoredSource;
 pub use stats::{DayWatched, ScoreShare, ShowWatched, StatsRange, TimeShare, WatchStats};
 pub use trackers::{
     AccountLook, EntryDetails, SUGGESTIONS, ScoreFormat, SyncConflictKind, SyncConflictRow,

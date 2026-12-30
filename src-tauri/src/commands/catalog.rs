@@ -5,11 +5,11 @@
 use moonreel_catalog::anilist::Priority;
 use moonreel_catalog::{
     CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, LibraryState, OwnResults,
-    Rematch, RowId, SearchResults, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
+    RowId, SearchResults, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
 };
 use moonreel_common::error::CommandError;
 use moonreel_common::http::outside_link;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, SourceRef, WantedShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, WantedShow};
 use moonreel_player::rules;
 use serde::Serialize;
 use tauri::State;
@@ -33,7 +33,8 @@ pub struct CatalogShow {
     title: String,
     /// What the source calls the show, for "Wrong show?".
     source_title: Option<String>,
-    source_ref: Option<SourceRef>,
+    /// Whether "Wrong show?" can give the show another entry.
+    rematchable: bool,
     /// Those that were played, the last one first.
     episodes: Vec<CatalogEpisode>,
     /// What AniList says. None until it has been asked.
@@ -116,7 +117,7 @@ pub async fn show(
                 title,
                 source_title: source.as_ref().and_then(|row| row.source_title.clone()),
                 needs_check: source.as_ref().is_some_and(|row| row.needs_check),
-                source_ref: source.and_then(|row| row.bridge().or_else(|| row.fallback())),
+                rematchable: source.is_some(),
                 episodes,
                 library,
                 moves_along: database.moves_along(id).await?,
@@ -134,7 +135,7 @@ pub async fn show(
                 local_id: Some(id),
                 title: group.parsed_title,
                 source_title: None,
-                source_ref: None,
+                rematchable: false,
                 episodes: Vec::new(),
                 // AniList is asked about a show by its ID only.
                 info: None,
@@ -148,13 +149,9 @@ pub async fn show(
     }
 }
 
-pub async fn rematch(
-    state: &AppState,
-    show: WantedShow,
-    to: Rematch,
-) -> Result<WantedShow, CommandError> {
+pub async fn rematch(state: &AppState, from: AnilistId, to: AnilistId) -> Result<(), CommandError> {
     let identity = state.identity()?;
-    Ok(state.catalog()?.rematch(show, to, identity).await?)
+    Ok(state.catalog()?.rematch(from, to, identity).await?)
 }
 
 #[tauri::command]
@@ -307,14 +304,14 @@ pub async fn catalog_check_connection(state: State<'_, AppState>) -> Result<(), 
     guarded(async { Ok(state.catalog()?.check_connection().await?) }).await
 }
 
-/// "Wrong show?". Answers with the show to go on with.
+/// "Wrong show?": gives what is known of one show to another entry.
 #[tauri::command]
 pub async fn catalog_rematch(
     state: State<'_, AppState>,
-    show: WantedShow,
-    to: Rematch,
-) -> Result<WantedShow, CommandError> {
-    guarded(rematch(&state, show, to)).await
+    from: AnilistId,
+    to: AnilistId,
+) -> Result<(), CommandError> {
+    guarded(rematch(&state, from, to)).await
 }
 
 /// Per-episode titles, synopses, and air dates cached from Kitsu.

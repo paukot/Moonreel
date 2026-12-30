@@ -73,18 +73,16 @@ impl ShowExtras for Identity {
 }
 
 impl Moves for Identity {
-    async fn moving(&self, from: WantedShow, to: AnilistId, title: Option<String>) {
+    async fn moving(&self, from: AnilistId, to: AnilistId, title: Option<String>) {
         let player = self.player.get().and_then(Weak::upgrade);
         if let Some(player) = player {
-            player.moved(from, to, title).await;
+            player.moved(WantedShow::Anilist(from), to, title).await;
         }
     }
 
-    fn moved(&self, shows: &[AnilistId], _replaced: Option<AnilistId>) {
+    fn moved(&self, shows: &[AnilistId]) {
         shows.iter().for_each(|id| self.tell(Change::Library(*id)));
     }
-
-    fn readdressed(&self, _show: AnilistId) {}
 }
 
 pub fn forward_events(app: &AppHandle, mut changes: Changes) {

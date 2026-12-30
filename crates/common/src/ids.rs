@@ -120,38 +120,3 @@ impl From<QualityPref> for String {
         }
     }
 }
-
-/// How the engine addresses a show.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct SourceRef {
-    /// Changes when upstream switches its source.
-    pub provider: String,
-    pub kind: SourceRefKind,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum SourceRefKind {
-    /// An opaque string the bridge got from a search.
-    Bridge { token: String },
-    Fallback {
-        query: String,
-        index: u32,
-        /// Empty while it is not known: a search with one result does not give it.
-        title: String,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct SourceShow {
-    pub source_ref: SourceRef,
-    pub title: String,
-    /// Always there in bridge mode.
-    pub anilist_id: Option<AnilistId>,
-    /// For a show without an AniList ID. Given when the show is stored.
-    pub local_id: Option<LocalId>,
-    pub mal_id: Option<MalId>,
-}

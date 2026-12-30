@@ -10,12 +10,14 @@ use std::sync::Arc;
 
 use moonreel_catalog::{Catalog, CatalogParts};
 use moonreel_common::http::HttpClient;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
 use moonreel_storage::{
     Database, GroupKind, MediaFileKind, NewLocalGroup, NewLocalMediaFile, ShowData,
 };
 use serde_json::{Value, json};
+use sqlx::ConnectOptions;
+use sqlx::sqlite::SqliteConnectOptions;
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use wiremock::matchers::{method, path};
@@ -51,6 +53,13 @@ impl World {
             catalog,
             folder,
         }
+    }
+
+    /// Writes what only version 0.1 did.
+    pub async fn run(&self, sql: &'static str) {
+        let options = SqliteConnectOptions::new().filename(self.folder.path().join("moonreel.db"));
+        let mut plain = options.connect().await.unwrap();
+        sqlx::raw_sql(sql).execute(&mut plain).await.unwrap();
     }
 
     /// The catalog of a later run: what it keeps in memory is gone.
@@ -234,23 +243,6 @@ pub fn stored_show(id: AnilistId, romaji: &str) -> ShowData {
         next_airing_at: None,
         relations: Vec::new(),
         extra: Default::default(),
-    }
-}
-
-pub fn fallback_result(query: &str, index: u32, title: &str) -> SourceShow {
-    SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Fallback {
-                query: query.into(),
-                index,
-                title: title.into(),
-            },
-        },
-        title: title.into(),
-        anilist_id: None,
-        local_id: None,
-        mal_id: None,
     }
 }
 

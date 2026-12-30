@@ -3,21 +3,13 @@
 //! Moving what is known about a show to another AniList ID, after a wrong match
 //! (docs/08-metadata-and-trackers.md, Matching a source result to AniList).
 
-use moonreel_common::ids::{AnilistId, SourceShow};
+use moonreel_common::ids::AnilistId;
 use sqlx::{SqliteConnection, SqliteTransaction};
 
 use crate::library::{self, LibraryRules, LibraryStatus, merged};
 use crate::progress::merged_on_conflict;
 use crate::sources::{self, StoredSource};
 use crate::{Database, StorageError};
-
-/// By whose word an address belongs to another AniList ID than it was stored for.
-#[derive(Debug, Clone, Copy)]
-pub enum Word<'a> {
-    /// A resolve named the ID of this result, whose stored ID was a guess.
-    Source(&'a SourceShow),
-    User,
-}
 
 impl Database {
     /// Whether what was recorded under `id` would go along, were its show given to another
@@ -32,8 +24,7 @@ impl Database {
 
     /// Gives the address that `from` has at a provider to `to`, together with everything that
     /// was recorded because of it: all of that or nothing. False when nothing was done, because
-    /// `from` has no such address any more. For the word of the source that means a guess that
-    /// still leads to the result it speaks of.
+    /// `from` has no such address any more.
     ///
     /// Whether the show is completed is judged by the episodes of `to`, so AniList's answer
     /// about it should be stored before.
@@ -42,16 +33,12 @@ impl Database {
         from: AnilistId,
         to: AnilistId,
         provider: &str,
-        word: Word<'_>,
         rules: LibraryRules,
         now: i64,
     ) -> Result<bool, StorageError> {
         let mut transaction = self.writer()?.begin().await?;
         let source = sources::source_of(&mut *transaction, from, provider).await?;
-        let Some(source) = source.filter(|source| match word {
-            Word::Source(show) => source.is_guess() && source.leads_to(&show.source_ref),
-            Word::User => true,
-        }) else {
+        let Some(source) = source else {
             return Ok(false);
         };
         let goes_along = came_with_source(&mut transaction, &source).await?;
@@ -66,10 +53,7 @@ impl Database {
             rekey_show(&mut transaction, from, to, rules, now).await?;
         }
         // After the move, which does not settle an address.
-        match word {
-            Word::Source(show) => sources::remember_show(&mut transaction, to, show, now).await?,
-            Word::User => sources::choose(&mut transaction, to, &source, since).await?,
-        }
+        sources::choose(&mut transaction, to, &source, since).await?;
         if from != to {
             sources::forget(&mut transaction, from, provider).await?;
         }

@@ -293,7 +293,6 @@ function Show({ show }: { show: WantedShow }) {
           onClose={() => setMatching(false)}
           show={show}
           catalog={known}
-          onNewAddress={() => void files.refetch()}
           // What opened it may be gone by now, and then the heading has the focus.
           returnFocus={() => (opener.current?.isConnected ? opener.current : document.querySelector('h1'))}
         />

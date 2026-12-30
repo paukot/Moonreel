@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
 use tempfile::TempDir;
 
 use crate::identity::rekey_show;
-use crate::{Database, Guess, GuessOutcome, LibraryRules, LibraryStatus, StoredSource, Word};
+use crate::{Database, LibraryRules, LibraryStatus};
 
 const WRONG: AnilistId = AnilistId(1);
 const RIGHT: AnilistId = AnilistId(2);
@@ -415,34 +415,13 @@ async fn a_move_that_reaches_the_last_episode_completes_the_show() {
 
 const OTHER: AnilistId = AnilistId(3);
 
-fn result(index: u32, title: &str) -> SourceShow {
-    SourceShow {
-        source_ref: SourceRef {
-            provider: "p".into(),
-            kind: SourceRefKind::Fallback {
-                query: "q".into(),
-                index,
-                title: title.into(),
-            },
-        },
-        title: title.into(),
-        anilist_id: None,
-        local_id: None,
-        mal_id: None,
-    }
-}
-
-async fn guess(database: &Database, show: &SourceShow, now: i64) -> GuessOutcome {
-    let guess = Guess {
-        confidence: 0.97,
-        needs_check: false,
-    };
-    let kept = database.remember_guess(WRONG, show, guess, now).await;
-    kept.unwrap()
-}
+/// The address of a show whose AniList ID was guessed at the time 10.
+const GUESSED: &str = "INSERT INTO source_refs
+    (anilist_id, provider, kind, query, result_index, source_title, confidence, updated_at)
+  VALUES (1, 'p', 'fallback', 'q', 1, 'A', 0.97, 10);";
 
 async fn choose(database: &Database, from: AnilistId, to: AnilistId, now: i64) -> bool {
-    let moved = database.move_show(from, to, "p", Word::User, RULES, now);
+    let moved = database.move_show(from, to, "p", RULES, now);
     moved.await.unwrap()
 }
 
@@ -465,23 +444,16 @@ async fn what_was_recorded_before_a_guess_stays() {
     for (at, moves) in [(20, true), (5, false)] {
         let (_folder, database, mut plain) = filled("").await;
         assert!(!choose(&database, WRONG, RIGHT, 1).await, "no address");
-        assert_eq!(
-            guess(&database, &result(1, "A"), 10).await,
-            GuessOutcome::Kept
-        );
+        sqlx::raw_sql(GUESSED).execute(&mut plain).await.unwrap();
         plan(&mut plain, WRONG, at).await;
-        // Opening the result again is no new guess.
-        assert_eq!(
-            guess(&database, &result(1, "A"), 30).await,
-            GuessOutcome::Kept
-        );
 
         assert!(choose(&database, WRONG, RIGHT, 40).await);
 
         assert_eq!(planned(&database, RIGHT).await, moves, "recorded at {at}");
         assert_eq!(planned(&database, WRONG).await, !moves, "recorded at {at}");
         let address = database.source_of(RIGHT, "p").await.unwrap().unwrap();
-        assert!(address.manual && address.leads_to(&result(1, "A").source_ref));
+        assert!(address.manual);
+        assert_eq!(address.title(), "A");
         assert_eq!(database.source_of(WRONG, "p").await.unwrap(), None);
     }
 }
@@ -493,8 +465,7 @@ async fn rows_of_a_confirmed_id_stay() {
                    VALUES (1, 'another', 'bridge', 't', 1, 1)";
     let confirmed = "UPDATE source_refs SET verified = 1, confidence = NULL";
     for sql in [another, confirmed] {
-        let (_folder, database, mut plain) = filled("").await;
-        guess(&database, &result(1, "A"), 10).await;
+        let (_folder, database, mut plain) = filled(GUESSED).await;
         plan(&mut plain, WRONG, 20).await;
         sqlx::raw_sql(sql).execute(&mut plain).await.unwrap();
 
@@ -505,28 +476,6 @@ async fn rows_of_a_confirmed_id_stay() {
     }
 }
 
-/// The guess was made for one result. Another result with the same guess is a new guess.
-#[tokio::test]
-async fn a_guess_for_another_result_has_its_own_date_and_list() {
-    let (_folder, database, mut plain) = filled("").await;
-    guess(&database, &result(1, "A"), 10).await;
-    let first = result(1, "A").source_ref;
-    let list = [EpisodeNumber("1".into())];
-    let stored = database.put_source_episodes(WRONG, &first, None, &list, 11);
-    stored.await.unwrap();
-    plan(&mut plain, WRONG, 20).await;
-
-    assert_eq!(
-        guess(&database, &result(2, "B"), 30).await,
-        GuessOutcome::Replaced
-    );
-
-    let list = database.source_episodes(WRONG, "p", None).await.unwrap();
-    assert_eq!(list, None, "it was the list of the first result");
-    assert!(choose(&database, WRONG, RIGHT, 40).await);
-    assert!(planned(&database, WRONG).await);
-}
-
 #[tokio::test]
 async fn what_the_new_show_had_does_not_follow_a_later_change_of_mind() {
     let address = "INSERT INTO source_refs
@@ -534,8 +483,7 @@ async fn what_the_new_show_had_does_not_follow_a_later_change_of_mind() {
                    VALUES (2, 'p', 'fallback', 'own', 1, 1, 20)";
     let watched = "INSERT INTO watch_progress VALUES (2, '7', 7, 5, 10, 1, 20, 'sub', 20)";
     for sql in [address, watched, ""] {
-        let (_folder, database, mut plain) = filled("").await;
-        guess(&database, &result(1, "A"), 10).await;
+        let (_folder, database, mut plain) = filled(GUESSED).await;
         if sql.is_empty() {
             plan(&mut plain, RIGHT, 20).await;
         } else {
@@ -558,55 +506,16 @@ async fn what_the_new_show_had_does_not_follow_a_later_change_of_mind() {
 /// begun before the user made the choice.
 #[tokio::test]
 async fn a_sitting_that_went_on_through_the_choice_is_part_of_it() {
-    let (_folder, database, mut plain) = filled("").await;
-    let chosen = StoredSource::chosen(RIGHT, &result(1, "A"), 30);
-    database.choose_source(RIGHT, &chosen).await.unwrap();
-    sqlx::raw_sql(
-        "INSERT INTO history_events (anilist_id, episode, started_at, ended_at, backend)
-         VALUES (2, '1', 10, 50, 'mpv')",
+    let (_folder, database, mut plain) = filled(
+        "INSERT INTO source_refs (anilist_id, provider, kind, query, result_index, manual, updated_at)
+           VALUES (2, 'p', 'fallback', 'q', 1, 1, 30);
+         INSERT INTO history_events (anilist_id, episode, started_at, ended_at, backend)
+           VALUES (2, '1', 10, 50, 'mpv');",
     )
-    .execute(&mut plain)
-    .await
-    .unwrap();
+    .await;
 
     assert!(choose(&database, RIGHT, OTHER, 60).await);
 
     let rows = "SELECT anilist_id || '' FROM history_events";
     assert_eq!(texts(&mut plain, rows).await, ["3"]);
-}
-
-#[tokio::test]
-async fn the_source_corrects_only_a_guess_that_still_leads_there() {
-    let named = SourceShow {
-        anilist_id: Some(RIGHT),
-        ..result(1, "A")
-    };
-    let correct = async |database: &Database| {
-        let word = Word::Source(&named);
-        let moved = database.move_show(WRONG, RIGHT, "p", word, RULES, 40);
-        moved.await.unwrap()
-    };
-    let (_folder, database, mut plain) = filled("").await;
-    guess(&database, &result(1, "A"), 10).await;
-    // It was planned before the guess, so only the address moves.
-    plan(&mut plain, WRONG, 5).await;
-    assert!(correct(&database).await);
-    assert!(planned(&database, WRONG).await);
-    let right = database.source_of(RIGHT, "p").await.unwrap().unwrap();
-    assert!(right.verified && !right.manual);
-    assert_eq!(database.source_of(WRONG, "p").await.unwrap(), None);
-    assert!(
-        !correct(&database).await,
-        "there is nothing left to correct"
-    );
-
-    // Another result was opened under the same guess.
-    guess(&database, &result(2, "B"), 50).await;
-    assert!(!correct(&database).await);
-    let wrong = database.source_of(WRONG, "p").await.unwrap().unwrap();
-    assert!(wrong.is_guess());
-    // The user's word stands.
-    let chosen = StoredSource::chosen(WRONG, &result(1, "A"), 60);
-    database.choose_source(WRONG, &chosen).await.unwrap();
-    assert!(!correct(&database).await);
 }

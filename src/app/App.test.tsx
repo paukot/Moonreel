@@ -15,9 +15,9 @@ import {
   catalogFixture,
   continueFixture,
   episodesFixture,
+  FOLDERS,
   homeShowFixture,
   listingsFixture,
-  searchFixture,
 } from '../api/mocks/catalog';
 import { castFixture, characterFixture, filtersFixture, foundFixture, staffFixture } from '../api/mocks/rows';
 import { settingsFixture } from '../api/mocks/settings';
@@ -119,7 +119,7 @@ const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', 
 
 // What the source says is shown as it is. The "x" is Base UI's, in a progress bar.
 const DATA = new Set([
-  ...searchFixture.map((show) => show.title),
+  ...Object.values(FOLDERS),
   ...episodesFixture,
   ...recentSearchesFixture,
   // The collections of the user.

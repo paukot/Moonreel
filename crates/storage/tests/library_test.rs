@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
-};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId, Mode};
 use moonreel_storage::{
     Airing, ContinueShow, Database, HistoryEvent, HistoryScope, LibraryCounts, LibraryEntry,
     LibraryPatch, LibraryRules, LibraryStatus, Position, SegmentKind, StorageError, StoredSegment,
@@ -85,30 +83,25 @@ impl Fixture {
             .unwrap();
     }
 
+    /// The episodes that version 0.1 has seen at a source.
     async fn list(&self, id: AnilistId, numbers: &[&str]) {
         self.list_of(id, None, numbers, 1).await;
     }
 
     async fn list_of(&self, id: AnilistId, mode: Option<Mode>, numbers: &[&str], at: i64) {
-        let show = SourceShow {
-            source_ref: SourceRef {
-                provider: "made-up".into(),
-                kind: SourceRefKind::Bridge {
-                    token: id.0.to_string(),
-                },
-            },
-            title: String::new(),
-            anilist_id: None,
-            local_id: None,
-            mal_id: None,
+        let mode = match mode {
+            None => "any",
+            Some(Mode::Sub) => "sub",
+            Some(Mode::Dub) => "dub",
         };
-        let address = &show.source_ref;
-        let db = &self.database;
-        let known = db.replace_source(id, &show, Some(address), 1).await;
-        assert!(known.unwrap());
-        let numbers = episodes(numbers);
-        let stored = db.put_source_episodes(id, address, mode, &numbers, at);
-        assert!(stored.await.unwrap());
+        sqlx::query("INSERT OR REPLACE INTO source_episodes VALUES (?, 'made-up', ?, ?, ?)")
+            .bind(id.0)
+            .bind(mode)
+            .bind(serde_json::json!(numbers).to_string())
+            .bind(at)
+            .execute(&mut self.plain().await)
+            .await
+            .unwrap();
     }
 
     /// The next airing AniList has named for the show.

@@ -13,7 +13,7 @@ use tokio::sync::mpsc::unbounded_channel;
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use common::{World, fallback_result, media, stored_show};
+use common::{World, media, stored_show};
 use moonreel_catalog::{Catalog, RowId};
 
 async fn sat(world: &World, id: u32, number: &str, started_at: i64) {
@@ -143,13 +143,10 @@ async fn a_list_names_each_show_and_the_episode_to_go_on_with() {
     // No list of the source says that it has an episode.
     assert_eq!((&item.next, item.started, item.new), (&None, false, false));
 
-    let source = fallback_result("paper", 0, "Paper Harbour");
-    let stored = database.replace_source(AnilistId(7), &source, None, 10);
-    assert!(stored.await.unwrap());
+    world
+        .run("INSERT INTO source_episodes VALUES (7, 'made-up', 'any', '[\"1\"]', 10)")
+        .await;
     let number = EpisodeNumber("1".into());
-    let episodes = std::slice::from_ref(&number);
-    let stored = database.put_source_episodes(AnilistId(7), &source.source_ref, None, episodes, 10);
-    assert!(stored.await.unwrap());
     let position = Position {
         seconds: 30.0,
         duration: Some(100.0),

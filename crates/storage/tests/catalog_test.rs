@@ -6,14 +6,14 @@
 
 use std::collections::HashSet;
 
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
-};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId, Mode};
 use moonreel_storage::{
     CachedImage, Database, GroupKind, KnownShow, LibraryPatch, LibraryRules, LibraryStatus,
     MatchStatus, MediaFileKind, NewLocalGroup, NewLocalMediaFile, Picture, Position, Relation,
     ShowData, ShowDetailExtra, StudioEntry,
 };
+use sqlx::ConnectOptions;
+use sqlx::sqlite::SqliteConnectOptions;
 use tempfile::TempDir;
 
 const SHOW: AnilistId = AnilistId(7);
@@ -25,6 +25,17 @@ async fn database() -> (TempDir, Database) {
         .unwrap();
     (folder, database)
 }
+
+/// Writes what only version 0.1 did.
+async fn run(folder: &TempDir, sql: &'static str) {
+    let options = SqliteConnectOptions::new().filename(folder.path().join("moonreel.db"));
+    let mut plain = options.connect().await.unwrap();
+    sqlx::raw_sql(sql).execute(&mut plain).await.unwrap();
+}
+
+/// A show that a search of version 0.1 named and AniList has not described.
+const STUB: &str = "INSERT INTO shows (anilist_id, title_romaji) VALUES (7, 'Stub')
+  ON CONFLICT (anilist_id) DO UPDATE SET title_romaji = excluded.title_romaji";
 
 fn studio() -> StudioEntry {
     StudioEntry {
@@ -77,23 +88,16 @@ fn show(id: AnilistId) -> ShowData {
 
 #[tokio::test]
 async fn every_stored_title_and_search_is_known_to_the_diagnostics_export() {
-    let (_folder, database) = database().await;
+    let (folder, database) = database().await;
     database.put_show(&show(AnilistId(7)), 100).await.unwrap();
     database.remember_search("tower of god", 100).await.unwrap();
     // As the source calls a show, which a line may hold too.
-    let source = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge {
-                token: "sourceshow77".into(),
-            },
-        },
-        title: "Lighthouse".into(),
-        anilist_id: Some(AnilistId(7)),
-        local_id: None,
-        mal_id: None,
-    };
-    database.remember_shows(&[source], 100).await.unwrap();
+    run(
+        &folder,
+        "INSERT INTO source_refs (anilist_id, provider, kind, token, updated_at)
+           VALUES (7, 'made-up', 'bridge', 'sourceshow77', 1)",
+    )
+    .await;
 
     let words = database.private_words().await.unwrap();
 
@@ -425,61 +429,34 @@ async fn the_files_on_disk_say_which_episodes_there_are() {
 }
 
 #[tokio::test]
-async fn anilist_replaces_a_stub_and_a_later_search_leaves_it() {
-    let (_folder, database) = database().await;
-    let found = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge { token: "t".into() },
-        },
-        title: "Title of the source".into(),
-        anilist_id: Some(SHOW),
-        local_id: None,
-        mal_id: None,
-    };
-    database
-        .remember_shows(std::slice::from_ref(&found), 1)
-        .await
-        .unwrap();
+async fn anilist_replaces_a_stub() {
+    let (folder, database) = database().await;
+    run(&folder, STUB).await;
     // A stub is no show of AniList's yet.
     assert_eq!(database.show(SHOW).await.unwrap(), None);
     let known = &database.known_shows(&[SHOW]).await.unwrap()[&SHOW];
     assert_eq!(known.stored, None);
-    assert_eq!(known.name.as_deref(), Some("Title of the source"));
+    assert_eq!(known.name.as_deref(), Some("Stub"));
 
     database
         .put_listed_shows(&[listed(SHOW)], 100)
         .await
         .unwrap();
-    database.remember_shows(&[found], 2).await.unwrap();
 
     let stored = database.show(SHOW).await.unwrap().unwrap();
     assert_eq!(stored.data.title_romaji.as_deref(), Some("Tou no Hi"));
     assert_eq!((stored.fetched_at, stored.detail), (100, false));
-    // The source's own title stays beside the address.
-    let source = database.latest_source(SHOW).await.unwrap().unwrap();
-    assert_eq!(source.source_title.as_deref(), Some("Title of the source"));
 }
 
 #[tokio::test]
 async fn old_rows_go_except_stubs_and_shows_of_the_user() {
-    let (_folder, database) = database().await;
-    let [old, watched, fresh, stub, listed] = [1, 2, 3, 4, 5].map(AnilistId);
+    let (folder, database) = database().await;
+    let [old, watched, fresh, stub, listed] = [1, 2, 3, 7, 5].map(AnilistId);
     for id in [old, watched, listed] {
         database.put_show(&show(id), 100).await.unwrap();
     }
     database.put_show(&show(fresh), 900).await.unwrap();
-    let found = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge { token: "t".into() },
-        },
-        title: "Stub".into(),
-        anilist_id: Some(stub),
-        local_id: None,
-        mal_id: None,
-    };
-    database.remember_shows(&[found], 1).await.unwrap();
+    run(&folder, STUB).await;
     let position = Position {
         seconds: 1.0,
         duration: None,
@@ -507,24 +484,14 @@ async fn old_rows_go_except_stubs_and_shows_of_the_user() {
 
 #[tokio::test]
 async fn a_flagged_show_that_nothing_names_keeps_its_flag_until_it_is_old() {
-    let (_folder, database) = database().await;
+    let (folder, database) = database().await;
     // No list loses a show that none had.
     assert!(!database.forget_flagged(SHOW, 100).await.unwrap());
     assert!(database.is_flagged(SHOW).await.unwrap());
     let known = database.known_shows(&[SHOW]).await.unwrap();
     assert_eq!(known[&SHOW], KnownShow::default());
     // The source names it later, and nothing of the user's does yet.
-    let found = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge { token: "t".into() },
-        },
-        title: "Stub".into(),
-        anilist_id: Some(SHOW),
-        local_id: None,
-        mal_id: None,
-    };
-    database.remember_shows(&[found], 1).await.unwrap();
+    run(&folder, STUB).await;
     assert!(database.is_flagged(SHOW).await.unwrap());
 
     assert_eq!(database.prune_shows(100).await.unwrap(), 0);
