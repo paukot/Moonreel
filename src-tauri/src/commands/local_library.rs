@@ -12,8 +12,8 @@ use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
 use moonreel_library::{
-    CandidateShow, LibraryError, LibraryService, MetadataLookup, RelatedShow, ScanProgress,
-    ScanSummary,
+    CandidateShow, EpisodeCount, LibraryError, LibraryService, MetadataLookup, RelatedShow,
+    ScanProgress, ScanSummary,
 };
 use moonreel_storage::{LibraryRoot, LocalAvailability, LocalGroup, LocalMediaFile, ShowData};
 use serde::Serialize;
@@ -90,6 +90,22 @@ impl MetadataLookup for CatalogLookup {
                 title_english: r.title_english,
             })
             .collect())
+    }
+
+    async fn episodes(&self, id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+        let show = self
+            .catalog
+            .lookup_detail(id)
+            .await
+            .map_err(|err| LibraryError::Lookup(err.to_string()))?;
+        Ok(show.map_or(EpisodeCount::Unknown, |show| {
+            match (show.status.as_deref(), show.episodes_total) {
+                (Some("NOT_YET_RELEASED"), _) => EpisodeCount::Unknown,
+                (_, Some(count)) => EpisodeCount::Known(count),
+                (Some("RELEASING"), None) => EpisodeCount::Open,
+                _ => EpisodeCount::Unknown,
+            }
+        }))
     }
 }
 

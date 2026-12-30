@@ -62,6 +62,9 @@ Files that are gone are marked missing
    │
    ▼  4. Match (matcher.rs, only with a lookup)
 Ten titles to AniList at a time → score → follow sequels → matched / needs_review / unmatched
+   │
+   ▼  5. Place (placement.rs, only with a lookup)
+A file whose number is above the count of its show → the sequel that has it
 ```
 
 ### 1. Walk
@@ -204,13 +207,31 @@ Only groups that are neither matched nor set by hand are matched. A group that
    | Below 0.65, or no candidate | `unmatched` | The group has no ID. It can be played from My Library and matched by hand |
 
 **The ID belongs to the group.** `local_groups.anilist_id` is the match, and every file
-of the group carries a copy of it. One folder is one show; a file cannot be matched
-alone. Several groups may share one ID (a season spread over two folders), and then the
+of the group carries a copy of it, except one that step 5 placed. One folder is one show; a
+file cannot be matched alone. Several groups may share one ID (a season spread over two folders), and then the
 show has the files of all of them.
 
 **A match by hand** (`local_group_match`) sets the ID with confidence 1 and marks the
 group `manual`. No scan changes a manual match, also not one that was made while it ran. Clearing it leaves the group unmatched
 and manual, so it is not matched again by itself.
+
+### 5. Place
+
+Some releases count on over the seasons (`Kusuriya no Hitorigoto - 60`), and AniList splits
+some seasons in parts (the 22 episodes of `Shingeki no Kyojin/Season 3` are two entries).
+So a whole number above the episode count of the show moves on along `SEQUEL`, less that
+count each time, until it fits: episode 60 is episode 12 of the third season.
+
+- The number in the name stays in `local_files.file_episode`; `episode` is the one within
+  the show, and with `anilist_id` it is what the rest of the app reads.
+- TV, short TV and ONA entries come first, and a special only where there is no other sequel.
+  The way ends at an entry that has not aired, or has ended without a known count. A file
+  that finds no place stays with the show of its folder, under its own number.
+- A folder of a later season is placed only when one of its files is within the count.
+  Without one, `Show 2nd Season - 30` may count from either season.
+- Nothing is placed in a group that was matched by hand. In an OVA or special group a number
+  that is too high makes the match `needs_review` instead.
+- When a group is linked to another show, its files have the numbers of their names again.
 
 ## The watcher
 
@@ -249,8 +270,8 @@ Frame thumbnails of episodes are made on demand by the image protocol
 
 - **No match for a single file.** A folder that mixes two shows becomes one group with
   one ID.
-- **No mapping of absolute episode numbers.** Episode 25 in a folder matched to a second
-  season stays episode 25; nothing turns it into episode 1 of that season.
+- **No counting back.** A single file with a season and a number above its count (`Show 2nd
+  Season - 30`) keeps both.
 - **Sequels only.** A folder named `Movie 2` or `OVA` is matched by its title alone. The
   matcher follows no `SIDE_STORY`, `PARENT` or `PREQUEL` relation.
 - **No use of the episode count** or of the file names in the score: only the folder's

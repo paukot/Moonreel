@@ -16,7 +16,7 @@ const HIGH_CONFIDENCE: f64 = 0.85;
 const REVIEW_CONFIDENCE: f64 = 0.65;
 const BATCH_SIZE: usize = 10;
 /// How far sequels are followed: two shows may name each other.
-const MOST_SEQUELS: usize = 30;
+pub(crate) const MOST_SEQUELS: usize = 30;
 
 /// Minimal metadata candidate returned by `MetadataLookup` (implemented over `crates/catalog`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,12 +53,31 @@ pub struct RelatedShow {
 }
 
 impl RelatedShow {
+    /// A sequel with episodes, and no film or special.
+    pub(crate) fn is_next_season(&self) -> bool {
+        self.relation == "SEQUEL"
+            && matches!(
+                self.format.as_deref(),
+                Some("TV" | "ONA" | "TV_SHORT") | None
+            )
+    }
+
     fn continues_a_season(&self) -> bool {
         self.title_romaji
             .iter()
             .chain(&self.title_english)
             .any(|title| Title::parse(title).continues_a_season())
     }
+}
+
+/// How many episodes a show has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EpisodeCount {
+    Known(u32),
+    /// It is still airing, and nobody has said how long.
+    Open,
+    /// It has not aired, or AniList does not say.
+    Unknown,
 }
 
 #[async_trait]
@@ -71,6 +90,8 @@ pub trait MetadataLookup: Send + Sync {
 
     /// Fetches relation edges for a matched AniList show (to follow `SEQUEL` / `SIDE_STORY`).
     async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError>;
+
+    async fn episodes(&self, id: AnilistId) -> Result<EpisodeCount, LibraryError>;
 }
 
 /// Matches all unlinked, non-manual groups in `groups` against AniList and persists results.
@@ -322,13 +343,7 @@ async fn sequel_of(
     id: AnilistId,
 ) -> Option<RelatedShow> {
     match lookup.relations(id).await {
-        Ok(related) => related.into_iter().find(|show| {
-            show.relation == "SEQUEL"
-                && matches!(
-                    show.format.as_deref(),
-                    Some("TV" | "ONA" | "TV_SHORT") | None
-                )
-        }),
+        Ok(related) => related.into_iter().find(RelatedShow::is_next_season),
         Err(error) => {
             tracing::warn!(group = group.id, %error, "the sequels of a show could not be read");
             None

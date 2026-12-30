@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 22 migrations leave it: 27 tables. Columns that a later migration
+The schema as the 23 migrations leave it: 27 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only three foreign keys
 exist, two in the local library and one of the collections; no table refers to `shows`.
@@ -377,7 +377,8 @@ CREATE TABLE local_files (
   path            TEXT    NOT NULL UNIQUE,
   size_bytes      INTEGER NOT NULL,
   mtime_unix      INTEGER NOT NULL,
-  episode         TEXT,                              -- '1', '13.5'; NULL for a movie or an extra
+  episode         TEXT,                              -- '1', '13.5', within the show the file is linked to; NULL for a movie or an extra
+  file_episode    TEXT,                              -- the number in the file's name, which may run on over the seasons (04)
   episode_sort    REAL    NOT NULL DEFAULT 0,
   kind            TEXT    NOT NULL DEFAULT 'episode', -- 'episode' | 'movie' | 'ova' | 'special' | 'extra'
   variant         TEXT,                              -- 'color', 'v2': several files per episode are allowed (G72)

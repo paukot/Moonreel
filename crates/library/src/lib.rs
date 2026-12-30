@@ -6,6 +6,7 @@
 pub mod error;
 pub mod matcher;
 pub mod parser;
+mod placement;
 pub mod scanner;
 mod title;
 pub mod watcher;
@@ -18,7 +19,7 @@ use moonreel_storage::{Database, LibraryRoot, LocalGroup, MatchStatus};
 use tokio::sync::mpsc;
 
 pub use error::LibraryError;
-pub use matcher::{CandidateShow, MetadataLookup, RelatedShow};
+pub use matcher::{CandidateShow, EpisodeCount, MetadataLookup, RelatedShow};
 pub use parser::{ParsedFile, ParsedFolder, Place, parse_folder_name, parse_video_stem};
 pub use scanner::{ScanPhase, ScanProgress, ScanSummary};
 
@@ -167,6 +168,7 @@ impl LibraryService {
             send_progress(progress, at);
             let (matched, unmatched) =
                 matcher::match_groups(&self.database, lookup, &groups).await?;
+            placement::place_files(&self.database, lookup, root.id).await?;
             total.groups_matched += matched;
             total.groups_unmatched += unmatched;
             at.groups_matched = matched;

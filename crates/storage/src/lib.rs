@@ -48,8 +48,8 @@ pub use library::{
     LibraryStatus, ListedEntry, Marked, sorted,
 };
 pub use local_library::{
-    FolderShare, GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMakeup,
-    LocalMediaFile, MatchStatus, MediaFileKind, NewLocalGroup, NewLocalMediaFile,
+    FileBeyondShow, FolderShare, GroupKind, LibraryRoot, LocalAvailability, LocalGroup,
+    LocalMakeup, LocalMediaFile, MatchStatus, MediaFileKind, NewLocalGroup, NewLocalMediaFile,
 };
 pub use notifications::{Notice, StoredNotification};
 pub use outbox::{OutboxAction, OutboxRow, PullState};

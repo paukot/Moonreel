@@ -97,7 +97,12 @@ pub struct LocalMediaFile {
     pub path: String,
     pub size_bytes: u64,
     pub mtime_unix: i64,
+    /// The number within the show the file is linked to.
     pub episode: Option<EpisodeNumber>,
+    /// The number in the file's name, which may run on over the seasons.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub file_episode: Option<EpisodeNumber>,
     pub episode_sort: f64,
     pub kind: MediaFileKind,
     pub variant: Option<String>,
@@ -117,6 +122,7 @@ pub struct NewLocalMediaFile {
     pub path: String,
     pub size_bytes: u64,
     pub mtime_unix: i64,
+    /// The number in the file's name.
     pub episode: Option<EpisodeNumber>,
     pub kind: MediaFileKind,
     pub variant: Option<String>,
@@ -125,6 +131,17 @@ pub struct NewLocalMediaFile {
     pub audio_tags: Option<String>,
     pub video_codec: Option<String>,
     pub release_group: Option<String>,
+}
+
+/// A file with a higher number than the show it is linked to has episodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileBeyondShow {
+    pub id: i64,
+    pub group_id: i64,
+    pub group_kind: GroupKind,
+    pub anilist_id: AnilistId,
+    pub episode: u32,
+    pub episodes_total: u32,
 }
 
 /// Summary of what is locally available for a given AniList show.
@@ -208,6 +225,7 @@ struct FileRow {
     size_bytes: i64,
     mtime_unix: i64,
     episode: Option<String>,
+    file_episode: Option<String>,
     episode_sort: f64,
     kind: MediaFileKind,
     variant: Option<String>,
@@ -233,6 +251,7 @@ impl From<FileRow> for LocalMediaFile {
             size_bytes: u64::try_from(row.size_bytes).unwrap_or(0),
             mtime_unix: row.mtime_unix,
             episode: row.episode.map(EpisodeNumber),
+            file_episode: row.file_episode.map(EpisodeNumber),
             episode_sort: row.episode_sort,
             kind: row.kind,
             variant: row.variant,
@@ -245,6 +264,16 @@ impl From<FileRow> for LocalMediaFile {
             added_at: row.added_at,
         }
     }
+}
+
+/// Whether a file that is stored already stays linked as it is: nothing changed of what its
+/// link was made from.
+macro_rules! keeps_place {
+    () => {
+        "local_files.anilist_id IS NOT NULL
+         AND local_files.group_id = excluded.group_id
+         AND local_files.file_episode IS excluded.file_episode"
+    };
 }
 
 impl Database {
@@ -373,6 +402,11 @@ impl Database {
         let writer = self.writer()?;
         let mut tx = writer.begin().await?;
         let id_val = anilist_id.map(|id| i64::from(id.0));
+        let before: Option<Option<i64>> =
+            sqlx::query_scalar("SELECT anilist_id FROM local_groups WHERE id = ?")
+                .bind(group_id)
+                .fetch_optional(&mut *tx)
+                .await?;
         let updated = sqlx::query(
             "UPDATE local_groups
              SET anilist_id = ?, match_status = ?, confidence = ?, manual = ?, updated_at = ?
@@ -390,12 +424,98 @@ impl Database {
         if updated.rows_affected() == 0 {
             return Ok(());
         }
-        sqlx::query("UPDATE local_files SET anilist_id = ? WHERE group_id = ?")
-            .bind(id_val)
-            .bind(group_id)
-            .execute(&mut *tx)
-            .await?;
+        // The same show found again leaves the files where they were placed.
+        let all_files = manual || before != Some(id_val);
+        sqlx::query(
+            "UPDATE local_files
+             SET anilist_id = ?, episode = file_episode,
+                 episode_sort = coalesce(CAST(file_episode AS REAL), 0)
+             WHERE group_id = ? AND (? OR anilist_id IS NULL)",
+        )
+        .bind(id_val)
+        .bind(group_id)
+        .bind(all_files)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// Makes a match that was not made by hand one to check.
+    pub async fn doubt_group_match(&self, group_id: i64) -> Result<(), StorageError> {
+        sqlx::query(
+            "UPDATE local_groups SET match_status = 'needs_review'
+             WHERE id = ? AND match_status = 'matched' AND NOT manual",
+        )
+        .bind(group_id)
+        .execute(self.writer()?)
+        .await?;
+        Ok(())
+    }
+
+    /// The files of a library folder with a whole number above the count of the show their
+    /// group is linked to, where that was not done by hand.
+    ///
+    /// A folder of a later season counts from 1 in some releases and from the first season in
+    /// others. Only a file within the count tells which, so without one it is left out.
+    pub async fn local_files_beyond_show(
+        &self,
+        root_id: i64,
+    ) -> Result<Vec<FileBeyondShow>, StorageError> {
+        let rows: Vec<(i64, i64, GroupKind, u32, u32, u32)> = sqlx::query_as(
+            "SELECT f.id, g.id, g.inferred_kind, s.anilist_id,
+                    CAST(f.file_episode AS INTEGER), s.episodes_total
+             FROM local_files AS f
+             JOIN local_groups AS g ON g.id = f.group_id
+             JOIN shows AS s ON s.anilist_id = g.anilist_id
+             WHERE g.root_id = ? AND NOT g.manual AND NOT f.missing
+               AND f.anilist_id = g.anilist_id
+               AND f.kind NOT IN ('extra', 'movie')
+               AND (f.kind = 'episode' OR g.inferred_kind <> 'series')
+               AND f.file_episode NOT LIKE '%.%'
+               AND CAST(f.file_episode AS INTEGER) > s.episodes_total
+               AND (coalesce(g.parsed_season, 1) <= 1 OR EXISTS (
+                 SELECT 1 FROM local_files AS other
+                 WHERE other.group_id = g.id AND other.kind = 'episode'
+                   AND CAST(other.file_episode AS REAL) <= s.episodes_total))
+             ORDER BY f.id",
+        )
+        .bind(root_id)
+        .fetch_all(self.reader())
+        .await?;
+        let files = rows.into_iter().map(
+            |(id, group_id, group_kind, anilist_id, episode, episodes_total)| FileBeyondShow {
+                id,
+                group_id,
+                group_kind,
+                anilist_id: AnilistId(anilist_id),
+                episode,
+                episodes_total,
+            },
+        );
+        Ok(files.collect())
+    }
+
+    /// Links one file to another show than its group, as that episode of it. Nothing happens
+    /// when the group was matched otherwise meanwhile.
+    pub async fn place_local_file(
+        &self,
+        file: &FileBeyondShow,
+        anilist_id: AnilistId,
+        episode: &EpisodeNumber,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "UPDATE local_files SET anilist_id = ?, episode = ?, episode_sort = ?
+             WHERE id = ? AND anilist_id = ?
+               AND NOT (SELECT manual FROM local_groups WHERE id = group_id)",
+        )
+        .bind(anilist_id.0)
+        .bind(&episode.0)
+        .bind(episode.sort_value())
+        .bind(file.id)
+        .bind(file.anilist_id.0)
+        .execute(self.writer()?)
+        .await?;
         Ok(())
     }
 
@@ -430,19 +550,27 @@ impl Database {
         let episode_text = file.episode.as_ref().map(|ep| ep.0.as_str());
         let episode_sort = file.episode.as_ref().map_or(0.0, EpisodeNumber::sort_value);
         let size = i64::try_from(file.size_bytes).unwrap_or(i64::MAX);
-        let row = sqlx::query_as::<_, FileRow>(
+        let row = sqlx::query_as::<_, FileRow>(concat!(
             "INSERT INTO local_files
-               (group_id, anilist_id, path, size_bytes, mtime_unix, episode, episode_sort,
-                kind, variant, sidecar_path, resolution, audio_tags, video_codec,
+               (group_id, anilist_id, path, size_bytes, mtime_unix, file_episode, episode,
+                episode_sort, kind, variant, sidecar_path, resolution, audio_tags, video_codec,
                 release_group, missing, added_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
              ON CONFLICT (path) DO UPDATE SET
+               anilist_id = iif(",
+            keeps_place!(),
+            ", local_files.anilist_id, excluded.anilist_id),
                group_id = excluded.group_id,
-               anilist_id = COALESCE(local_files.anilist_id, excluded.anilist_id),
                size_bytes = excluded.size_bytes,
                mtime_unix = excluded.mtime_unix,
-               episode = excluded.episode,
-               episode_sort = excluded.episode_sort,
+               file_episode = excluded.file_episode,
+               episode = iif(",
+            keeps_place!(),
+            ", local_files.episode, excluded.episode),
+               episode_sort =
+                 iif(",
+            keeps_place!(),
+            ", local_files.episode_sort, excluded.episode_sort),
                kind = excluded.kind,
                variant = excluded.variant,
                sidecar_path = excluded.sidecar_path,
@@ -452,12 +580,13 @@ impl Database {
                release_group = excluded.release_group,
                missing = 0
              RETURNING *",
-        )
+        ))
         .bind(file.group_id)
         .bind(file.anilist_id.map(|id| i64::from(id.0)))
         .bind(&file.path)
         .bind(size)
         .bind(file.mtime_unix)
+        .bind(episode_text)
         .bind(episode_text)
         .bind(episode_sort)
         .bind(file.kind)
@@ -479,7 +608,7 @@ impl Database {
     ) -> Result<Vec<LocalMediaFile>, StorageError> {
         let rows = sqlx::query_as::<_, FileRow>(
             "SELECT f.id, f.group_id, f.anilist_id, f.path, f.size_bytes, f.mtime_unix,
-                    f.episode, f.episode_sort, f.kind, f.variant, f.sidecar_path,
+                    f.episode, f.file_episode, f.episode_sort, f.kind, f.variant, f.sidecar_path,
                     f.resolution, f.audio_tags, f.video_codec, f.release_group,
                     f.missing, f.added_at
              FROM local_files f

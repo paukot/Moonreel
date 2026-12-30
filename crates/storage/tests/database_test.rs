@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
+use moonreel_common::ids::EpisodeNumber;
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
 use moonreel_storage::{Database, StorageError};
 use serde_json::json;
@@ -157,4 +158,36 @@ async fn a_folder_that_is_not_there_is_an_io_error() {
     let error = CommandError::from(error);
     assert_eq!(error.code, "storage.io");
     assert!(error.retryable);
+}
+
+#[tokio::test]
+async fn the_number_in_a_file_name_is_kept_from_version_22_on() {
+    let (_folder, file) = folder();
+    Database::open(&file).await.unwrap().close().await;
+    let mut connection = plain_connection(&file).await;
+    // Version 23 adds one column and nothing else.
+    sqlx::raw_sql(
+        "ALTER TABLE local_files DROP COLUMN file_episode;
+         INSERT INTO library_roots (id, path, label) VALUES (1, '/anime', 'Anime');
+         INSERT INTO local_groups (id, root_id, rel_path, parsed_title, inferred_kind, updated_at)
+           VALUES (1, 1, 'Show', 'Show', 'series', 1);
+         INSERT INTO local_files (group_id, path, size_bytes, mtime_unix, episode, episode_sort,
+                                  kind, added_at)
+           VALUES (1, '/anime/Show/13.5.mkv', 1, 1, '13.5', 13.5, 'special', 1),
+                  (1, '/anime/Show/film.mkv', 1, 1, NULL, 0, 'movie', 1);
+         PRAGMA user_version = 22;",
+    )
+    .execute(&mut connection)
+    .await
+    .unwrap();
+    connection.close().await.unwrap();
+
+    let database = Database::open(&file).await.unwrap();
+    let files = database.local_files_for_root(1).await.unwrap();
+    let numbers: Vec<_> = files
+        .iter()
+        .map(|file| (file.episode.clone(), file.file_episode.clone()))
+        .collect();
+    let half = Some(EpisodeNumber("13.5".into()));
+    assert_eq!(numbers, [(half.clone(), half), (None, None)]);
 }

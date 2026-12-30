@@ -7,7 +7,8 @@ use std::fs;
 use async_trait::async_trait;
 use moonreel_common::ids::AnilistId;
 use moonreel_library::{
-    CandidateShow, LibraryError, LibraryService, MetadataLookup, RelatedShow, ScanPhase,
+    CandidateShow, EpisodeCount, LibraryError, LibraryService, MetadataLookup, RelatedShow,
+    ScanPhase,
 };
 use moonreel_storage::{Database, MatchStatus, MediaFileKind};
 use tempfile::TempDir;
@@ -50,6 +51,10 @@ impl MetadataLookup for FakeLookup {
             }
         }
         Ok(out)
+    }
+
+    async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+        Ok(EpisodeCount::Unknown)
     }
 
     async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
@@ -290,6 +295,10 @@ async fn season_2_follows_sequel_even_when_season_1_title_contains_year_2024() {
                 .collect())
         }
 
+        async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+            Ok(EpisodeCount::Unknown)
+        }
+
         async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
             if id == AnilistId(5001) {
                 Ok(vec![RelatedShow {
@@ -334,6 +343,10 @@ impl MetadataLookup for NoSequels {
         titles: &[String],
     ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
         Ok(titles.iter().map(|_| vec![starlight(&[])]).collect())
+    }
+
+    async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+        Ok(EpisodeCount::Unknown)
     }
 
     async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
@@ -413,6 +426,10 @@ async fn a_part_that_anilist_calls_otherwise_is_found_from_the_plain_title() {
                 .collect())
         }
 
+        async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+            Ok(EpisodeCount::Unknown)
+        }
+
         async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
             assert_eq!(id, AnilistId(145665));
             Ok(vec![RelatedShow {
@@ -452,6 +469,10 @@ async fn a_synonym_that_names_the_season_is_not_followed_further() {
             Ok(titles.iter().map(|_| vec![season_2.clone()]).collect())
         }
 
+        async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+            Ok(EpisodeCount::Unknown)
+        }
+
         async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
             Ok(vec![RelatedShow {
                 anilist_id: AnilistId(5003),
@@ -480,6 +501,10 @@ async fn a_lookup_that_fails_leaves_no_folder_out() {
             _titles: &[String],
         ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
             Err(LibraryError::Lookup("offline".into()))
+        }
+
+        async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+            Ok(EpisodeCount::Unknown)
         }
 
         async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
@@ -516,6 +541,10 @@ async fn a_match_made_by_hand_during_a_scan_stays() {
         ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
             self.0.set_manual_match(self.1, Some(AnilistId(7))).await?;
             Ok(titles.iter().map(|_| vec![starlight(&[])]).collect())
+        }
+
+        async fn episodes(&self, _id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+            Ok(EpisodeCount::Unknown)
         }
 
         async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {

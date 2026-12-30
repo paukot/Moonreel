@@ -9,8 +9,10 @@ use std::fs;
 
 use async_trait::async_trait;
 use moonreel_common::ids::AnilistId;
-use moonreel_library::{CandidateShow, LibraryError, LibraryService, MetadataLookup, RelatedShow};
-use moonreel_storage::{Database, GroupKind, LocalGroup, MatchStatus, NewLocalGroup};
+use moonreel_library::{
+    CandidateShow, EpisodeCount, LibraryError, LibraryService, MetadataLookup, RelatedShow,
+};
+use moonreel_storage::{Database, GroupKind, LocalGroup, MatchStatus, NewLocalGroup, ShowData};
 use tempfile::TempDir;
 
 /// One entry of AniList: ID, format, status, episodes, the titles, and the ID of its sequel.
@@ -102,6 +104,16 @@ impl MetadataLookup for AniList {
             .collect()
         };
         Ok(titles.iter().map(found).collect())
+    }
+
+    async fn episodes(&self, id: AnilistId) -> Result<EpisodeCount, LibraryError> {
+        let (_, _, status, count, ..) = entry(id);
+        Ok(match (*status, *count) {
+            (COMING, _) => EpisodeCount::Unknown,
+            (_, Some(count)) => EpisodeCount::Known(count),
+            ("RELEASING", None) => EpisodeCount::Open,
+            _ => EpisodeCount::Unknown,
+        })
     }
 
     async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
@@ -354,4 +366,155 @@ async fn each_release_is_matched_with_its_own_season() {
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Keeps the shows as the app does with every answer of AniList.
+async fn keep_shows(db: &Database) {
+    let shows: Vec<ShowData> = ANILIST
+        .iter()
+        .map(|(id, format, status, episodes, titles, _)| ShowData {
+            anilist_id: AnilistId(*id),
+            title_romaji: Some(titles[0].into()),
+            format: Some((*format).into()),
+            status: Some((*status).into()),
+            episodes_total: *episodes,
+            mal_id: None,
+            title_english: None,
+            title_native: None,
+            synonyms: vec![],
+            duration_min: None,
+            season: None,
+            season_year: None,
+            start_date: None,
+            end_date: None,
+            genres: vec![],
+            score: None,
+            synopsis: None,
+            cover_url: None,
+            cover_url_extra_large: None,
+            cover_color: None,
+            banner_url: None,
+            next_airing_episode: None,
+            next_airing_at: None,
+            relations: vec![],
+            extra: Default::default(),
+        })
+        .collect();
+    db.put_listed_shows(&shows, 1).await.unwrap();
+}
+
+/// The show and episode that each file is linked to, by the name of the file.
+async fn places_of(db: &Database) -> BTreeMap<String, (Option<u32>, String)> {
+    let root = db.library_roots().await.unwrap()[0].id;
+    let files = db.local_files_for_root(root).await.unwrap();
+    files
+        .into_iter()
+        .map(|file| {
+            let name = file.path.rsplit('/').next().unwrap().to_owned();
+            let episode = file.episode.map(|number| number.0).unwrap_or_default();
+            (name, (file.anilist_id.map(|id| id.0), episode))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_number_that_runs_on_is_placed_in_its_own_season() {
+    let trix = |season: u32, episode: u32| {
+        format!(
+            "[Trix] Shingeki no Kyojin - AV1/Season {season}/\
+             [Trix] Shingeki no Kyojin S0{season}E{episode:02} (BD 1080p AV1).mkv"
+        )
+    };
+    let mut files: Vec<String> = [(1, 25), (2, 12), (3, 22), (4, 30)]
+        .iter()
+        .flat_map(|(season, last)| (1..=*last).map(|episode| trix(*season, episode)))
+        .collect();
+    files.extend(
+        [
+            "[SubsPlease] Kusuriya no Hitorigoto - 60 (1080p) [15C3E967].mkv",
+            "[SubsPlease] Kusuriya no Hitorigoto - 61 (1080p) [15C3E968].mkv",
+            "[Erai-raws] Kusuriya no Hitorigoto 3rd Season - 03 [1080p][A08588DE].mkv",
+            "[Erai-raws] Kusuriya no Hitorigoto 2nd Season - 30 [1080p][A08588DF].mkv",
+            "[SubsPlease] Black Clover - 177 (1080p) [A3E35911].mkv",
+            "[SubsPlease] Black Clover - 170 (1080p) [A3E35912].mkv",
+            "[SubsPlease] Dragon Ball Super - Beerus - 12 (1080p) [85F00880].mkv",
+            "[Reaktor] Fullmetal Alchemist Brotherhood/OVA/FMA OVA - E1.mkv",
+        ]
+        .map(String::from),
+    );
+    let (_tmp, db, service) = library_of(&files).await;
+    keep_shows(&db).await;
+    service.scan_all(Some(&AniList), None).await.unwrap();
+
+    let expected = [
+        (files[0].as_str(), 16498, "1"),
+        (&trix(2, 12), 20958, "12"),
+        (&trix(3, 12), 99147, "12"),
+        (&trix(3, 13), 104578, "1"),
+        (&trix(3, 22), 104578, "10"),
+        (&trix(4, 16), 110277, "16"),
+        (&trix(4, 17), 131681, "1"),
+        (&trix(4, 28), 131681, "12"),
+        (&trix(4, 29), 146984, "1"),
+        (&trix(4, 30), 162314, "1"),
+        (&files[89], 195516, "12"),
+        // The next part has not aired, so nothing is known to have episode 61.
+        (&files[90], 161645, "61"),
+        (&files[91], 195516, "3"),
+        // Counted from the first season or from this one: nothing here tells.
+        (&files[92], 176301, "30"),
+        (&files[93], 195604, "7"),
+        (&files[94], 97940, "170"),
+        (&files[95], 206814, "12"),
+        (&files[96], 6421, "1"),
+    ];
+    let places = places_of(&db).await;
+    for (path, show, episode) in expected {
+        let name = path.rsplit('/').next().unwrap();
+        assert_eq!(places[name], (Some(show), episode.to_owned()), "{name}");
+    }
+
+    let again = service.scan_all(Some(&AniList), None).await.unwrap();
+    assert_eq!(again.files_added_or_updated, 0);
+    assert_eq!(places_of(&db).await, places);
+
+    // A download that goes on changes a file, and not where it belongs.
+    let root = db.library_roots().await.unwrap()[0].path.clone();
+    fs::write(format!("{root}/{}", files[93]), b"more").unwrap();
+    let changed = service.scan_all(None, None).await.unwrap();
+    assert_eq!(changed.files_added_or_updated, 1);
+    assert_eq!(places_of(&db).await, places);
+}
+
+#[tokio::test]
+async fn a_match_by_hand_takes_the_numbers_of_the_files() {
+    let file = "[SubsPlease] Black Clover - 177 (1080p) [A3E35911].mkv";
+    let (_tmp, db, service) = library_of(&[file.into()]).await;
+    keep_shows(&db).await;
+    service.scan_all(Some(&AniList), None).await.unwrap();
+    assert_eq!(places_of(&db).await[file], (Some(195604), "7".into()));
+
+    let group = groups_of(&db).await[file].id;
+    for _ in 0..2 {
+        service
+            .set_manual_match(group, Some(AnilistId(97940)))
+            .await
+            .unwrap();
+        service.scan_all(Some(&AniList), None).await.unwrap();
+        assert_eq!(places_of(&db).await[file], (Some(97940), "177".into()));
+    }
+}
+
+#[tokio::test]
+async fn specials_that_are_more_than_their_show_has_are_to_check() {
+    let folder = "[Reaktor] Fullmetal Alchemist Brotherhood/OVA";
+    let files = [1, 9].map(|number| format!("{folder}/FMA OVA - E{number}.mkv"));
+    let (_tmp, db, service) = library_of(&files).await;
+    keep_shows(&db).await;
+    service.scan_all(Some(&AniList), None).await.unwrap();
+    let group = &groups_of(&db).await[folder];
+    assert_eq!(
+        (group.match_status, group.anilist_id),
+        (MatchStatus::NeedsReview, Some(AnilistId(6421)))
+    );
 }

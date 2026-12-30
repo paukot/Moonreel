@@ -139,7 +139,7 @@ pub async fn scan_root(
                     && old.mtime_unix == file.mtime_unix
                     && !old.missing
                     && old.sidecar_path == current_sidecar
-                    && old.episode == parsed.episode
+                    && old.file_episode == parsed.episode
                     && old.kind == parsed.kind
             }) {
                 continue;
