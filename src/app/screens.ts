@@ -63,6 +63,11 @@ export const SHELL_SCREENS: readonly Screen[] = [
     load: async () => (await import('../screens/history/HistoryScreen')).HistoryScreen,
   },
   {
+    path: '/notifications',
+    words: [],
+    load: async () => (await import('../screens/notifications/NotificationsScreen')).NotificationsScreen,
+  },
+  {
     path: '/stats',
     words: ['stats'],
     load: async () => (await import('../screens/stats/StatsScreen')).StatsScreen,

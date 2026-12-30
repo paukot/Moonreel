@@ -5,8 +5,9 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
-import { notificationsFixture } from '../../api/mocks/notifications';
+import { manyNoticesFixture, notificationsFixture } from '../../api/mocks/notifications';
 import { scenario } from '../../api/mocks/scenarios';
+import { accountFixture, noticesFixture, trackersMock } from '../../api/mocks/trackers';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -81,4 +82,33 @@ it('follows the host, and says so where there is nothing', async () => {
 
   await user.click(await screen.findByRole('button', { name: 'Notifications' }));
   expect(await screen.findByText(/^Nothing new\./)).toBeTruthy();
+});
+
+it.each([
+  ['the 10 newest without an account', 45, undefined, 10, 0],
+  ['half of each kind', 45, 30, 5, 5],
+  ['more of its own where AniList has few', 45, 2, 8, 2],
+  ['more of AniList where it has few of its own', 1, 30, 1, 9],
+])('lists %s', async (_, own, theirs, shownHere, shownThere) => {
+  const notices = Array.from({ length: theirs ?? 0 }, (_, at) => ({ ...noticesFixture()[0]!, id: at }));
+  const accounts = theirs === undefined ? [] : [accountFixture('anilist')];
+  const { user } = await open({
+    ...trackersMock({ accounts, notices }),
+    notifications_list: () => manyNoticesFixture(own),
+  });
+  await user.click(bell());
+  if (theirs !== undefined) {
+    const there = await screen.findByRole('list', { name: 'AniList' });
+    await waitFor(() => expect(within(there).getAllByRole('button')).toHaveLength(shownThere));
+  }
+  await waitFor(async () => expect(within(await list()).getAllByRole('button')).toHaveLength(shownHere));
+});
+
+it('leads to the page with all of them', async () => {
+  const { user, router } = await open({ notifications_list: () => manyNoticesFixture(45) });
+  await user.click(bell());
+  await list();
+  await user.click(screen.getByRole('button', { name: 'Show all' }));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/notifications'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });

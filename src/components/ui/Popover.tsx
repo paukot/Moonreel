@@ -7,6 +7,7 @@ export function Popover({
   trigger,
   label,
   children,
+  foot,
   side = 'top',
   open,
   onOpenChange,
@@ -14,6 +15,8 @@ export function Popover({
   trigger: ReactElement;
   label: string;
   children: ReactNode;
+  /** Stays below what scrolls. */
+  foot?: ReactNode;
   side?: 'top' | 'bottom';
   /** With `onOpenChange`, for one that something else closes too. */
   open?: boolean;
@@ -30,6 +33,7 @@ export function Popover({
           >
             {/* Scrolls inside the box, which would fade at its edges itself. */}
             <div className="flex min-h-0 fade-edges flex-col gap-3 overflow-y-auto p-4">{children}</div>
+            {foot && <div className="flex shrink-0 flex-col p-4 pt-2">{foot}</div>}
           </BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>

@@ -53,6 +53,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/studio/:id`, `/staff/:id`, `/character/:id` | A studio, a person, a character, by AniList's number | |
 | `/watchlist` | My List | My List |
 | `/history` | History | History |
+| `/notifications` | All notifications | "Show all" under the bell |
 | `/stats` | Statistics | A button on History |
 | `/profile` | Profile | The menu at the end, with an account |
 | `/settings/:page?` | Settings | The menu at the end |
@@ -95,17 +96,20 @@ account the menu begins with [Profile](#profile), and its button carries the pic
 account, else the first letter of the name. While a
 list is syncing, its button carries a small turning mark.
 
-**The bell** carries the number of unread notifications, "9+" from ten on, and opens the list of them,
-the newest first ([08](08-metadata-and-trackers.md#airing-and-notifications)). A row says what
+**The bell** carries the number of unread notifications, "9+" from ten on, and opens a list of the
+10 newest ([08](08-metadata-and-trackers.md#airing-and-notifications)). A row says what
 happened and when. A click marks it as read and goes to the show, or to where something can be done:
 Settings for a conflict, a sign-in or an update, My Library for files of several shows. "Mark all as
 read" leaves the list open. Opening the list alone marks nothing. Empty: "Nothing new." and what
 comes here.
 
-With an AniList account the number on the bell counts what is unread there too, and the 30 newest
-of AniList's own notifications stand below, under "AniList": an episode, a show that was added to a
+With an AniList account the number on the bell counts what is unread there too, and AniList's own
+notifications stand below, under "AniList": an episode, a show that was added to a
 series of the list, a changed entry, a follower, a like. They are asked for when the bell opens, and
-AniList takes them for read by that. A row opens the show, or the page at AniList.
+AniList takes them for read by that. A row opens the show, or the page at AniList. The 10 rows are then
+shared, five for each, and a list with fewer leaves its room to the other.
+
+"Show all" leads to [the page with all of them](#notifications).
 
 The bar is clear over the picture at the top of Home and of a show, and solid everywhere
 else, and as soon as the page has scrolled. By the
@@ -708,6 +712,20 @@ under headings for each day: "Today", "Yesterday", then the date.
 
 States: skeleton rows; error box with "Retry"; "Episodes you watch appear here." with
 "Search".
+
+## Notifications
+
+`/notifications`. Everything the [bell](#the-shell) lists the newest of, 20 rows on a page, with the page
+numbers below. With an AniList account there are two tabs, "Moonreel" and "AniList"; AniList's are
+asked for when that tab opens. The tab and the page are in the address (`tab`, `page`), so Back
+returns to them, and a page beyond the last shows the last.
+
+- Moonreel keeps its own for 90 days, at most 200 (`notifications_list`). "Mark all as read" is there
+  while one is unread.
+- Of AniList's there are the 30 newest (`trackers_notifications`). "Open on AniList" leads to the rest.
+- The rows do what they do under the bell.
+
+States: skeleton rows; error box with "Retry"; what comes here, and "Nothing new on AniList.".
 
 ## Statistics
 

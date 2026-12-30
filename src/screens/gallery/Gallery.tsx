@@ -27,6 +27,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
 import { Menu, MenuItem, MenuLink, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { Pagination } from '../../components/ui/Pagination';
 import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { RadioGroup } from '../../components/ui/RadioGroup';
@@ -178,6 +179,7 @@ export function Gallery() {
   const [asked, setAsked] = useState(false);
   const [status, setStatus] = useState<LibraryStatus | undefined>('watching');
   const [tab, setTab] = useState('one');
+  const [page, setPage] = useState(6);
   const [typed, setTyped] = useState('');
   const [palette, setPalette] = useState(false);
   const [stretch, setStretch] = useState<[number, number]>([20, 60]);
@@ -439,6 +441,11 @@ export function Gallery() {
           <Checkbox label={data.title} checked={ticked} onChange={setTicked} />
           <p>{data.sentence}</p>
         </Popover>
+      </Section>
+
+      <Section name="Pagination">
+        <Pagination label={data.short} page={page} pages={12} onPage={setPage} />
+        <Pagination label={data.badge} page={Math.min(page, 3)} pages={3} onPage={setPage} />
       </Section>
 
       <Section name="Load error, resume prompt">

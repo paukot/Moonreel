@@ -6,6 +6,8 @@
   "a11y.watch_progress": "Name of the bar that shows how much of an episode was watched.",
   "nav.notifications.conflict": "The list on this computer and the one at the tracker disagree about a show, whose name stands above.",
   "nav.notifications.more_than": "On the bell, when there are more unread ones than it counts: 9+.",
+  "nav.notifications.kinds": "For a screen reader: the name of the two tabs, Moonreel and AniList.",
+  "nav.notifications.own": "The name of the app, on the tab of the notifications of this computer.",
   "stats.less": "Before the shades of the days of a year, which end with \"More\".",
   "common.search_placeholder": "Inside the empty search field.",
   "common.host.mpv.next_countdown": "Drawn over the video by the player. {{seconds}} counts down to 1, and {{key}} is the name of a key, such as ESC.",

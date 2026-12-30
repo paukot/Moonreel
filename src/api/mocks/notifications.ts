@@ -27,6 +27,16 @@ export function notificationsFixture(): NotificationItem[] {
   }));
 }
 
+/** More than there is room for under the bell, the newest first. */
+export const manyNoticesFixture = (length: number): NotificationItem[] =>
+  Array.from({ length }, (_, at) => ({
+    id: length - at,
+    notice: { kind: 'aired', episode: length - at },
+    show: homeShowFixture(31),
+    created_at: Math.floor(Date.now() / 1000) - at * HOUR_S,
+    read: at > 2,
+  }));
+
 export function notificationsMock() {
   let list = notificationsFixture();
   const unread = () => list.filter((one) => !one.read).length;
