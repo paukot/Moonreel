@@ -284,6 +284,11 @@ impl EmbeddedMpv {
             })
             .map_err(|err| PortError(format!("libmpv initialization failed: {err}")))?,
         );
+        // libmpv hands out a frame 50 ms early and holds whoever draws it until its time. Here that
+        // is GTK's main thread, which every click and key goes through: at 24 frames a second it
+        // would do nothing but wait. Set after the start, so that an `mpv.conf` does not bring it back.
+        mpv.set_property("video-timing-offset", 0.0)
+            .map_err(|err| PortError(format!("libmpv refused the frame timing: {err}")))?;
 
         let began_with = OF_A_SESSION
             .into_iter()
@@ -918,3 +923,6 @@ impl PlayerPort for EmbeddedMpv {
         }
     }
 }
+
+#[cfg(test)]
+mod timing_test;

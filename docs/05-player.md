@@ -464,6 +464,11 @@ host rebuilds the window's widgets once, when the window is made
   counts as a back end that did not start, so the next one is tried.
 - libmpv says when a frame is ready; the host then queues one redraw of the GL area on
   GTK's main thread. A second notice before that redraw adds nothing.
+- Drawing a frame never waits. By default libmpv hands a frame out 50 ms early and blocks
+  whoever draws it until its time, which at 24 frames a second is GTK's main thread all the
+  time: the page could not take a click or a key while something played. So
+  `video-timing-offset` is 0, set after the start so that no `mpv.conf` changes it, and a
+  frame is drawn when it is due.
 - OpenGL functions are looked up through EGL or GLX, by the display in use, and then in
   the GL libraries directly.
 - `LC_NUMERIC` is set to `C` before anything else and again where GTK may have changed

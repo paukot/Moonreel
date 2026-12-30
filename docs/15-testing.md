@@ -70,7 +70,8 @@ The matcher has no test of its own: it is reached through the scanner's.
 - **Errors:** every error of the crate is a row of
   [10](10-errors-and-recovery.md#catalogue) (`error_test.rs`).
 - **The player in the window** (`embedded_test.rs`): four tests with a made-up surface.
-  Two of them start a real libmpv, so the tests need `libmpv` on the machine. Drawing,
+  Two of them start a real libmpv, so the tests need `libmpv` on the machine. That a frame
+  does not hold up the thread that draws it is `src/embedded/timing_test.rs`. Drawing,
   transparency, resizing and full screen are tried by hand (release checklist).
 - **The media controls of the desktop** (`media_controls_test.rs`).
 - **Real mpv**, by hand: `cargo nextest run -p moonreel-player --all-features --run-ignored only`
