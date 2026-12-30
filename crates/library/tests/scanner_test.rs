@@ -11,7 +11,7 @@ use moonreel_library::{
     CandidateShow, EpisodeCount, LibraryError, LibraryService, MetadataLookup, RelatedShow,
     ScanPhase,
 };
-use moonreel_storage::{Database, MatchStatus, MediaFileKind, NewLocalGroup};
+use moonreel_storage::{Database, GroupKind, MatchStatus, MediaFileKind, NewLocalGroup};
 use tempfile::TempDir;
 
 struct FakeLookup;
@@ -725,4 +725,28 @@ async fn a_folder_without_files_is_not_listed_as_unmatched() {
     assert!(service.unmatched_groups().await.unwrap().is_empty());
     // Its row stays: a drive that comes back finds its match.
     assert!(db.local_group(group).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_folder_that_is_as_it_was_is_not_written() {
+    let dir = TempDir::new().unwrap();
+    let db = Database::open(&dir.path().join("moonreel.db"))
+        .await
+        .unwrap();
+    let root = db.add_library_root("/anime", "anime").await.unwrap();
+    let mut group = NewLocalGroup {
+        root_id: root.id,
+        rel_path: "Show S01".to_owned(),
+        parsed_title: "Show".to_owned(),
+        parsed_season: Some(1),
+        parsed_part: None,
+        parsed_year: None,
+        inferred_kind: GroupKind::Series,
+    };
+    let first = db.upsert_local_group(&group, 1).await.unwrap();
+    assert_eq!(db.upsert_local_group(&group, 2).await.unwrap(), first);
+
+    group.parsed_season = None;
+    let changed = db.upsert_local_group(&group, 3).await.unwrap();
+    assert_eq!((changed.id, changed.updated_at), (first.id, 3));
 }

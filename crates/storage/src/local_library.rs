@@ -395,6 +395,26 @@ impl Database {
         group: &NewLocalGroup,
         now: i64,
     ) -> Result<LocalGroup, StorageError> {
+        // Every scan comes here with every folder, and nearly all are as they were: a scan must
+        // not write to the disk for those.
+        let same = sqlx::query_as::<_, GroupRow>(
+            "SELECT * FROM local_groups
+             WHERE root_id = ? AND rel_path = ?
+               AND (parsed_title, parsed_season, parsed_part, parsed_year, inferred_kind)
+                 IS (?, ?, ?, ?, ?)",
+        )
+        .bind(group.root_id)
+        .bind(&group.rel_path)
+        .bind(&group.parsed_title)
+        .bind(group.parsed_season.map(i64::from))
+        .bind(group.parsed_part.map(i64::from))
+        .bind(group.parsed_year.map(i64::from))
+        .bind(group.inferred_kind)
+        .fetch_optional(self.reader())
+        .await?;
+        if let Some(row) = same {
+            return Ok(row.into());
+        }
         let writer = self.writer()?;
         let row = sqlx::query_as::<_, GroupRow>(
             "INSERT INTO local_groups

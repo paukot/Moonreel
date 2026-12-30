@@ -3,4 +3,4 @@
 /**
  * Summary returned when a scan completes.
  */
-export type ScanSummary = { roots_scanned: number, files_found: number, files_added_or_updated: number, files_marked_missing: number, groups_total: number, groups_matched: number, groups_unmatched: number, };
+export type ScanSummary = { roots_scanned: number, files_found: number, files_added: number, files_added_or_updated: number, files_marked_missing: number, groups_total: number, groups_matched: number, groups_unmatched: number, };

@@ -164,6 +164,7 @@ impl LibraryService {
         let (groups, found) = scanner::scan_root(&self.database, root).await?;
         total.roots_scanned += found.roots_scanned;
         total.files_found += found.files_found;
+        total.files_added += found.files_added;
         total.files_added_or_updated += found.files_added_or_updated;
         total.files_marked_missing += found.files_marked_missing;
         total.groups_total += found.groups_total;

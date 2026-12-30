@@ -41,7 +41,7 @@ While it runs, the host sends `moonreel://library/scan-progress` with the folder
 phase (`walking`, `matching`, `done`) and the counts. When a scan added, changed or lost a file, or matched a group, the
 host sends `moonreel://library/changed` and the page reads its lists again.
 
-When a scan that started by itself found new or changed files and
+When a scan that started by itself found new files and
 `notifications.new_episodes` is on, the desktop shows one notification with their number.
 
 ## Pipeline
@@ -57,7 +57,7 @@ One group for each folder that holds videos; one for each video directly in the 
    │
    ▼  3. Parse and store (parser/, storage)
 Group: title, season, part, year, kind.  File: episode, kind, variant, tags
-Files whose path, size, time, subtitle file, episode and kind are unchanged are skipped
+Folders that are read as before and files whose path, size, time, subtitle file, episode and kind are unchanged are skipped
 Files that are gone are marked missing
    │
    ▼  4. Match (matcher.rs, only with a lookup)
@@ -246,8 +246,12 @@ subfolders, through the `notify` crate. It writes nothing.
 - It reacts to a created, changed, renamed or removed video or subtitle file, and to any
   change of a folder. Reads are ignored, and so are names that begin with a dot (a
   download in progress under a hidden name, a sync tool's folder).
-- Events are gathered: a scan starts 3 s after the last one, so a folder that is being
-  copied is scanned once.
+- Events are gathered. When files came, went or got another name, a scan starts 3 s after the
+  last event, so a folder that is being copied is scanned once, and at most 30 s after the
+  first where it is never quiet.
+- A file that is only written to, as a download is all the time, has a new size and nothing
+  else. A scan follows 5 minutes after the first of those events, so downloads that run for
+  hours cost one scan in 5 minutes.
 - Adding, removing, enabling or disabling a folder changes what is watched at once.
 - With `library.watch_folders` off nothing is watched.
 - A folder that cannot be watched (the system's limit of watches is reached, the folder

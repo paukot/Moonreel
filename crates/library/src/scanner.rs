@@ -48,6 +48,7 @@ pub enum ScanPhase {
 pub struct ScanSummary {
     pub roots_scanned: u32,
     pub files_found: u32,
+    pub files_added: u32,
     pub files_added_or_updated: u32,
     pub files_marked_missing: u32,
     pub groups_total: u32,
@@ -134,7 +135,8 @@ pub async fn scan_root(
 
             // Nothing is written for a file that is as it was. What its name says can change
             // without it: with the videos beside it, and with what the parser understands.
-            if existing_by_path.get(path_str.as_str()).is_some_and(|old| {
+            let old = existing_by_path.get(path_str.as_str());
+            if old.is_some_and(|old| {
                 old.size_bytes == file.size_bytes
                     && old.mtime_unix == file.mtime_unix
                     && !old.missing
@@ -161,6 +163,7 @@ pub async fn scan_root(
                 release_group: parsed.release_group,
             };
             database.upsert_local_file(&new_file, now).await?;
+            summary.files_added += u32::from(old.is_none());
             summary.files_added_or_updated += 1;
         }
 

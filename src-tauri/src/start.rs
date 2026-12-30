@@ -7,7 +7,7 @@ use std::sync::Once;
 use std::time::{Duration, Instant};
 
 use moonreel_common::time::unix_now;
-use moonreel_library::watcher::{DEFAULT_DEBOUNCE, LibraryWatcher};
+use moonreel_library::watcher::{LibraryWatcher, Pace};
 use moonreel_storage::LibraryStatus;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
@@ -157,8 +157,7 @@ async fn run_folder_watcher(app: AppHandle) {
     let mut roots_rx = state.roots_changes();
     let initial = enabled_root_paths(&state).await;
     let Ok(Ok((mut watcher, mut trigger_rx))) =
-        tokio::task::spawn_blocking(move || LibraryWatcher::start(&initial, DEFAULT_DEBOUNCE))
-            .await
+        tokio::task::spawn_blocking(move || LibraryWatcher::start(&initial, Pace::default())).await
     else {
         tracing::warn!("could not start read-only library folder watcher");
         return;
@@ -200,7 +199,7 @@ async fn run_folder_watcher(app: AppHandle) {
 /// A scan that nobody asked for: what it found is told on the desktop, and an error in the log.
 async fn scan_and_notify(app: &AppHandle, state: &AppState, with_lookup: bool) {
     match run_local_scan(app, state, with_lookup).await {
-        Ok(Some(summary)) => notify_new_local_files(app, state, summary.files_added_or_updated),
+        Ok(Some(summary)) => notify_new_local_files(app, state, summary.files_added),
         Ok(None) => {}
         Err(error) => tracing::warn!(?error, "a scan of the library did not finish"),
     }

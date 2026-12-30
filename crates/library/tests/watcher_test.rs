@@ -2,15 +2,18 @@
 
 use std::time::Duration;
 
-use moonreel_library::watcher::LibraryWatcher;
+use moonreel_library::watcher::{LibraryWatcher, Pace};
 use tempfile::TempDir;
 
 #[tokio::test]
 async fn watcher_fires_for_video_and_ignores_unrelated_files() {
     let dir = TempDir::new().unwrap();
     let root = dir.path().to_path_buf();
-    let (_watcher, mut rx) =
-        LibraryWatcher::start(std::slice::from_ref(&root), Duration::from_millis(60)).unwrap();
+    let pace = Pace {
+        quiet: Duration::from_millis(60),
+        ..Pace::default()
+    };
+    let (_watcher, mut rx) = LibraryWatcher::start(std::slice::from_ref(&root), pace).unwrap();
 
     // Unrelated text file should not trigger a rescan.
     std::fs::write(root.join("notes.txt"), b"hello").unwrap();

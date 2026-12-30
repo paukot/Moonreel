@@ -129,6 +129,7 @@ export function localLibraryMock() {
       return {
         roots_scanned: roots.filter((r) => r.enabled).length,
         files_found: 12,
+        files_added: 0,
         files_added_or_updated: 0,
         files_marked_missing: 0,
         groups_total: 2,

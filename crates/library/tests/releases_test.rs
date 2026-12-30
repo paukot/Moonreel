@@ -494,6 +494,8 @@ async fn a_number_that_runs_on_is_placed_in_its_own_season() {
     fs::write(format!("{root}/{}", files[93]), b"more").unwrap();
     let changed = service.scan_all(None, None).await.unwrap();
     assert_eq!(changed.files_added_or_updated, 1);
+    // A download that grew is not a new one.
+    assert_eq!(changed.files_added, 0);
     assert_eq!(places_of(&db).await, places);
 }
 
