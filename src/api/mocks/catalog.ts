@@ -78,6 +78,11 @@ export const showInfoFixture = (anilist: number, title: string): ShowInfo => ({
   staff: [],
   recommendations: [],
   episode_titles: [],
+  rankings: [],
+  score_distribution: [],
+  status_distribution: [],
+  external_links: [],
+  reviews: [],
   poster: true,
   banner: false,
 });
@@ -88,6 +93,8 @@ const related = (anilist: number, relation: string, title: string, format: strin
   title_romaji: title,
   title_english: title,
   format,
+  cover_url: null,
+  cover_color: '#2f4858',
 });
 
 const DAY_S = 24 * 60 * 60;
@@ -102,6 +109,29 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
     relations: [
       related(2, 'SEQUEL', 'The Lantern Keeper: Second Watch', 'TV'),
       related(3, 'SIDE_STORY', 'The Lantern Keeper: The Long Night', 'OVA'),
+    ],
+    rankings: [
+      { rank: 3, kind: 'RATED', format: 'TV', year: 2026, season: null, all_time: false },
+      { rank: 41, kind: 'POPULAR', format: 'TV', year: null, season: null, all_time: true },
+    ],
+    score_distribution: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((score) => ({ score, amount: score * 12 })),
+    status_distribution: [
+      { status: 'CURRENT', amount: 1_200 },
+      { status: 'PLANNING', amount: 5_400 },
+      { status: 'COMPLETED', amount: 9_800 },
+      { status: 'DROPPED', amount: 310 },
+      { status: 'PAUSED', amount: 420 },
+    ],
+    external_links: [{ site: 'Official Site', url: 'https://example.org/lantern', kind: 'INFO', language: 'Japanese' }],
+    reviews: [
+      {
+        id: 21,
+        summary: 'A quiet show that trusts its viewers.',
+        score: 90,
+        rating: 31,
+        votes: 34,
+        author: 'harbourmaster',
+      },
     ],
   }),
   2: () => ({
@@ -176,18 +206,10 @@ const UNLISTED: Record<number, string> = {
   999: 'The Lantern Keeper',
 };
 
-/** The shows whose details are stored, as after a visit to their page. */
-const STORED: ReadonlySet<number> = new Set([1]);
-
-/**
- * A show of an AniList list, airing at so many seconds from now where that is given. AniList's lists
- * say nothing of its story, and name no wide picture. The host adds both once the show's details
- * are stored.
- */
+/** A show of an AniList list, airing at so many seconds from now where that is given. */
 function listed(anilist: number, airs?: { episode: number; in: number }): ShowInfo {
   const title = searchFixture.find((result) => result.anilist_id === anilist)?.title ?? UNLISTED[anilist];
-  const known = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.() };
-  const info = STORED.has(anilist) ? known : { ...known, synopsis: null, banner: false };
+  const info = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.() };
   if (!airs) return info;
   return {
     ...info,

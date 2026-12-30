@@ -55,29 +55,11 @@ export function HomeScreen() {
   const trending = listings?.trending.shows ?? [];
   const hasListings = !failed && (season.length > 0 || trending.length > 0);
   const popular = useQuery({
-    ...discoverQuery({
-      search: null,
-      genre: null,
-      year: null,
-      season: null,
-      format: null,
-      status: null,
-      sort: 'popularity',
-      page: 1,
-    }),
+    ...discoverQuery({ sort: 'popularity', page: 1 }),
     enabled: hasListings,
   });
   const upcoming = useQuery({
-    ...discoverQuery({
-      search: null,
-      genre: null,
-      year: null,
-      season: null,
-      format: null,
-      status: 'NOT_YET_RELEASED',
-      sort: 'popularity',
-      page: 1,
-    }),
+    ...discoverQuery({ statuses: ['NOT_YET_RELEASED'], sort: 'popularity', page: 1 }),
     enabled: hasListings,
   });
   const continuing = local.data?.continue_watching ?? [];

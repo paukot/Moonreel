@@ -26,12 +26,15 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   its link. Long rows and grids do less work while you scroll.
 - Pictures are loaded in the size they are shown at, and fade in once they are there. Home, the
   library and the watchlist open faster with many shows.
+- The show at the top of Home has its story and its picture at once. The rows of Home and the results
+  of Discover are kept for an hour or longer, so opening them again needs no connection.
 - Leaving a long page of posters gives back most of the memory its pictures took.
 - The limit on the picture cache also counts portraits and the frames of your episodes. Clearing the
   cache removes them too.
 
 ### Fixed
 
+- The next airing of a show you are watching stays up to date without opening its page.
 - The frame of an episode is made again after its file has been replaced.
 - Syncing no longer overwrites a list on AniList or MyAnimeList: both lists are read before
   anything is written, and a list that did not change sends nothing.

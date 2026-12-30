@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Date, plain_text};
+use super::{Date, description, plain_text, start_of};
 
 #[test]
 fn a_description_becomes_plain_text() {
@@ -42,5 +42,38 @@ fn a_date_is_written_as_far_as_it_is_known() {
         (None, Some(4), Some(3), None),
     ] {
         assert_eq!(Date { year, month, day }.iso().as_deref(), to);
+    }
+}
+
+#[test]
+fn a_text_is_cut_between_words() {
+    for (from, to) in [
+        ("Short.", "Short."),
+        ("Ten chars.", "Ten chars."),
+        ("The keeper, who stays", "The…"),
+        ("One two, three", "One two…"),
+        // No word ends in time.
+        ("Unbreakable", "Unbreakabl…"),
+        ("灯台守の長い長い物語そして", "灯台守の長い長い物語…"),
+    ] {
+        assert_eq!(start_of(from.into(), 10), to, "{from:?}");
+    }
+}
+
+#[test]
+fn a_persons_description_loses_its_markup_and_its_spoilers() {
+    for (from, to) in [
+        ("__Height:__ 170 cm", Some("Height: 170 cm")),
+        ("Before ~!the end!~ after", Some("Before  after")),
+        ("Before ~!the end", Some("Before")),
+        ("~!All of it!~", None),
+        (
+            "At [the sea](https://example.org), **far**",
+            Some("At the sea, far"),
+        ),
+        ("A [list] (of things)", Some("A [list] (of things)")),
+        ("An open [bracket", Some("An open [bracket")),
+    ] {
+        assert_eq!(description(from).as_deref(), to, "{from:?}");
     }
 }

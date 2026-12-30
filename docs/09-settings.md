@@ -172,7 +172,6 @@ Stored in the same table, never shown as controls, and touched by no reset.
 | `advanced.debug_since` | When the log level was last set to `debug`, by which it ends again |
 | `ui.host_strings` | The translated strings the host needs outside the page ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)) |
 | `updates.last_app_check` | When Moonreel last looked for a new version |
-| `catalog.home_cache` | Which shows are on the rails of Home and Discover, and when each list was fetched ([07](07-data-and-storage.md#caches-and-their-limits)) |
 
 ## Keys without an effect
 

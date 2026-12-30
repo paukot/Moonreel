@@ -67,11 +67,8 @@ export function DiscoverScreen() {
   const filter: DiscoverQuery = useMemo(
     () => ({
       search: debouncedSearch || null,
-      genre: genre || null,
-      season: null,
-      year: null,
-      format: format || null,
-      status: null,
+      genres: genre ? [genre] : [],
+      formats: format ? [format] : [],
       sort,
       page,
     }),

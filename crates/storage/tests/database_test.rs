@@ -52,6 +52,7 @@ async fn a_new_database_has_every_table() {
     assert_eq!(
         tables,
         [
+            "catalog_answers",
             "continue_hidden",
             "episode_metadata",
             "history_events",

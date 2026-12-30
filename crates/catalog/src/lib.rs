@@ -5,6 +5,8 @@
 
 pub mod anilist;
 pub mod aniskip;
+mod answers;
+mod cards;
 mod error;
 mod home;
 mod identity;
@@ -12,6 +14,7 @@ mod images;
 mod kitsu;
 mod lists;
 mod results;
+mod rows;
 mod shows;
 mod shrink;
 
@@ -31,12 +34,18 @@ use crate::aniskip::AniSkip;
 use crate::images::ImageCache;
 use crate::results::Missing;
 
-pub use anilist::{DiscoverQuery, DiscoverShows};
+pub use anilist::{
+    CharacterInfo, CharacterRole, DiscoverQuery, Filters, Person, PersonRef, StaffInfo, StaffWork,
+    StudioInfo, TagFilter, Voice, VoiceRole, VoicedCharacter, WorksSort,
+};
+pub use answers::{CatalogSchedule, CharacterPage, DiscoverPage, StaffPage, StudioPage};
+pub use cards::{NextEpisode, ShowCard};
 pub use error::CatalogError;
 pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
 pub use identity::{Moves, Rematch};
 pub use images::{FrameRoute, Image, ImageRoute};
 pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState};
+pub use rows::{CatalogRow, CatalogTaste, RowId};
 pub use shows::{CachedShow, ShowInfo, display_title};
 
 /// What the catalog is made of.
@@ -132,17 +141,6 @@ impl Catalog {
                 None
             }
         }
-    }
-
-    /// Filtered AniList discovery query; caches returned list entries in SQLite.
-    pub async fn discover(&self, filter: &DiscoverQuery) -> Result<DiscoverShows, CatalogError> {
-        let result = self
-            .anilist
-            .discover(filter, anilist::Priority::Visible)
-            .await?;
-        let now = unix_now();
-        let _ = self.database.put_listed_shows(&result.shows, now).await;
-        Ok(result)
     }
 
     /// Batch title lookup for local library matching (up to 10 titles per GraphQL request).

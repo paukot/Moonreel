@@ -13,6 +13,7 @@ import { localLibraryMock } from './localLibrary';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import banner from './banner.svg';
 import poster from './poster.svg';
+import { rowsMock } from './rows';
 import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
 import { setupMock, type SetupScene } from './setup';
@@ -87,6 +88,7 @@ export function installMocks(
     catalog_episode_metadata: () => [],
     ...libraryMock(() => settings),
     ...localLibraryMock(),
+    ...rowsMock(),
     ...playerMock(player),
     ...setup.commands,
     ...trackersMock(),

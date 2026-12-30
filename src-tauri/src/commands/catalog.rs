@@ -2,7 +2,11 @@
 
 //! What the pages know about shows before anything is asked of the source.
 
-use moonreel_catalog::{CatalogHome, HomeLocal, LibraryState, Rematch, ShowInfo};
+use moonreel_catalog::anilist::Priority;
+use moonreel_catalog::{
+    CatalogHome, CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, HomeLocal,
+    LibraryState, Rematch, RowId, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
+};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, WantedShow,
@@ -194,6 +198,93 @@ pub async fn catalog_home(
     refresh: Option<bool>,
 ) -> Result<Home, CommandError> {
     guarded(home(&state, part, refresh.unwrap_or(false))).await
+}
+
+/// These rows of Home, as they are known. With `refresh`, AniList is asked first for the old ones,
+/// and with `background` after everything else that waits for it.
+#[tauri::command]
+pub async fn catalog_rows(
+    state: State<'_, AppState>,
+    ids: Vec<RowId>,
+    refresh: Option<bool>,
+    background: Option<bool>,
+) -> Result<Vec<CatalogRow>, CommandError> {
+    guarded(async {
+        let catalog = state.catalog()?;
+        if refresh.unwrap_or(false) {
+            let priority = match background {
+                Some(true) => Priority::Background,
+                _ => Priority::Visible,
+            };
+            catalog.refresh_rows(&ids, priority).await?;
+        }
+        Ok(catalog.rows(&ids).await?)
+    })
+    .await
+}
+
+/// Which shows and genres the rows about the user's taste can be of.
+#[tauri::command]
+pub async fn catalog_taste(state: State<'_, AppState>) -> Result<CatalogTaste, CommandError> {
+    guarded(async { Ok(state.catalog()?.taste().await?) }).await
+}
+
+/// What airs from one time until before another, both Unix seconds, a week at most.
+#[tauri::command]
+pub async fn catalog_schedule(
+    state: State<'_, AppState>,
+    from: i64,
+    to: i64,
+) -> Result<CatalogSchedule, CommandError> {
+    guarded(async { Ok(state.catalog()?.schedule(from, to).await?) }).await
+}
+
+/// The genres and tags `catalog_discover` takes.
+#[tauri::command]
+pub async fn catalog_filters(state: State<'_, AppState>) -> Result<Filters, CommandError> {
+    guarded(async { Ok(state.catalog()?.filters().await?) }).await
+}
+
+#[tauri::command]
+pub async fn catalog_studio(
+    state: State<'_, AppState>,
+    id: u32,
+    page: Option<u32>,
+    sort: Option<WorksSort>,
+) -> Result<StudioPage, CommandError> {
+    let (page, sort) = (page.unwrap_or(1), sort.unwrap_or_default());
+    guarded(async { Ok(state.catalog()?.studio(id, page, sort).await?) }).await
+}
+
+#[tauri::command]
+pub async fn catalog_staff(
+    state: State<'_, AppState>,
+    id: u32,
+    page: Option<u32>,
+    sort: Option<WorksSort>,
+) -> Result<StaffPage, CommandError> {
+    let (page, sort) = (page.unwrap_or(1), sort.unwrap_or_default());
+    guarded(async { Ok(state.catalog()?.staff(id, page, sort).await?) }).await
+}
+
+#[tauri::command]
+pub async fn catalog_character(
+    state: State<'_, AppState>,
+    id: u32,
+    page: Option<u32>,
+    sort: Option<WorksSort>,
+) -> Result<CharacterPage, CommandError> {
+    let (page, sort) = (page.unwrap_or(1), sort.unwrap_or_default());
+    guarded(async { Ok(state.catalog()?.character(id, page, sort).await?) }).await
+}
+
+/// The characters of a show with their voices in every language.
+#[tauri::command]
+pub async fn catalog_cast(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<Vec<VoicedCharacter>, CommandError> {
+    guarded(async { Ok(state.catalog()?.cast(anilist_id).await?) }).await
 }
 
 /// AniList's entries for a title, for "Wrong show?".

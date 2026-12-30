@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqliteConnection};
 use ts_rs::TS;
 
@@ -33,7 +33,7 @@ pub struct ContinueShow {
 }
 
 /// An episode that is still to air, and when it does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Airing {
     pub episode: u32,

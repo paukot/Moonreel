@@ -3,13 +3,14 @@
 //! Local-first anime library persistence (`library_roots`, `local_groups`, `local_files`).
 //! See docs/04-local-library.md and docs/07-data-and-storage.md.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use ts_rs::TS;
 
+use crate::shows::{id_list, not_flagged};
 use crate::{Database, StorageError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, sqlx::Type)]
@@ -559,15 +560,6 @@ impl Database {
     pub async fn local_availability_map(
         &self,
     ) -> Result<HashMap<AnilistId, LocalAvailability>, StorageError> {
-        #[derive(FromRow)]
-        struct AvailRow {
-            anilist_id: i64,
-            kind: MediaFileKind,
-            episode: Option<String>,
-            size_bytes: i64,
-            added_at: i64,
-            missing: bool,
-        }
         let rows = sqlx::query_as::<_, AvailRow>(
             "SELECT anilist_id, kind, episode, size_bytes, added_at, missing
              FROM local_files
@@ -575,39 +567,56 @@ impl Database {
         )
         .fetch_all(self.reader())
         .await?;
-        let mut seen_eps: HashMap<AnilistId, std::collections::HashSet<String>> = HashMap::new();
-        let mut map: HashMap<AnilistId, LocalAvailability> = HashMap::new();
-        for row in rows {
-            let Ok(raw_id) = u32::try_from(row.anilist_id) else {
-                continue;
-            };
-            let id = AnilistId(raw_id);
-            let entry = map.entry(id).or_default();
-            if row.missing {
-                entry.missing_count += 1;
-                continue;
-            }
-            entry.has_files = true;
-            entry.last_added_at = entry.last_added_at.max(row.added_at);
-            entry.total_bytes = entry
-                .total_bytes
-                .saturating_add(u64::try_from(row.size_bytes).unwrap_or(0));
-            match row.kind {
-                MediaFileKind::Movie => entry.movie_count += 1,
-                MediaFileKind::Extra => entry.extra_count += 1,
-                MediaFileKind::Episode | MediaFileKind::Ova | MediaFileKind::Special => {
-                    if let Some(ep) = row.episode {
-                        if seen_eps.entry(id).or_default().insert(ep) {
-                            entry.episode_count += 1;
-                        }
-                    } else {
-                        entry.episode_count += 1;
-                    }
-                }
-            }
-        }
-        map.retain(|_, avail| avail.has_files);
-        Ok(map)
+        Ok(availability(rows))
+    }
+
+    /// The same for some shows only.
+    pub async fn local_availability_of(
+        &self,
+        ids: &[AnilistId],
+    ) -> Result<HashMap<AnilistId, LocalAvailability>, StorageError> {
+        let rows = sqlx::query_as::<_, AvailRow>(
+            "SELECT anilist_id, kind, episode, size_bytes, added_at, missing
+             FROM local_files
+             WHERE anilist_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(id_list(ids))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(availability(rows))
+    }
+
+    /// Every show with a file that is there, the one whose file was added last first.
+    pub async fn shows_on_disk(&self) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(concat!(
+            "SELECT anilist_id FROM local_files
+             WHERE anilist_id IS NOT NULL AND NOT missing AND ",
+            not_flagged!("anilist_id"),
+            " GROUP BY anilist_id ORDER BY max(added_at) DESC, anilist_id"
+        ))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
+    /// The episodes of these shows that have a file. A film has none by number and counts as
+    /// its first.
+    pub async fn episodes_on_disk(
+        &self,
+        ids: &[AnilistId],
+    ) -> Result<HashSet<(AnilistId, EpisodeNumber)>, StorageError> {
+        let rows: Vec<(u32, String)> = sqlx::query_as(
+            "SELECT DISTINCT anilist_id, coalesce(episode, '1') FROM local_files
+             WHERE anilist_id IN (SELECT value FROM json_each(?))
+               AND NOT missing AND kind <> 'extra'",
+        )
+        .bind(id_list(ids))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, episode)| (AnilistId(id), EpisodeNumber(episode)))
+            .collect())
     }
 
     /// Returns whether a desktop notification has already been sent for `(anilist_id, episode)`.
@@ -646,4 +655,51 @@ impl Database {
         .await?;
         Ok(())
     }
+}
+
+#[derive(FromRow)]
+struct AvailRow {
+    anilist_id: i64,
+    kind: MediaFileKind,
+    episode: Option<String>,
+    size_bytes: i64,
+    added_at: i64,
+    missing: bool,
+}
+
+/// What there is of each show. One of which every file is missing is left out.
+fn availability(rows: Vec<AvailRow>) -> HashMap<AnilistId, LocalAvailability> {
+    let mut seen_eps: HashMap<AnilistId, HashSet<String>> = HashMap::new();
+    let mut map: HashMap<AnilistId, LocalAvailability> = HashMap::new();
+    for row in rows {
+        let Ok(raw_id) = u32::try_from(row.anilist_id) else {
+            continue;
+        };
+        let id = AnilistId(raw_id);
+        let entry = map.entry(id).or_default();
+        if row.missing {
+            entry.missing_count += 1;
+            continue;
+        }
+        entry.has_files = true;
+        entry.last_added_at = entry.last_added_at.max(row.added_at);
+        entry.total_bytes = entry
+            .total_bytes
+            .saturating_add(u64::try_from(row.size_bytes).unwrap_or(0));
+        match row.kind {
+            MediaFileKind::Movie => entry.movie_count += 1,
+            MediaFileKind::Extra => entry.extra_count += 1,
+            MediaFileKind::Episode | MediaFileKind::Ova | MediaFileKind::Special => {
+                if let Some(ep) = row.episode {
+                    if seen_eps.entry(id).or_default().insert(ep) {
+                        entry.episode_count += 1;
+                    }
+                } else {
+                    entry.episode_count += 1;
+                }
+            }
+        }
+    }
+    map.retain(|_, avail| avail.has_files);
+    map
 }

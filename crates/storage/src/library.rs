@@ -3,6 +3,8 @@
 //! The watchlist and the rules that keep it in step with what is watched
 //! (docs/07-data-and-storage.md, Rules the schema cannot express).
 
+use std::collections::HashMap;
+
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row, SqliteConnection};
@@ -10,7 +12,7 @@ use ts_rs::TS;
 
 use crate::progress::{put_mark, remove_mark};
 use crate::settings::Settings;
-use crate::shows::not_flagged;
+use crate::shows::{id_list, not_flagged};
 use crate::{Database, StorageError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
@@ -144,6 +146,63 @@ impl Database {
             not_flagged!("l.anilist_id"),
             " ORDER BY l.updated_at DESC, l.anilist_id"
         ))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
+    /// The list each of these shows is on. One that is on none is missing.
+    pub async fn library_statuses(
+        &self,
+        ids: &[AnilistId],
+    ) -> Result<HashMap<AnilistId, LibraryStatus>, StorageError> {
+        let rows: Vec<(u32, LibraryStatus)> = sqlx::query_as(
+            "SELECT anilist_id, status FROM library_entries
+             WHERE anilist_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(id_list(ids))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, status)| (AnilistId(id), status))
+            .collect())
+    }
+
+    /// Every show that is on one of these lists, the last changed first.
+    pub async fn shows_on(
+        &self,
+        statuses: &[LibraryStatus],
+    ) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(concat!(
+            "SELECT anilist_id FROM library_entries
+             WHERE status IN (SELECT value FROM json_each(?)) AND ",
+            not_flagged!("anilist_id"),
+            " ORDER BY updated_at DESC, anilist_id"
+        ))
+        .bind(serde_json::json!(statuses).to_string())
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
+    /// Completed shows of which nothing was watched since `before`: the best scored first, and
+    /// among equals the one watched longest ago.
+    pub async fn shows_to_rewatch(
+        &self,
+        before: i64,
+        count: u32,
+    ) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(concat!(
+            "SELECT l.anilist_id FROM library_entries AS l
+             LEFT JOIN (SELECT anilist_id, max(updated_at) AS last_at FROM watch_progress
+                        GROUP BY anilist_id) AS p ON p.anilist_id = l.anilist_id
+             WHERE l.status = 'completed' AND coalesce(p.last_at, 0) < ? AND ",
+            not_flagged!("l.anilist_id"),
+            " ORDER BY coalesce(l.score, 0) DESC, coalesce(p.last_at, 0), l.anilist_id LIMIT ?"
+        ))
+        .bind(before)
+        .bind(count)
         .fetch_all(self.reader())
         .await?;
         Ok(ids.into_iter().map(AnilistId).collect())

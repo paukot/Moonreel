@@ -8,7 +8,7 @@ import type { CommandError } from '../bindings/CommandError';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { DiscoverQuery } from '../bindings/DiscoverQuery';
-import type { DiscoverResponse } from '../bindings/DiscoverResponse';
+import type { DiscoverPage } from '../bindings/DiscoverPage';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
@@ -22,6 +22,7 @@ import { libraryEntry } from './library';
 import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
+import { infoCard } from './rows';
 import { licencesFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
 import { appOfferFixture, type AppUpdateScene } from './updates';
@@ -102,6 +103,8 @@ function crowded(show: WantedShow): CatalogShow {
         title_english: related,
         title_romaji: null,
         format: null,
+        cover_url: null,
+        cover_color: null,
       })),
     },
   };
@@ -268,11 +271,11 @@ function large(): Answers {
         planned: on('planning').map(named),
       }),
     ),
-    catalog_discover: ({ filter }): DiscoverResponse => {
+    catalog_discover: ({ filter }): DiscoverPage => {
       const page = (filter as DiscoverQuery).page ?? 1;
       const end = page * DISCOVERED;
       return {
-        shows: shows.slice(end - DISCOVERED, end).map(info),
+        shows: shows.slice(end - DISCOVERED, end).map((show) => infoCard(info(show))),
         current_page: page,
         has_next_page: end < shows.length,
         total: shows.length,

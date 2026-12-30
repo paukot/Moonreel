@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 15 migrations leave it: 20 tables. Columns that a later migration
+The schema as the 16 migrations leave it: 21 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only two foreign keys
 exist, both in the local library; no table refers to `shows`.
@@ -151,7 +151,7 @@ CREATE TABLE shows (
   relations       TEXT NOT NULL DEFAULT '[]',      -- JSON: [{anilist_id, relation, title_romaji, title_english, format}]
   is_adult        INTEGER NOT NULL DEFAULT 0,
   fetched_at      INTEGER NOT NULL DEFAULT 0,      -- when AniList last filled the row; 0 = never (a stub)
-  detail_level    INTEGER NOT NULL DEFAULT 0,      -- 0 = list fields only, 2 = all fields of the show page
+  detail_level    INTEGER NOT NULL DEFAULT 0,      -- 0 = list fields only, 3 = all fields of the show page
   cover_url_extra_large TEXT,
   seen_at         INTEGER NOT NULL DEFAULT 0,      -- AniList's last answer about the show, a list included
   detail_extra_json TEXT                           -- JSON object, see below
@@ -171,6 +171,12 @@ CREATE TABLE episode_metadata (
 );
 
 -- Bookkeeping of the files in the image cache.
+CREATE TABLE catalog_answers (
+  key          TEXT PRIMARY KEY,
+  value        TEXT    NOT NULL,                   -- JSON: {about, shows: [{id, airing}]}
+  fetched_at   INTEGER NOT NULL
+);
+
 CREATE TABLE images (
   key          TEXT PRIMARY KEY,                   -- 'cover:<id>', 'banner:<id>', 'asset:<sha256>', 'frame:<file id>'; one made of it ends in ':<width>'
   url          TEXT NOT NULL,
@@ -189,17 +195,26 @@ CREATE TABLE skip_times (
 );
 ```
 
-- **`detail_level`.** The value 1 is never written. A list answer writes the list
-  columns only, keeps the level, and does not renew `fetched_at` of a row that has the
-  fields of the show page.
+- **`detail_level`.** The value 1 is never written, and 2 was all fields before rankings,
+  statistics, links and reviews were among them: such a row counts as out of date. A list
+  answer keeps the level, and does not renew `fetched_at` of a row that has the fields of the
+  show page. It writes the start of the synopsis and the main studio only where the row has
+  no fields of the show page yet.
 - **`detail_extra_json`** holds `studios`, `producers`, `source`, `popularity`,
   `favourites`, `hashtag`, `trailer {id, site}`, `tags [{name, rank, is_spoiler}]`,
-  `characters [{name, role, image_url, va_name, va_lang, va_image_url}]`,
-  `staff [{name, role, image_url}]`, `recommendations [{anilist_id, title_romaji,
-  title_english, format, episodes_total, score, cover_color, cover_url, rating}]` and
-  `episode_titles [{episode, title}]`.
+  `characters [{id, name, role, image_url, va_id, va_name, va_lang, va_image_url}]`,
+  `staff [{id, name, role, image_url}]`, `recommendations [{anilist_id, title_romaji,
+  title_english, format, episodes_total, score, cover_color, cover_url, rating}]`,
+  `episode_titles [{episode, title}]`, `rankings [{rank, kind, format, year, season,
+  all_time}]`, `score_distribution [{score, amount}]`, `status_distribution [{status,
+  amount}]`, `external_links [{site, url, kind, language}]` and `reviews [{id, summary,
+  score, rating, votes, author}]`. A studio or producer is `{id, name}`; one stored before
+  the number was asked for is its name alone, and is still read.
+- **`catalog_answers`** keeps answers of AniList that are not about one show, under a key such
+  as `row:trending` or `discover:<hash of the filters>`: the IDs of the shows in them, and
+  what else they said. A search text is part of the hash only.
 - **A stub** is a row with `fetched_at = 0`: an import has named the show and AniList has
-  not described it yet. The show page and the Home lists pass over it.
+  not described it yet. The show page and the rows of Home pass over it.
 - **A flagged show.** When AniList marks a show as adult, its row is replaced by one that
   holds only the ID, `is_adult = 1` and `seen_at`; the MyAnimeList ID and one title stay
   only where the watchlist, a position or the history names the show
@@ -604,7 +619,9 @@ A stored time that lies in the future counts as old: the clock was changed.
 |---|---|---|---|
 | Fields of the show page | `shows` | 6 h for a `RELEASING` show, 7 days otherwise | Renewed when the show page is opened after that |
 | Shows nothing refers to | `shows` | 90 days since AniList last answered about the show, on the show page or in a list | At start, rows that the watchlist, positions and history do not name are deleted, flagged rows among them. Stubs stay |
-| Home lists | `catalog.home_cache` in `settings` (the show IDs of each list and when it was fetched), `shows` | 1 h (trending), 6 h (season); a new season is out of date at once | |
+| Rows of Home that come from AniList | `catalog_answers`, `shows` | 1 h (trending, airing today), 6 h (the others). Out of date at once when the question is another one: a new season, a new day, other shows on the lists it is about | Like all of `catalog_answers`: at start, those fetched more than 90 days ago are deleted |
+| Filtered lists, schedules | `catalog_answers`, `shows` | 1 h | |
+| Genres and tags, studios, people, characters, a show's voices | `catalog_answers`, `shows` | 7 days | |
 | Episode titles, synopses, air dates | `episode_metadata` | 7 days, by the oldest row of the show | All rows of a show are replaced together |
 | Skip times | `skip_times` | 30 days when segments were found, 1 day when none | |
 | Pictures: covers, banners, portraits, frames of local videos, and the narrower ones made of them | `images` and `<cache>/images/` | No expiry; a cover or banner is used while its address is the show's current one, a frame while the file has its size and time of change | `storage.image_cache_mb` (in MiB, default 500): when a new picture goes over it, the least recently used go. No single picture over 8 MiB. At start, files that no row names are deleted |
@@ -613,10 +630,11 @@ A stored time that lies in the future counts as old: the clock was changed.
   own when it was not used for the longest time.
 - Version 0.1 kept portraits in `images/assets/` and frames in `images/ep-thumbs/`, without
   rows. The sweep at start removes them.
-- A stale answer stays in use while the service cannot be reached: the show page, the Home
-  lists and the episode titles show what is stored, however old. Skip times are the
+- A stale answer stays in use while the service cannot be reached: the show page, the rows
+  of Home, the answers kept beside them and the episode titles show what is stored, however
+  old. Skip times are the
   exception: a stored answer past its lifetime is not used.
-- There is no cache of search answers: a search and a filtered list always ask AniList.
+- There is no cache of a title search: it always asks AniList.
 - A lifetime of 24 h for the list fields of a show is used in two places only: "Wrong
   show?" asks AniList for a title again when the row is older, and an ID that AniList did
   not return is not asked for again that long (kept in memory).
@@ -719,7 +737,7 @@ README.
 | Action | Removes | Stays |
 |---|---|---|
 | Clear image cache (`app_reset`, `image_cache`) | Every `images` row and its file | |
-| Clear metadata cache (`app_reset`, `metadata_cache`) | `shows` rows that the watchlist, positions and history do not name, whatever their age; `catalog.home_cache`; `skip_times` | Stubs, `episode_metadata`, pictures, recent searches, the local library, the tracker tables, the leftover tables of version 0.1 |
+| Clear metadata cache (`app_reset`, `metadata_cache`) | `shows` rows that the watchlist, positions and history do not name, whatever their age; `catalog_answers`; `skip_times` | Stubs, `episode_metadata`, pictures, recent searches, the local library, the tracker tables, the leftover tables of version 0.1 |
 | Reset all settings (`settings_reset`) | Every key the page may set, those without a control among them | Internal keys, so the setup does not come back; the two keys only the host sets |
 | Delete all Moonreel data (`app_reset`, `everything`) | The data, cache and log folders, the window-state file and the configuration folder once empty, the players' sockets and their folder once empty | The user's media folders, files the user saved through a dialog, keychain entries, folders of another identifier, the program |
 

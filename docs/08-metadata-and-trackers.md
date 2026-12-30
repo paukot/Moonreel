@@ -46,7 +46,7 @@ The catalog's limiter:
 The limiter serves the catalog only. Requests of the AniList tracker do not pass through
 it ([Not built yet](#not-built-yet)), so the two share AniList's budget and not Moonreel's.
 
-Title searches and the two Home lists are combined into one request with GraphQL aliases.
+Title searches and the rows of Home are combined into one request with GraphQL aliases.
 AniList may count each alias as a request of its own (seen once,
 [S21](appendix-b-open-spikes.md#s21-small-api-facts)), so aliases save round trips and
 perhaps no budget.
@@ -71,18 +71,26 @@ are not flagged are kept.
 
 **List fields:** `id idMal title{romaji english native} synonyms format status episodes
 duration season seasonYear averageScore genres coverImage{large extraLarge color}
-nextAiringEpisode{episode airingAt} isAdult`.
+nextAiringEpisode{episode airingAt} isAdult description(asHtml:false) bannerImage
+trailer{id site} studios(isMain:true){edges{isMain node{id name}}}`. Of the description the
+first 300 characters are kept, cut between two words ([G88](17-decisions.md)).
 
-**Fields of the show page**, on top of those: `description(asHtml:false) bannerImage
-startDate{year month day} endDate{…} source popularity favourites hashtag trailer{id site}
-studios{edges{isMain node{name}}} tags{name rank isMediaSpoiler isGeneralSpoiler}
-characters(perPage: 12){edges{role node{name{full} image{medium}} voiceActors(language:
-JAPANESE){name{full} languageV2 image{medium}}}} staff(perPage: 6){edges{role
-node{name{full} image{medium}}}} recommendations(perPage: 12, sort: RATING_DESC){nodes{rating
-mediaRecommendation{…}}} streamingEpisodes{title} relations{edges{relationType node{id type
-format isAdult title{romaji english}}}}`.
+**Fields of the show page**, on top of those, with the whole description and all studios:
+`startDate{year month day} endDate{…} source popularity favourites hashtag
+tags{name rank isMediaSpoiler isGeneralSpoiler} characters(perPage: 12){edges{role node{id
+name{full} image{medium}} voiceActors(language: JAPANESE){id name{full} languageV2
+image{medium}}}} staff(perPage: 6){edges{role node{id name{full} image{medium}}}}
+recommendations(perPage: 12, sort: RATING_DESC){nodes{rating mediaRecommendation{…}}}
+streamingEpisodes{title} relations{edges{relationType node{id type format isAdult
+title{romaji english} coverImage{large color}}}} rankings{rank type format year season
+allTime} stats{scoreDistribution{score amount} statusDistribution{status amount}}
+externalLinks{site url type language isDisabled} reviews(perPage: 5, sort:
+RATING_DESC){nodes{id summary score rating ratingAmount private user{name}}}`.
 
-There are seven queries:
+The fields and arguments of every query were checked against AniList's documented schema on
+2026-12-30. None of the queries that came that day has been sent to AniList yet.
+
+The queries:
 
 | Need | Query | Asked when |
 |---|---|---|
@@ -90,24 +98,81 @@ There are seven queries:
 | Shows by AniList ID | `Page(perPage: 50) { media(id_in: $ids, type: ANIME) {…} }` | In the background, for shows the watchlist, a position or the history names that AniList has not described |
 | Shows by MyAnimeList ID | `Page(perPage: 50) { media(idMal_in: $ids, type: ANIME) {…} }` | In the background, when a sync meets a MyAnimeList entry whose AniList ID is not known |
 | Title searches | `Page(perPage: 8) { media(search: $title, type: ANIME, isAdult: false) {…} }`, up to 10 aliased per request | `catalog_search_metadata` (one title); the local matcher (ten titles) |
-| Home lists | `trending: Page(perPage: 20) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {…} }` and `season: Page(perPage: 50) { media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) {…} }`, in one request, each only when out of date | Home is opened |
-| Filtered list | `Page(page: $page, perPage: 24) { pageInfo{currentPage hasNextPage total} media(type: ANIME, isAdult: false, search:, genre:, season:, seasonYear:, format:, status:, sort:) {… bannerImage} }` | `catalog_discover` |
+| Rows of Home | One aliased `Page` for each row, up to six per request ([Rows](#rows)) | Home is opened, for the rows that are out of date |
+| Filtered list | `Page(page: $page, perPage: 24) { pageInfo{currentPage hasNextPage total} media(type: ANIME, isAdult: false, sort:, …) {…} }`, with an argument for each filter that is set ([Filters](#filters)) | `catalog_discover` |
+| What can be filtered by | `GenreCollection MediaTagCollection{name category description isAdult}`, without what is for adults | `catalog_filters` |
+| Schedule | `Page(page: $page, perPage: 50) { pageInfo{hasNextPage} airingSchedules(airingAt_greater:, airingAt_lesser:, sort: TIME) {episode airingAt media{…}} }`, page by page, at most eight. It takes no adult filter, so the flag is read | `catalog_schedule` |
+| A studio | `Studio(id: $id) { id name isAnimationStudio media(sort:, page:, perPage: 25) {…} }` | `catalog_studio`; `catalog_discover` with a studio |
+| A person | `Staff(id: $id) { id name{full native} image description primaryOccupations characterMedia(…){edges{characterRole characters{…} node{…}}} staffMedia(…){edges{staffRole node{…}}} }`, 25 of each on a page | `catalog_staff` |
+| A character | `Character(id: $id) { id name{full native} image description media(…){edges{characterRole voiceActors{…} node{…}}} }`, 25 on a page | `catalog_character` |
+| Voices in every language | `Media(id: $id, type: ANIME) { isAdult characters(perPage: 12){edges{role node{…} voiceActors{…}}} }` | `catalog_cast` |
 | Reachability | `GenreCollection`: only whether an answer comes is used | "Retry" of the offline banner (`catalog_check_connection`) |
 
 - One `Page` holds at most 50 entries, so a longer list of IDs is split over several
   requests.
 - Season: winter is January–March, spring April–June, summer July–September, fall
   October–December, from the user's local date.
-- The filtered list leaves out every filter that is not set. Its sort is `popularity`,
-  `score`, `newest` or `title`; without one it is the best match for a search text and
-  trending otherwise. The words for genre, season, format and status go to AniList as the
-  page gives them.
 - Descriptions come as text with occasional HTML tags and "(Source: …)" lines: tags are
   stripped, `<br>` becomes a newline, and the result is shown as plain text only. The
-  source line itself stays: it credits the text.
+  source line itself stays: it credits the text. The description of a person or a character
+  is in AniList's own markup: what that marks as a spoiler is left out, and of a link the
+  words stay.
+- An external link is kept only when AniList does not call it disabled and it begins with
+  `http://` or `https://`. A private review is left out.
 - Of the tags at most 18 are kept, and of a character's voice actors the first.
 - `streamingEpisodes` gives episode titles where a title starts with `Episode N` and a
   separator.
+
+### Rows
+
+A row has a name, and `catalog_rows` answers any number of them at once, each with its shows,
+when it was fetched and whether it is out of date. With `refresh`, AniList is asked first for
+the ones that are out of date, together. With `background` that request lets every other go
+first: it is meant for rows that are not in view yet.
+
+| Name | Shows | From | Out of date after |
+|---|---|---|---|
+| `continue` | Continue watching | This computer | Never: worked out each time, like the four below |
+| `up_next` | On the Watching list, not in `continue`, with the next episode on disk | This computer | |
+| `new_on_disk` | With the file that was added last first, 20 | This computer | |
+| `ready_to_start` | Planned, nothing watched, and on disk | This computer | |
+| `rewatch` | Completed and not watched for 90 days, the best scored first, 20 | This computer | |
+| `trending`, `top10` | `sort: TRENDING_DESC`, 20; the first ten of these | AniList | 1 h |
+| `season` | `season:`, `seasonYear:`, `sort: POPULARITY_DESC`, 50 | AniList | 6 h, or a new season |
+| `upcoming` | The same of the next season, 20 | AniList | 6 h, or a new season |
+| `popular` | `sort: POPULARITY_DESC`, 20 | AniList | 6 h |
+| `genre:<name>` | `genre:`, `sort: TRENDING_DESC`, 20 | AniList | 6 h |
+| `because:<AniList ID>` | `recommendations` of that show, 20, without those on a list other than Planning | AniList | 6 h |
+| `airing_today` | `airingSchedules` of the user's day for the shows on Watching and Planning (`mediaId_in`) | AniList | 1 h, a new day, or another show on these lists |
+| `franchise_next` | The sequels (`relations`, `SEQUEL`) of the 50 completed shows changed last, that are out and on no list other than Planning | AniList | 6 h, or another completed show |
+
+- Every show comes as a card: what AniList says, the files there are, the list it is on, the
+  episode to go on with, and the airing the card is about.
+- `airing_today` and `franchise_next` ask nothing while the lists they are about are empty.
+- `catalog_taste` says which shows `because:` can be of (the two an episode was watched of
+  last) and which genres `genre:` can be of (the three watched most).
+
+### Filters
+
+`catalog_discover` leaves out every filter that is not set. AniList's own bounds are not part
+of a range, so each is sent one further out than the user chose.
+
+| Filter | AniList's argument |
+|---|---|
+| Search text | `search` |
+| Genres, tags, without tags | `genre_in`, `tag_in`, `tag_not_in` |
+| Season and its year; years from and to | `season`, `seasonYear`; `startDate_greater`, `startDate_lesser` |
+| Formats, statuses, sources, country | `format_in`, `status_in`, `source_in`, `countryOfOrigin` |
+| Score, episodes, minutes, each from and to | `averageScore_…`, `episodes_…`, `duration_…` with `greater` and `lesser` |
+| On this computer; on one of the user's lists, or on none | `id_in`, `id_not_in`. Where no show is left, AniList is not asked |
+| Studio | None: `media` has no such argument. The pages of the studio's shows are fetched, and the other filters are applied to them in the host, so a page may hold fewer shows, or none, and say that another follows |
+
+- The sort is `popularity`, `score`, `newest` or `title`; without one it is the best match
+  for a search text and trending otherwise.
+- The words for genres, seasons, formats, statuses and sources go to AniList as the page
+  gives them.
+- Whether several genres or tags have to be there all together is AniList's to say, and has
+  not been tried. With a studio, all of them have to be.
 
 ### Commands
 
@@ -115,7 +180,13 @@ There are seven queries:
 |---|---|---|
 | `catalog_home`, part `local` | Continue watching and the planned shows ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Never |
 | `catalog_home`, part `listings` | The trending and the season list, each with when it was fetched and whether it is out of date | Only with `refresh`, and only for a list that is out of date |
-| `catalog_discover` | One page of a filtered list, with the page number, whether another follows and the total | Always |
+| `catalog_rows` | The named [rows](#rows) | Only with `refresh`, and only for rows that are out of date |
+| `catalog_taste` | Which shows and genres rows can be of | Never |
+| `catalog_discover` | One page of a filtered list, with the page number, whether another follows and the total | Once an hour for the same filters |
+| `catalog_filters` | The genres and tags | Once in 7 days |
+| `catalog_schedule` | What airs from one time until before another, at most a week, by time | Once an hour for the same times |
+| `catalog_studio`, `catalog_staff`, `catalog_character` | One page about it, by popularity or the newest first, with its shows | Once in 7 days for each page |
+| `catalog_cast` | The characters of a show with their voices in every language | Once in 7 days |
 | `catalog_search_metadata` | Up to eight shows for a title, best first | Always |
 | `catalog_show` | The show: its data from AniList, its episodes with positions and marks, its watchlist entry, when it was fetched and whether it is out of date | Only with `refresh`, and only when out of date |
 | `catalog_episode_metadata` | Titles, synopses and air dates of a show's episodes | Kitsu, when nothing is stored or it is older than 7 days |
@@ -130,6 +201,11 @@ when it was fetched and whether it is out of date
 `refresh`, which asks AniList only for what is out of date. A show is out of date when it
 has no row, when its row has list fields only, or when the row is older than its
 lifetime. A list answer never makes a show page look fresh.
+
+`catalog_rows` works the same way. The other answers that are kept (the filtered list, the
+filters, the schedule, studios and people) are asked for by the command itself once they are
+out of date. When AniList cannot be reached, the old answer is given, and the schedule says
+that it is old.
 
 ### Images
 
@@ -150,9 +226,10 @@ shows the placeholder; the next visit tries again.
 
 ### When AniList is unreachable
 
-- Cached shows, the Home lists as they are stored, the watchlist, the history and the
+- Cached shows, the rows of Home as they are stored, the watchlist, the history and the
   local library render from the database.
-- Search and the filtered list need AniList and fail with `catalog.network`.
+- A search needs AniList and fails with `catalog.network`. So does a filtered list, a
+  schedule, a studio or a person that was never fetched; one that was is shown as it was.
 - Nothing blocks playback.
 - The host tells the page with `moonreel://app/connection` and
   `{service: "anilist", online}`. The state follows the catalog's own requests: any HTTP
@@ -190,12 +267,15 @@ three titles.
   a waiting show names are worked out from those two columns
   ([07](07-data-and-storage.md#rules-the-schema-cannot-express)). An air time is found by
   counting back one week per episode, so it needs a show that is still airing.
+- **Keeping them fresh.** Once an hour a task asks AniList, in the background, about the
+  shows on the Watching list that air or are still to: those whose named airing is over an
+  hour past, and those it was not asked about for 6 hours. The hour leaves the notification
+  below its time.
 - **Desktop notification.** With `notifications.new_episodes` on (default off), a task
   checks every 15 minutes, from the moment the first-run notice is accepted. For each show
   with status `watching` whose stored `next_airing_at` has passed by no more than a day, it
   shows one notification and writes a row to `notified_episodes`, so that it is shown once.
-  It uses stored data only and asks AniList nothing: the time is as fresh as the show's
-  row. The text names the show by its English title, else romaji.
+  It uses stored data only and asks AniList nothing itself. The text names the show by its English title, else romaji.
 - The same setting switches the notification about new local files after a scan
   ([04](04-local-library.md#when-a-scan-runs)).
 

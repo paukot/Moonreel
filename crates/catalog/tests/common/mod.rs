@@ -10,9 +10,11 @@ use std::sync::Arc;
 
 use moonreel_catalog::{Catalog, CatalogParts};
 use moonreel_common::http::HttpClient;
-use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, SourceRef, SourceRefKind, SourceShow};
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
-use moonreel_storage::{Database, ShowData};
+use moonreel_storage::{
+    Database, GroupKind, MediaFileKind, NewLocalGroup, NewLocalMediaFile, ShowData,
+};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -95,6 +97,45 @@ impl World {
             .mount(&self.server)
             .await;
         Held { arrivals, release }
+    }
+
+    /// A file of an episode of a show, found at `added`.
+    pub async fn on_disk(&self, id: AnilistId, episode: &str, added: i64) {
+        let database = &self.database;
+        let root = match database.library_roots().await.unwrap().first() {
+            Some(root) => root.id,
+            None => {
+                let root = database.add_library_root("/shows", "Shows").await;
+                root.unwrap().id
+            }
+        };
+        let name = format!("{}/{episode}", id.0);
+        let group = NewLocalGroup {
+            root_id: root,
+            rel_path: name.clone(),
+            parsed_title: name.clone(),
+            parsed_season: None,
+            parsed_part: None,
+            parsed_year: None,
+            inferred_kind: GroupKind::Series,
+        };
+        let group = database.upsert_local_group(&group, added).await.unwrap();
+        let file = NewLocalMediaFile {
+            group_id: group.id,
+            anilist_id: Some(id),
+            path: format!("/shows/{name}"),
+            size_bytes: 1,
+            mtime_unix: 1,
+            episode: Some(EpisodeNumber(episode.into())),
+            kind: MediaFileKind::Episode,
+            variant: None,
+            sidecar_path: None,
+            resolution: None,
+            audio_tags: None,
+            video_codec: None,
+            release_group: None,
+        };
+        database.upsert_local_file(&file, added).await.unwrap();
     }
 
     /// The bodies of the queries that arrived.

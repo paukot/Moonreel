@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use moonreel_catalog::{Catalog, DiscoverQuery, ShowInfo};
+use moonreel_catalog::{Catalog, DiscoverPage, DiscoverQuery, ShowInfo};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_library::{
@@ -32,16 +32,6 @@ pub struct LocalShowSummary {
     pub anilist_id: AnilistId,
     pub availability: LocalAvailability,
     pub info: Option<ShowInfo>,
-}
-
-/// Paginated response for Miruro-style AniList Discover queries.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[ts(export)]
-pub struct DiscoverResponse {
-    pub shows: Vec<ShowInfo>,
-    pub current_page: u32,
-    pub has_next_page: bool,
-    pub total: u32,
 }
 
 struct CatalogLookup {
@@ -350,15 +340,6 @@ pub async fn local_reveal_file(
 pub async fn catalog_discover(
     state: State<'_, AppState>,
     filter: DiscoverQuery,
-) -> Result<DiscoverResponse, CommandError> {
-    crate::error::guarded(async {
-        let result = state.catalog()?.discover(&filter).await?;
-        Ok(DiscoverResponse {
-            shows: result.shows.into_iter().map(ShowInfo::from).collect(),
-            current_page: result.current_page,
-            has_next_page: result.has_next_page,
-            total: result.total,
-        })
-    })
-    .await
+) -> Result<DiscoverPage, CommandError> {
+    crate::error::guarded(async { Ok(state.catalog()?.discover(&filter).await?) }).await
 }

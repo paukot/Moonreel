@@ -510,3 +510,29 @@ async fn a_show_keeps_its_largest_cover_under_the_one_name() {
         assert_eq!(db.number(sql).await, count, "{sql}");
     }
 }
+
+#[tokio::test]
+async fn the_lists_of_home_move_out_of_the_settings_and_are_asked_for_anew() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..15]).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO settings (key, value) VALUES
+           ('catalog.home_cache', '{"trending":null}'), ('appearance.theme', '"dark"')"#,
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..16]).await.unwrap();
+
+    for (sql, count) in [
+        ("SELECT count(*) FROM catalog_answers", 0),
+        ("SELECT count(*) FROM settings", 1),
+        (
+            "SELECT count(*) FROM settings WHERE key = 'appearance.theme'",
+            1,
+        ),
+    ] {
+        assert_eq!(db.number(sql).await, count, "{sql}");
+    }
+}

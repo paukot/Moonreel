@@ -111,10 +111,10 @@ export function MetadataSidebar({
     rows.push({ label: t('meta.favorites'), value: new Intl.NumberFormat(i18n.language).format(info.favourites) });
   }
   if (info && info.studios.length > 0) {
-    rows.push({ label: t('meta.studios'), value: info.studios.join(', ') });
+    rows.push({ label: t('meta.studios'), value: info.studios.map(({ name }) => name).join(', ') });
   }
   if (info && info.producers.length > 0) {
-    rows.push({ label: t('meta.producers'), value: info.producers.join(', ') });
+    rows.push({ label: t('meta.producers'), value: info.producers.map(({ name }) => name).join(', ') });
   }
   if (sourceKey) rows.push({ label: t('meta.source'), value: t(sourceKey) });
   if (info?.hashtag) rows.push({ label: t('meta.hashtag'), value: info.hashtag });

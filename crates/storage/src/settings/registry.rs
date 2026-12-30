@@ -225,7 +225,6 @@ settings! {
             "advanced.debug_since" debug_since: Option<i64> = None, Host;
             "ui.host_strings" host_strings: BTreeMap<String, String> = BTreeMap::new(), Host;
             "updates.last_app_check" last_app_check: Option<i64> = None, Host;
-            "catalog.home_cache" home_cache: Value = Value::Null, Host;
         }
     }
 }

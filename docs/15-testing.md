@@ -103,8 +103,8 @@ HTTP is answered by a mock server on the same machine (`wiremock`).
   each kind of answer.
 - **The rate limiter**, on a paused clock, as [08](08-metadata-and-trackers.md#rate-limit)
   has it.
-- **Caches:** shows, the lists of Home, pictures and the narrower ones made of them, and
-  their lifetimes.
+- **Caches:** shows, the rows of Home (`rows_test.rs`), filtered lists, schedules, studios and
+  people (`answers_test.rs`), pictures and the narrower ones made of them, and their lifetimes.
 - **What a list costs** (`queries_test.rs`): 200 shows take as many queries as two.
 - **Lists and search results**, and **which show a file is**
   ([08](08-metadata-and-trackers.md#which-show-a-file-is)).
@@ -322,7 +322,7 @@ not met. A time or an amount of memory depends on the machine, and is for a pers
 | A preview card, once there is one | Opens on the frame after its delay; only `transform` and `opacity` change | By hand |
 | Commands before Home's first content | At most 3 | `HomeScreen.test.tsx` |
 | Commands for a card, or asked for by scrolling | None | `HomeScreen.test.tsx`; `npm run perf`, **gated** |
-| Requests to AniList to open Home | At most 4 cold, **gated**; none within the lifetime of the cache | `npm run perf` |
+| Requests to AniList to open Home | At most 4 cold, and none within the lifetime of the cache, both **gated** | `npm run perf` |
 | Entry script, any other chunk, the styles | 450 kB, 250 kB, 100 kB | `npm run size:check`, **gated** in CI |
 | Memory, Home open; a grid of 2,000 | 300 MB; 400 MB, with the processes of the WebView | `npm run perf` |
 | Processor with nothing playing | Under 1 % | `npm run perf` |
@@ -336,26 +336,24 @@ laptop.
 
 | Measure | Result | |
 |---|---|---|
-| Home, first content from the cache | 416 ms | Met |
-| Home, usable | 500 ms | Met |
-| Scrolling Home | 100 % of the frames under 20 ms, the longest 18 ms | Met |
-| Scrolling a row of 2,000 | 86 %, the longest 40 ms | **Over** |
-| Scrolling a grid of 2,000 | 99 %, the longest 23 ms | Met |
-| Scrolling a list of 1,840 | 97 %, the longest 29 ms | Met |
+| Home, first content from the cache | 469 ms | Met |
+| Home, usable | 558 ms | Met |
+| Scrolling Home | 99 % of the frames under 20 ms, the longest 20 ms | Met |
+| Scrolling a row of 2,000 | 87 %, the longest 29 ms | **Over** |
+| Scrolling a grid of 2,000 | 96 %, the longest 34 ms | Met |
+| Scrolling a list of 1,840 | 99 %, the longest 23 ms | Met |
 | Commands asked for by scrolling | 0 | Met |
 | Requests to AniList, cold | 3 | Met |
-| Requests to AniList within the lifetime of the cache | 2 | **Over** |
-| Memory, Home open | 415 MB | **Over** |
-| Memory, a grid of 2,000 | 757 MB | **Over** |
-| Processor with nothing playing | 0.1 %; 1.8 % in another run | See below |
+| Requests to AniList within the lifetime of the cache | 0 | Met |
+| Memory, Home open | 411 MB | **Over** |
+| Memory, a grid of 2,000 | 753 MB | **Over** |
+| Processor with nothing playing | 1.7 %; 0.1 % in another run | See below |
 
 What is known of those over budget:
 
 - **The row.** The cost is in pictures seen for the first time, together with the soft edge
   that `DESIGN.md` gives a row. Without pictures every frame is in time; without the edge 93
   to 99 % are, and 98 to 100 % once the pictures are known. Runs differ, from 86 to 99 %.
-- **Requests within the lifetime.** The rows "Popular" and "Upcoming" of Home come from
-  `catalog_discover`, whose answers the host does not keep.
 - **Memory.** An app with an empty database already takes 319 MB: the page 158, the app 129
   and the WebView's network process 32. In the grid the page grows to a level and stays
   there, and gives most of it back when the grid is left ([G87](17-decisions.md)).

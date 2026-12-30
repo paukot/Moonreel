@@ -2,6 +2,7 @@
 import { queryOptions, type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createContext, use } from 'react';
 import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { DiscoverPage } from '../../api/bindings/DiscoverPage';
 import type { DiscoverQuery } from '../../api/bindings/DiscoverQuery';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
 import { commands } from '../../api/commands';
@@ -55,10 +56,17 @@ export function usePurgeMissingFiles() {
   });
 }
 
+/** What AniList says of the shows on a page, which is all that the screens show yet. */
+const infosOf = ({ shows, ...page }: DiscoverPage) => ({
+  ...page,
+  shows: shows.flatMap(({ show }) => show.info ?? []),
+});
+
 export const discoverQuery = (filter: DiscoverQuery) =>
   queryOptions({
     queryKey: localKeys.discover(filter),
     queryFn: () => commands.catalog_discover(filter),
+    select: infosOf,
     staleTime: ASKED_ANEW,
   });
 

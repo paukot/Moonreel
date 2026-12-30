@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use moonreel_common::ids::{AnilistId, MalId};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use ts_rs::TS;
@@ -38,7 +38,7 @@ pub struct ShowData {
     pub genres: Vec<String>,
     /// AniList's average score, 0 to 100.
     pub score: Option<u32>,
-    /// Plain text.
+    /// Plain text. The start of it only, while no more than a list was asked for.
     pub synopsis: Option<String>,
     #[serde(skip)]
     #[ts(skip)]
@@ -76,9 +76,14 @@ pub struct ShowTag {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CharacterEntry {
+    /// AniList's number for the character. None in what was stored before it was asked for.
+    #[serde(default)]
+    pub id: Option<u32>,
     pub name: String,
     pub role: Option<String>,
     pub image_url: Option<String>,
+    #[serde(default)]
+    pub va_id: Option<u32>,
     pub va_name: Option<String>,
     pub va_lang: Option<String>,
     pub va_image_url: Option<String>,
@@ -87,6 +92,8 @@ pub struct CharacterEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct StaffEntry {
+    #[serde(default)]
+    pub id: Option<u32>,
     pub name: String,
     pub role: Option<String>,
     pub image_url: Option<String>,
@@ -114,14 +121,93 @@ pub struct EpisodeTitle {
     pub title: String,
 }
 
-/// Rich AniList show-page metadata cached in `shows.detail_extra_json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct StudioEntry {
+    /// None in what was stored before it was asked for.
+    pub id: Option<u32>,
+    pub name: String,
+}
+
+impl<'de> Deserialize<'de> for StudioEntry {
+    /// Also from the name alone, which is all that used to be stored.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            Name(String),
+            Studio { id: Option<u32>, name: String },
+        }
+        Ok(match Stored::deserialize(deserializer)? {
+            Stored::Name(name) => Self { id: None, name },
+            Stored::Studio { id, name } => Self { id, name },
+        })
+    }
+}
+
+/// A place of a show among all others, such as the third best rated of its year.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Ranking {
+    pub rank: u32,
+    /// AniList's word: `RATED` or `POPULAR`.
+    pub kind: String,
+    pub format: Option<String>,
+    /// None when the place is among all years.
+    pub year: Option<u32>,
+    pub season: Option<String>,
+    pub all_time: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ScoreCount {
+    /// 10 to 100, in tens.
+    pub score: u32,
+    pub amount: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StatusCount {
+    /// AniList's word: `CURRENT`, `PLANNING`, `COMPLETED`, `DROPPED` or `PAUSED`.
+    pub status: String,
+    pub amount: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ExternalLink {
+    pub site: String,
+    pub url: String,
+    /// AniList's word: `INFO`, `STREAMING` or `SOCIAL`.
+    pub kind: Option<String>,
+    pub language: Option<String>,
+}
+
+/// The head of a review. The text of it is on AniList.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReviewEntry {
+    pub id: u32,
+    pub summary: String,
+    /// What the author gives the show, 0 to 100.
+    pub score: Option<u32>,
+    /// How many of `votes` found the review helpful.
+    pub rating: u32,
+    pub votes: u32,
+    pub author: String,
+}
+
+/// Rich AniList show-page metadata cached in `shows.detail_extra_json`. A list fills the main
+/// studios and the trailer only.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ShowDetailExtra {
     #[serde(default)]
-    pub studios: Vec<String>,
+    pub studios: Vec<StudioEntry>,
     #[serde(default)]
-    pub producers: Vec<String>,
+    pub producers: Vec<StudioEntry>,
     #[serde(default)]
     pub source: Option<String>,
     #[serde(default)]
@@ -142,6 +228,16 @@ pub struct ShowDetailExtra {
     pub recommendations: Vec<Recommendation>,
     #[serde(default)]
     pub episode_titles: Vec<EpisodeTitle>,
+    #[serde(default)]
+    pub rankings: Vec<Ranking>,
+    #[serde(default)]
+    pub score_distribution: Vec<ScoreCount>,
+    #[serde(default)]
+    pub status_distribution: Vec<StatusCount>,
+    #[serde(default)]
+    pub external_links: Vec<ExternalLink>,
+    #[serde(default)]
+    pub reviews: Vec<ReviewEntry>,
 }
 
 /// Cached per-episode title, synopsis, and air date (from Kitsu / AniList).
@@ -163,6 +259,10 @@ pub struct Relation {
     pub title_romaji: Option<String>,
     pub title_english: Option<String>,
     pub format: Option<String>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+    #[serde(default)]
+    pub cover_color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -208,13 +308,14 @@ macro_rules! not_flagged {
 }
 pub(crate) use not_flagged;
 
-/// The fields a list carries. A row that has the fields of the show page keeps its age:
-/// a fresh list must not make an old synopsis look new.
+/// The fields a list carries. A row that has the fields of the show page keeps its age and its
+/// longer texts: a fresh list must not make an old synopsis look new.
 const PUT_LIST_FIELDS: &str = "INSERT INTO shows
     (anilist_id, mal_id, title_romaji, title_english, title_native, synonyms, format, status,
      episodes_total, duration_min, season, season_year, genres, score, cover_url,
-     cover_url_extra_large, cover_color, next_airing_episode, next_airing_at, fetched_at, seen_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     cover_url_extra_large, cover_color, next_airing_episode, next_airing_at, fetched_at, seen_at,
+     synopsis, banner_url, detail_extra_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (anilist_id) DO UPDATE SET
       mal_id = coalesce(excluded.mal_id, shows.mal_id),
       title_romaji = coalesce(excluded.title_romaji, shows.title_romaji),
@@ -237,11 +338,20 @@ const PUT_LIST_FIELDS: &str = "INSERT INTO shows
       fetched_at = CASE WHEN shows.detail_level >= 1 THEN shows.fetched_at
                         ELSE excluded.fetched_at END,
       seen_at = excluded.seen_at,
+      synopsis = CASE WHEN shows.detail_level >= 1 THEN shows.synopsis
+                      ELSE excluded.synopsis END,
+      banner_url = excluded.banner_url,
+      detail_extra_json = CASE WHEN shows.detail_level >= 1 THEN shows.detail_extra_json
+                               ELSE excluded.detail_extra_json END,
       is_adult = 0";
 
+/// Raised when the show page asks for more, so that every row stored before is asked for again.
+/// 3 brought rankings, distributions, links and reviews.
+const DETAIL_LEVEL: i64 = 3;
+
 const PUT_DETAIL_FIELDS: &str = "UPDATE shows SET
-    synopsis = ?, banner_url = ?, start_date = ?, end_date = ?, relations = ?,
-    detail_extra_json = ?, fetched_at = ?, detail_level = 2
+    synopsis = ?, start_date = ?, end_date = ?, relations = ?,
+    detail_extra_json = ?, fetched_at = ?, detail_level = ?
     WHERE anilist_id = ?";
 
 impl Database {
@@ -249,15 +359,14 @@ impl Database {
     pub async fn put_show(&self, show: &ShowData, now: i64) -> Result<(), StorageError> {
         let mut transaction = self.writer()?.begin().await?;
         put_list_fields(&mut transaction, show, now).await?;
-        let extra_json = serde_json::to_string(&show.extra).unwrap_or_else(|_| "{}".into());
         sqlx::query(PUT_DETAIL_FIELDS)
             .bind(&show.synopsis)
-            .bind(&show.banner_url)
             .bind(&show.start_date)
             .bind(&show.end_date)
             .bind(json(&show.relations))
-            .bind(&extra_json)
+            .bind(extra_json(show))
             .bind(now)
+            .bind(DETAIL_LEVEL)
             .bind(show.anilist_id.0)
             .execute(&mut *transaction)
             .await?;
@@ -495,6 +604,57 @@ impl Database {
         .await?;
         Ok(ids.into_iter().map(AnilistId).collect())
     }
+
+    /// The shows on the Watching list whose next airing may be out of date: AniList has not been
+    /// asked for `hour` seconds, and the airing it named is that long past, or it was asked
+    /// longer than six of them ago. The hour also leaves the notice of a new episode the time to
+    /// be given.
+    pub async fn airings_to_fetch(&self, now: i64) -> Result<Vec<AnilistId>, StorageError> {
+        const HOUR: i64 = 3600;
+        let ids: Vec<u32> = sqlx::query_scalar(
+            "SELECT s.anilist_id FROM shows AS s
+             JOIN library_entries AS l ON l.anilist_id = s.anilist_id
+             WHERE l.status = 'watching' AND s.fetched_at > 0
+               AND s.status IN ('RELEASING', 'NOT_YET_RELEASED')
+               AND (s.seen_at < ?1 OR (s.seen_at < ?2 AND s.next_airing_at < ?2))
+             ORDER BY s.anilist_id",
+        )
+        .bind(now - 6 * HOUR)
+        .bind(now - HOUR)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
+    /// The shows an episode was watched of last, the last one first.
+    pub async fn last_watched_shows(&self, count: u32) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(concat!(
+            "SELECT anilist_id FROM watch_progress WHERE watched AND ",
+            not_flagged!("anilist_id"),
+            " GROUP BY anilist_id ORDER BY max(watched_at) DESC, anilist_id LIMIT ?"
+        ))
+        .bind(count)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
+    /// The genres of the episodes that were watched, the most frequent one first.
+    pub async fn watched_genres(&self, count: u32) -> Result<Vec<String>, StorageError> {
+        let genres = sqlx::query_scalar(
+            "SELECT g.value FROM
+               (SELECT anilist_id, count(*) AS episodes FROM watch_progress WHERE watched
+                GROUP BY anilist_id) AS w
+             JOIN shows AS s ON s.anilist_id = w.anilist_id
+             JOIN json_each(s.genres) AS g
+             WHERE NOT s.is_adult
+             GROUP BY g.value ORDER BY sum(w.episodes) DESC, g.value LIMIT ?",
+        )
+        .bind(count)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(genres)
+    }
 }
 
 async fn put_list_fields(
@@ -524,9 +684,16 @@ async fn put_list_fields(
         .bind(show.next_airing_at)
         .bind(now)
         .bind(now)
+        .bind(&show.synopsis)
+        .bind(&show.banner_url)
+        .bind(extra_json(show))
         .execute(connection)
         .await?;
     Ok(())
+}
+
+fn extra_json(show: &ShowData) -> String {
+    serde_json::to_string(&show.extra).unwrap_or_else(|_| "{}".into())
 }
 
 /// The JSON of a list of texts or of plain records, which cannot fail to be written.
@@ -577,6 +744,6 @@ fn stored_show(id: AnilistId, row: &SqliteRow) -> Result<StoredShow, sqlx::Error
         data,
         fetched_at: row.try_get("fetched_at")?,
         seen_at: row.try_get("seen_at")?,
-        detail: row.try_get::<i64, _>("detail_level")? >= 2,
+        detail: row.try_get::<i64, _>("detail_level")? >= DETAIL_LEVEL,
     })
 }

@@ -3,6 +3,7 @@
 //! The one SQLite database: opening, migrations and typed access
 //! (docs/07-data-and-storage.md).
 
+mod answers;
 mod continue_watching;
 mod database;
 mod delete_all;
@@ -49,8 +50,9 @@ pub use progress::{
 pub use recovery::{Backup, newest_backup, restore_backup, start_fresh};
 pub use replace::{make_beside, put_in_place, remove_beside, write_replacing};
 pub use shows::{
-    CharacterEntry, EpisodeMetadata, EpisodeTitle, KnownShow, Picture, Recommendation, Relation,
-    ShowData, ShowDetailExtra, ShowTag, StaffEntry, StoredShow, TrailerInfo,
+    CharacterEntry, EpisodeMetadata, EpisodeTitle, ExternalLink, KnownShow, Picture, Ranking,
+    Recommendation, Relation, ReviewEntry, ScoreCount, ShowData, ShowDetailExtra, ShowTag,
+    StaffEntry, StatusCount, StoredShow, StudioEntry, TrailerInfo,
 };
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};

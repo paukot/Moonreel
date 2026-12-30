@@ -177,7 +177,7 @@ function fill(data, folder, shows) {
       next_airing_at: show.next_airing_at,
       fetched_at: now,
       seen_at: now,
-      detail_level: 2,
+      detail_level: 3,
     });
     picture(`cover:${id}`, cover(show), covers[id % PICTURES]);
     // Only what the top of Home can ask for: all of them would not fit into the cache's limit.
@@ -405,7 +405,7 @@ async function measure(folder, starts) {
         gated: true,
       },
       { what: 'AniList requests to open Home, cold', budget: 4, found: cold.requests, gated: true },
-      { what: 'The same within the cache lifetime', budget: 0, found: warm.at(-1).requests },
+      { what: 'The same within the cache lifetime', budget: 0, found: warm.at(-1).requests, gated: true },
       { what: 'Memory, Home open', budget: 300, found: home, unit: 'MB' },
       { what: 'Memory, a grid of 2,000', budget: 400, found: grid, unit: 'MB' },
       { what: 'Processor with nothing playing', budget: 1, found: idle, unit: '%', digits: 1 },

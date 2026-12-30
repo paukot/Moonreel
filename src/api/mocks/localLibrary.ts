@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
-import type { DiscoverQuery } from '../bindings/DiscoverQuery';
-import type { DiscoverResponse } from '../bindings/DiscoverResponse';
 import type { LibraryRoot } from '../bindings/LibraryRoot';
 import type { LocalGroup } from '../bindings/LocalGroup';
 import type { LocalMediaFile } from '../bindings/LocalMediaFile';
@@ -62,28 +60,6 @@ export function localLibraryMock() {
   };
 
   return {
-    catalog_discover: ({ filter }: Record<string, unknown>): DiscoverResponse => {
-      const q = (filter ?? {}) as Partial<DiscoverQuery>;
-      const search = q.search?.trim().toLowerCase() ?? '';
-      const shows = metadataFixture.filter((show) => {
-        if (search) {
-          const hay = [show.title_english, show.title_romaji, show.title_native]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase();
-          if (!hay.includes(search)) return false;
-        }
-        if (q.format && show.format !== q.format) return false;
-        if (q.genre && !show.genres.includes(q.genre)) return false;
-        return true;
-      });
-      return {
-        shows,
-        current_page: q.page ?? 1,
-        has_next_page: false,
-        total: shows.length,
-      };
-    },
     local_roots_list: (): LibraryRoot[] => roots,
     local_root_add: (): LibraryRoot => {
       const added: LibraryRoot = {

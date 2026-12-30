@@ -2,11 +2,17 @@
 import type { AnilistId } from "./AnilistId";
 import type { CharacterEntry } from "./CharacterEntry";
 import type { EpisodeTitle } from "./EpisodeTitle";
+import type { ExternalLink } from "./ExternalLink";
 import type { MalId } from "./MalId";
+import type { Ranking } from "./Ranking";
 import type { Recommendation } from "./Recommendation";
 import type { Relation } from "./Relation";
+import type { ReviewEntry } from "./ReviewEntry";
+import type { ScoreCount } from "./ScoreCount";
 import type { ShowTag } from "./ShowTag";
 import type { StaffEntry } from "./StaffEntry";
+import type { StatusCount } from "./StatusCount";
+import type { StudioEntry } from "./StudioEntry";
 import type { TrailerInfo } from "./TrailerInfo";
 
 /**
@@ -34,6 +40,6 @@ start_date: string | null, end_date: string | null, genres: Array<string>,
  */
 score: number | null, 
 /**
- * Plain text.
+ * Plain text. The start of it only, while no more than a list was asked for.
  */
-synopsis: string | null, cover_color: string | null, next_airing_episode: number | null, next_airing_at: number | null, relations: Array<Relation>, studios: Array<string>, producers: Array<string>, source: string | null, popularity: number | null, favourites: number | null, hashtag: string | null, trailer: TrailerInfo | null, tags: Array<ShowTag>, characters: Array<CharacterEntry>, staff: Array<StaffEntry>, recommendations: Array<Recommendation>, episode_titles: Array<EpisodeTitle>, };
+synopsis: string | null, cover_color: string | null, next_airing_episode: number | null, next_airing_at: number | null, relations: Array<Relation>, studios: Array<StudioEntry>, producers: Array<StudioEntry>, source: string | null, popularity: number | null, favourites: number | null, hashtag: string | null, trailer: TrailerInfo | null, tags: Array<ShowTag>, characters: Array<CharacterEntry>, staff: Array<StaffEntry>, recommendations: Array<Recommendation>, episode_titles: Array<EpisodeTitle>, rankings: Array<Ranking>, score_distribution: Array<ScoreCount>, status_distribution: Array<StatusCount>, external_links: Array<ExternalLink>, reviews: Array<ReviewEntry>, };

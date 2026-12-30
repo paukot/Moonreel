@@ -9,6 +9,7 @@ use moonreel_common::time::unix_now;
 use moonreel_storage::settings::TitleLanguage;
 use moonreel_storage::{ShowData, StoredShow};
 use serde::Serialize;
+use tokio::time::{MissedTickBehavior, interval};
 use ts_rs::TS;
 
 use crate::anilist::{AnilistClient, PAGE, Priority};
@@ -22,6 +23,8 @@ const LIFETIME: Duration = HOUR.saturating_mul(7 * 24);
 pub(crate) const LIST_LIFETIME: Duration = HOUR.saturating_mul(24);
 /// A row that nothing of the user's refers to goes after this long without a new fetch.
 const KEPT_UNUSED: Duration = HOUR.saturating_mul(90 * 24);
+/// How often it is looked whether a next airing may be out of date.
+const AIRINGS_EVERY: Duration = HOUR;
 
 /// A show as the page gets it.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -139,9 +142,14 @@ impl Catalog {
     }
 
     /// Asks about the shows that are not described: at once, after shows have been added, and
-    /// when AniList answers again after a request that failed. It does not end, and it is for one task, so that the same
-    /// is never asked twice at once. `told` is called when the lists show something else.
+    /// when AniList answers again after a request that failed. Once an hour it also asks when the
+    /// next episodes of the shows being watched air. It does not end, and it is for one task, so
+    /// that the same is never asked twice at once. `told` is called when the lists show something
+    /// else.
     pub async fn keep_described(&self, told: impl Fn()) {
+        let mut airings = interval(AIRINGS_EVERY);
+        // After the computer was asleep, one look is enough.
+        airings.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             if self.fetch_missing().await {
                 told();
@@ -149,8 +157,28 @@ impl Catalog {
             tokio::select! {
                 () = self.added.notified() => {}
                 () = self.anilist.recovered() => {}
+                _ = airings.tick() => {
+                    if self.fetch_airings().await {
+                        told();
+                    }
+                }
             }
         }
+    }
+
+    /// Asks AniList, in the background, when the next episodes of the shows being watched air,
+    /// for those where what is known of it may be out of date. Whether the lists show something
+    /// else by this.
+    pub async fn fetch_airings(&self) -> bool {
+        let mut changed = false;
+        let asking = async {
+            let ids = self.database.airings_to_fetch(unix_now()).await?;
+            self.ask_about(ids, &mut changed).await
+        };
+        if let Err(error) = asking.await {
+            tracing::info!(%error, "the next airings may be out of date");
+        }
+        changed
     }
 
     /// Asks AniList, in the background, for the shows the library names that it has not
@@ -158,18 +186,25 @@ impl Catalog {
     /// something else by this. What cannot be asked now stays to be asked.
     pub async fn fetch_missing(&self) -> bool {
         let mut changed = false;
-        if let Err(error) = self.ask_for_missing(&mut changed).await {
+        let asking = async {
+            let ids = self.database.shows_to_fetch().await?;
+            self.ask_about(ids, &mut changed).await
+        };
+        if let Err(error) = asking.await {
             tracing::info!(%error, "shows of the library are not described yet");
         }
         changed
     }
 
-    async fn ask_for_missing(&self, changed: &mut bool) -> Result<(), CatalogError> {
-        let mut unknown = self.database.shows_to_fetch().await?;
+    async fn ask_about(
+        &self,
+        mut ids: Vec<AnilistId>,
+        changed: &mut bool,
+    ) -> Result<(), CatalogError> {
         // A flagged one has its marked row already.
-        unknown.retain(|id| self.missing.is_adult(*id).is_none());
+        ids.retain(|id| self.missing.is_adult(*id).is_none());
         // A page at a time, so that what has come stays when a later request fails.
-        for ids in unknown.chunks(PAGE) {
+        for ids in ids.chunks(PAGE) {
             let found = self.anilist.by_ids(ids, Priority::Background).await?;
             self.missing.learn(ids, &found);
             self.database
@@ -197,10 +232,10 @@ impl Catalog {
     }
 
     /// Forgets what was fetched and is asked for again when it is needed: the shows that
-    /// nothing of the user's refers to, the lists of the home screen and the times of openings.
+    /// nothing of the user's refers to, the kept answers and the times of openings.
     pub async fn clear_metadata(&self) -> Result<(), CatalogError> {
         self.database.prune_shows(i64::MAX).await?;
-        self.forget_home_lists().await?;
+        self.database.prune_answers(i64::MAX).await?;
         self.database.delete_skip_times().await?;
         Ok(())
     }
@@ -211,6 +246,9 @@ impl Catalog {
         match self.database.prune_shows(cutoff).await {
             Ok(removed) => tracing::debug!(removed, "old show rows removed"),
             Err(error) => tracing::warn!(%error, "old show rows stay"),
+        }
+        if let Err(error) = self.database.prune_answers(cutoff).await {
+            tracing::warn!(%error, "old answers stay");
         }
         self.images.sweep().await;
     }

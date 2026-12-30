@@ -309,6 +309,10 @@ goes in the change that builds it. A missing number is in the
 | G85 | Limits on the size of what is built are checked in CI. Limits on time and memory are measured by a script and written down for each release. Only those that count something make it fail | A shared CI machine cannot time a frame honestly | 15, 19 |
 | G86 | One original of each picture is kept, the largest AniList has, and the host makes the narrower ones from it with the `image` crate, as JPEG | Decoding a poster of 460 px for a card of 148 px costs time and memory on every card. AniList's own smaller cover is a second download and still not the size of the card. WebP would be smaller, and the crate writes it without loss only | 03, 07, 19 |
 | G87 | WebKit is told to keep a moderate number of resources in memory (`CacheModel::DocumentBrowser`), not as many as a web browser | Leaving a grid of 2,000 shows gives back 200 to 300 MB more, and scrolling is no slower. A picture that is needed again comes from this computer | 03, 15, 19 |
+| G88 | A list of AniList also brings the start of the synopsis (300 characters), the banner, the trailer and the main studio of each show | A preview or a featured show then needs no request of its own. The whole text comes with the show page, as before | 07, 08 |
+| G89 | Answers that are not about one show are kept in a table of their own, by question, and hold only the IDs of their shows. What the shows are stays in `shows` | A setting is loaded into memory at every start and was a place for two lists only. With the IDs alone, a show is never older in one row than in another | 07, 08 |
+| G90 | The rows of Home have names, and one command answers any number of them. Those about this computer ask nobody | One command can put the rows AniList is asked for into as few requests as there can be, and a new row needs no new command | 03, 08 |
+| G91 | A filter by studio is applied in the host, to the pages of the studio's shows | AniList's list of shows takes no studio. A page may hold fewer shows than others | 08 |
 
 ## Retired design decisions
 
