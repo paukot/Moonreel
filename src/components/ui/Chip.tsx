@@ -7,7 +7,7 @@ import { useId } from 'react';
 import { cn } from './cn';
 
 const chip =
-  'relative inline-flex min-h-9 max-w-full items-center rounded-md py-1.5 text-start text-label wrap-anywhere select-none controller:min-h-12';
+  'relative inline-flex min-h-9 max-w-full items-center rounded-md py-1.5 text-start text-label wrap-anywhere select-none controller:min-h-12 transition-[scale] duration-(--duration-fast) ease-standard active:scale-(--scale-press)';
 
 export interface ChipGroupProps<T extends string> {
   label: string;

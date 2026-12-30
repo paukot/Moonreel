@@ -253,7 +253,7 @@ export function SettingsScreen() {
           aria-labelledby="settings-page"
           className="flex max-w-192 min-w-0 flex-1 flex-col gap-6 wrap-anywhere"
         >
-          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
+          <header className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent-subtle text-accent">
                 <PageIcon aria-hidden="true" className="size-5" />

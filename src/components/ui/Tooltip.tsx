@@ -26,7 +26,7 @@ function Words({ children }: { children: ReactNode }) {
   return (
     <BaseTooltip.Portal>
       <BaseTooltip.Positioner sideOffset={8}>
-        <BaseTooltip.Popup className="max-w-prose rounded-sm bg-surface-4 px-2 py-1 text-caption wrap-anywhere whitespace-pre-line text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border">
+        <BaseTooltip.Popup className="max-w-prose origin-(--transform-origin) rounded-sm bg-surface-4 px-2 py-1 text-caption wrap-anywhere whitespace-pre-line text-text shadow-raised transition-[opacity,scale] duration-(--duration-base) ease-standard data-ending-style:scale-(--scale-pop) data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:scale-(--scale-pop) data-starting-style:opacity-0 light:border light:border-border">
           {children}
         </BaseTooltip.Popup>
       </BaseTooltip.Positioner>

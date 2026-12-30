@@ -26,7 +26,7 @@ export function Popover({
         <BasePopover.Positioner side={side} align="end" sideOffset={8}>
           <BasePopover.Popup
             aria-label={label}
-            className="flex max-h-(--available-height) w-80 flex-col gap-3 overflow-y-auto rounded-md bg-surface-4 p-4 text-body text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border"
+            className="flex max-h-(--available-height) w-80 origin-(--transform-origin) flex-col gap-3 overflow-y-auto rounded-md bg-surface-4 p-4 text-body text-text shadow-raised transition-[opacity,scale] duration-(--duration-base) ease-standard data-ending-style:scale-(--scale-pop) data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:scale-(--scale-pop) data-starting-style:opacity-0 light:border light:border-border"
           >
             {children}
           </BasePopover.Popup>

@@ -186,6 +186,8 @@ motion:
   duration-preview: 220ms
   delay-preview: 400ms
   scale-preview: 1.35
+  scale-press: 0.97
+  scale-pop: 0.96
   duration-shimmer: 1600ms
   easing-standard: cubic-bezier(0.2, 0, 0, 1)
   easing-exit: cubic-bezier(0.4, 0, 1, 1)
@@ -194,6 +196,8 @@ motion:
     duration-base: 0ms
     duration-slow: 100ms
     duration-preview: 100ms
+    scale-press: 1
+    scale-pop: 1
 shadows:
   raised: 0 8px 24px rgb(0 0 0 / 0.45)
   dialog: 0 16px 48px rgb(0 0 0 / 0.55)
@@ -766,12 +770,18 @@ Everything is a square or a rectangle with slightly rounded corners. Nothing is 
 | `delay-preview` (400 ms) | How long the pointer rests on a card before its preview opens. A key opens it at once |
 | `duration-preview` (220 ms) | The preview growing out of its card |
 | `scale-preview` (1.35) | How much wider the preview is than its card. It starts at the size of the card, and is at least 288 px wide (`preview-min`), or its buttons and facts would have no room |
+| `scale-press` (0.97) | How far a button and a chip give way while they are pressed |
+| `scale-pop` (0.96) | From what size a menu, a popover and a tooltip grow |
 | `duration-shimmer` (1600 ms) | One pass of the loading shimmer |
 | `easing-standard` | Things entering or moving |
 | `easing-exit` | Things leaving |
 
 - Motion explains where something came from. It never decorates.
-- Animate `opacity` and `transform` only.
+- What opens beside something grows out of the side that is nearest to it. The menus over a video
+  open at once.
+- The sign of the current choice, in tabs and in a segmented switch, glides to the next one.
+- Animate `opacity` and `transform` only. One exception is the width and the height of that sign,
+  which takes no part in the layout.
 - Nothing loops except loading skeletons (a slow 1.6 s shimmer), the spinner of what is waited
   for, and the sign of a running scan.
 - A new screen fades in over the page. The old one is gone at once, so nothing waits for it, and the
