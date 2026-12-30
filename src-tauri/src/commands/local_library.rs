@@ -159,13 +159,14 @@ pub async fn local_root_set_enabled(
 
 /// Shared scan runner used by both the `local_scan` IPC command and background automation
 /// (startup auto-scan & filesystem watcher). Prevents overlapping scans.
+/// None when another scan runs already.
 pub(crate) async fn run_local_scan(
     app: &AppHandle,
     state: &AppState,
     with_lookup: bool,
-) -> Result<ScanSummary, CommandError> {
+) -> Result<Option<ScanSummary>, CommandError> {
     let Some(_scan_guard) = state.try_begin_scan() else {
-        return Ok(ScanSummary::default());
+        return Ok(None);
     };
     let db = state.database()?.clone();
     let service = LibraryService::new(db);
@@ -192,22 +193,23 @@ pub(crate) async fn run_local_scan(
     drop(tx);
     let _ = forwarder.await;
 
-    let summary = result?;
-    if summary.files_added_or_updated > 0
-        || summary.files_marked_missing > 0
-        || summary.groups_matched > 0
-    {
+    // One that ended early has written what it found until then.
+    if result.as_ref().map_or(true, |summary| {
+        summary.files_added_or_updated > 0
+            || summary.files_marked_missing > 0
+            || summary.groups_matched > 0
+    }) {
         library_changed(app, None);
     }
     notifications::files_came(app, began).await;
-    Ok(summary)
+    Ok(Some(result?))
 }
 
 #[tauri::command]
 pub async fn local_scan(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<ScanSummary, CommandError> {
+) -> Result<Option<ScanSummary>, CommandError> {
     crate::error::guarded(async { run_local_scan(&app, &state, true).await }).await
 }
 

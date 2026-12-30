@@ -6,7 +6,9 @@ use std::fs;
 
 use async_trait::async_trait;
 use moonreel_common::ids::AnilistId;
-use moonreel_library::{CandidateShow, LibraryError, LibraryService, MetadataLookup, RelatedShow};
+use moonreel_library::{
+    CandidateShow, LibraryError, LibraryService, MetadataLookup, RelatedShow, ScanPhase,
+};
 use moonreel_storage::{Database, MatchStatus, MediaFileKind};
 use tempfile::TempDir;
 
@@ -316,4 +318,167 @@ async fn season_2_follows_sequel_even_when_season_1_title_contains_year_2024() {
     assert_eq!(summary.groups_matched, 1);
     let s2_files = db.local_files_for_show(AnilistId(5002)).await.unwrap();
     assert_eq!(s2_files.len(), 1);
+}
+
+/// Every title is Season 1 of one show, whose sequels nobody can name.
+struct NoSequels {
+    fails: bool,
+}
+
+#[async_trait]
+impl MetadataLookup for NoSequels {
+    async fn search_titles(
+        &self,
+        titles: &[String],
+    ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+        Ok(titles.iter().map(|_| vec![starlight(&[])]).collect())
+    }
+
+    async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
+        if self.fails {
+            return Err(LibraryError::Lookup("offline".into()));
+        }
+        Ok(vec![])
+    }
+}
+
+fn starlight(synonyms: &[&str]) -> CandidateShow {
+    CandidateShow {
+        anilist_id: AnilistId(5001),
+        title_english: Some("Starlight".into()),
+        title_romaji: None,
+        title_native: None,
+        synonyms: synonyms.iter().map(ToString::to_string).collect(),
+        format: Some("TV".into()),
+        season_year: None,
+        episodes: None,
+    }
+}
+
+/// A library of one folder for each name, each with one episode.
+async fn library_of(folders: &[&str]) -> (TempDir, Database, LibraryService) {
+    let tmp = TempDir::new().unwrap();
+    let db = Database::open(&tmp.path().join("db.sqlite")).await.unwrap();
+    let service = LibraryService::new(db.clone());
+    for folder in folders {
+        let folder = tmp.path().join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("Episode - 01.mkv"), b"ep1").unwrap();
+    }
+    (tmp, db, service)
+}
+
+#[tokio::test]
+async fn a_season_that_cannot_be_found_is_left_to_check_and_tried_again() {
+    for fails in [true, false] {
+        let (tmp, _db, service) = library_of(&["Anime/Starlight Season 2"]).await;
+        service.add_root(&tmp.path().join("Anime")).await.unwrap();
+        service
+            .scan_all(Some(&NoSequels { fails }), None)
+            .await
+            .unwrap();
+        let groups = service.unmatched_groups().await.unwrap();
+        assert_eq!(groups.len(), 1, "fails: {fails}");
+        assert_eq!(groups[0].match_status, MatchStatus::NeedsReview);
+        assert_eq!(groups[0].anilist_id, Some(AnilistId(5001)));
+    }
+}
+
+#[tokio::test]
+async fn a_synonym_that_names_the_season_is_not_followed_further() {
+    struct Synonym;
+    #[async_trait]
+    impl MetadataLookup for Synonym {
+        async fn search_titles(
+            &self,
+            titles: &[String],
+        ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+            let season_2 = starlight(&["Starlight Season 2"]);
+            Ok(titles.iter().map(|_| vec![season_2.clone()]).collect())
+        }
+
+        async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
+            Ok(vec![RelatedShow {
+                anilist_id: AnilistId(5003),
+                relation: "SEQUEL".into(),
+                format: Some("TV".into()),
+                title: "Starlight Season 3".into(),
+            }])
+        }
+    }
+
+    let (tmp, db, service) = library_of(&["Anime/Starlight Season 2"]).await;
+    service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    service.scan_all(Some(&Synonym), None).await.unwrap();
+    let files = db.local_files_for_show(AnilistId(5001)).await.unwrap();
+    assert_eq!(files.len(), 1);
+}
+
+#[tokio::test]
+async fn a_lookup_that_fails_leaves_no_folder_out() {
+    struct Offline;
+    #[async_trait]
+    impl MetadataLookup for Offline {
+        async fn search_titles(
+            &self,
+            _titles: &[String],
+        ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+            Err(LibraryError::Lookup("offline".into()))
+        }
+
+        async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
+            Err(LibraryError::Lookup("offline".into()))
+        }
+    }
+
+    let (tmp, _db, service) = library_of(&["One/Starlight", "Two/Moonlight"]).await;
+    service.add_root(&tmp.path().join("One")).await.unwrap();
+    service.add_root(&tmp.path().join("Two")).await.unwrap();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+    let result = service.scan_all(Some(&Offline), Some(&tx)).await;
+
+    assert!(matches!(result, Err(LibraryError::Lookup(_))));
+    assert_eq!(service.unmatched_groups().await.unwrap().len(), 2);
+    drop(tx);
+    let mut last = None;
+    while let Some(progress) = rx.recv().await {
+        last = Some(progress.phase);
+    }
+    assert_eq!(last, Some(ScanPhase::Done));
+}
+
+#[tokio::test]
+async fn a_match_made_by_hand_during_a_scan_stays() {
+    /// The user matches the folder while AniList is asked about it.
+    struct Meanwhile(LibraryService, i64);
+    #[async_trait]
+    impl MetadataLookup for Meanwhile {
+        async fn search_titles(
+            &self,
+            titles: &[String],
+        ) -> Result<Vec<Vec<CandidateShow>>, LibraryError> {
+            self.0.set_manual_match(self.1, Some(AnilistId(7))).await?;
+            Ok(titles.iter().map(|_| vec![starlight(&[])]).collect())
+        }
+
+        async fn relations(&self, _id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError> {
+            Ok(vec![])
+        }
+    }
+
+    let (tmp, db, service) = library_of(&["Anime/Starlight"]).await;
+    service.add_root(&tmp.path().join("Anime")).await.unwrap();
+    service.scan_all(None, None).await.unwrap();
+    let group = service.unmatched_groups().await.unwrap()[0].id;
+    let lookup = Meanwhile(LibraryService::new(db.clone()), group);
+
+    service.scan_all(Some(&lookup), None).await.unwrap();
+
+    let group = db.local_group(group).await.unwrap().unwrap();
+    assert_eq!((group.anilist_id, group.manual), (Some(AnilistId(7)), true));
+    assert_eq!(
+        db.local_files_for_show(AnilistId(7)).await.unwrap().len(),
+        1
+    );
 }

@@ -92,96 +92,83 @@ impl LibraryService {
     }
 
     /// Scans all enabled library roots read-only and matches unlinked groups via `lookup`.
+    ///
+    /// A lookup that fails ends the matching and not the scan: the files of every folder are
+    /// found first, and then the error is given.
     pub async fn scan_all(
         &self,
-        lookup: Option<&dyn MetadataLookup>,
+        mut lookup: Option<&dyn MetadataLookup>,
         progress: Option<&mpsc::UnboundedSender<ScanProgress>>,
     ) -> Result<ScanSummary, LibraryError> {
         let roots = self.database.library_roots().await?;
         let mut total = ScanSummary::default();
+        let mut lookup_failed = None;
 
         for root in roots.into_iter().filter(|r| r.enabled) {
-            send_progress(
-                progress,
-                ScanProgress {
-                    root_id: root.id,
-                    root_label: root.label.clone(),
-                    phase: ScanPhase::Walking,
-                    files_seen: 0,
-                    groups_total: 0,
-                    groups_matched: 0,
-                },
-            );
-
-            let (groups, root_summary) = match scanner::scan_root(&self.database, &root).await {
-                Ok(scanned) => scanned,
-                Err(LibraryError::RootNotFound(missing_path)) => {
-                    tracing::warn!(
-                        root_id = root.id,
-                        path = %missing_path,
-                        "skipping unavailable library root during scan"
-                    );
-                    send_progress(
-                        progress,
-                        ScanProgress {
-                            root_id: root.id,
-                            root_label: root.label.clone(),
-                            phase: ScanPhase::Done,
-                            files_seen: 0,
-                            groups_total: 0,
-                            groups_matched: 0,
-                        },
-                    );
-                    continue;
-                }
-                Err(err) => return Err(err),
+            let mut at = ScanProgress {
+                root_id: root.id,
+                root_label: root.label.clone(),
+                phase: ScanPhase::Walking,
+                files_seen: 0,
+                groups_total: 0,
+                groups_matched: 0,
             };
-            total.roots_scanned += root_summary.roots_scanned;
-            total.files_found += root_summary.files_found;
-            total.files_added_or_updated += root_summary.files_added_or_updated;
-            total.files_marked_missing += root_summary.files_marked_missing;
-            total.groups_total += root_summary.groups_total;
-
-            let mut matched = 0u32;
-            let mut unmatched = 0u32;
-            if let Some(lookup) = lookup {
-                send_progress(
-                    progress,
-                    ScanProgress {
-                        root_id: root.id,
-                        root_label: root.label.clone(),
-                        phase: ScanPhase::Matching,
-                        files_seen: root_summary.files_found,
-                        groups_total: root_summary.groups_total,
-                        groups_matched: 0,
-                    },
-                );
-                let (m, u) = matcher::match_groups(&self.database, lookup, &groups).await?;
-                matched = m;
-                unmatched = u;
+            let scanned = self
+                .scan_one(&root, lookup, &mut at, progress, &mut total)
+                .await;
+            // However it went: the page shows a scan until it hears of the end.
+            at.phase = ScanPhase::Done;
+            send_progress(progress, &at);
+            match scanned {
+                Ok(()) => {}
+                Err(LibraryError::RootNotFound(missing_path)) => tracing::warn!(
+                    root_id = root.id,
+                    path = %missing_path,
+                    "skipping unavailable library root during scan"
+                ),
+                Err(error @ LibraryError::Lookup(_)) => {
+                    lookup = None;
+                    lookup_failed = Some(error);
+                }
+                Err(error) => return Err(error),
             }
+        }
+        lookup_failed.map_or(Ok(total), Err)
+    }
+
+    async fn scan_one(
+        &self,
+        root: &LibraryRoot,
+        lookup: Option<&dyn MetadataLookup>,
+        at: &mut ScanProgress,
+        progress: Option<&mpsc::UnboundedSender<ScanProgress>>,
+        total: &mut ScanSummary,
+    ) -> Result<(), LibraryError> {
+        send_progress(progress, at);
+        let (groups, found) = scanner::scan_root(&self.database, root).await?;
+        total.roots_scanned += found.roots_scanned;
+        total.files_found += found.files_found;
+        total.files_added_or_updated += found.files_added_or_updated;
+        total.files_marked_missing += found.files_marked_missing;
+        total.groups_total += found.groups_total;
+        at.files_seen = found.files_found;
+        at.groups_total = found.groups_total;
+
+        if let Some(lookup) = lookup {
+            at.phase = ScanPhase::Matching;
+            send_progress(progress, at);
+            let (matched, unmatched) =
+                matcher::match_groups(&self.database, lookup, &groups).await?;
             total.groups_matched += matched;
             total.groups_unmatched += unmatched;
-
-            send_progress(
-                progress,
-                ScanProgress {
-                    root_id: root.id,
-                    root_label: root.label.clone(),
-                    phase: ScanPhase::Done,
-                    files_seen: root_summary.files_found,
-                    groups_total: root_summary.groups_total,
-                    groups_matched: matched,
-                },
-            );
+            at.groups_matched = matched;
         }
-
-        Ok(total)
+        Ok(())
     }
 }
 
-fn send_progress(tx: Option<&mpsc::UnboundedSender<ScanProgress>>, event: ScanProgress) {
+fn send_progress(tx: Option<&mpsc::UnboundedSender<ScanProgress>>, at: &ScanProgress) {
     if let Some(tx) = tx {
-        let _ = tx.send(event);
+        let _ = tx.send(at.clone());
     }
 }

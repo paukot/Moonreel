@@ -10,7 +10,9 @@ export function useAddFolder() {
   const root = useAddLibraryRoot();
   const start = () =>
     scan.mutate(undefined, {
-      onSuccess: (summary) =>
+      onSuccess: (summary) => {
+        // Another scan runs, which the page shows already.
+        if (!summary) return;
         showToast({
           level: 'success',
           message: t('scan_done', {
@@ -18,7 +20,8 @@ export function useAddFolder() {
             groups: summary.groups_total,
             matched: summary.groups_matched,
           }),
-        }),
+        });
+      },
     });
   return {
     add: () => root.mutate(undefined, { onSuccess: (added) => void (added && start()) }),

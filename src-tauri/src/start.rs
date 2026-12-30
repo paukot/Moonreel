@@ -127,26 +127,13 @@ pub fn start_automation(app: AppHandle) {
         // When the first-run notice is already accepted, run a single full scan with online
         // matching instead of walking every library root twice back-to-back.
         if state.is_notice_accepted() {
-            if let Ok(summary) = run_local_scan(&scan_app, &state, true).await
-                && summary.files_added_or_updated > 0
-            {
-                notify_new_local_files(&scan_app, &state, summary.files_added_or_updated);
-            }
+            scan_and_notify(&scan_app, &state, true).await;
             return;
         }
         // First-run: offline disk walk runs right away; AniList matching waits for acceptance.
-        let offline = run_local_scan(&scan_app, &state, false).await;
-        if let Ok(summary) = offline
-            && summary.files_added_or_updated > 0
-        {
-            notify_new_local_files(&scan_app, &state, summary.files_added_or_updated);
-        }
+        scan_and_notify(&scan_app, &state, false).await;
         state.notice_accepted().await;
-        if let Ok(summary) = run_local_scan(&scan_app, &state, true).await
-            && summary.files_added_or_updated > 0
-        {
-            notify_new_local_files(&scan_app, &state, summary.files_added_or_updated);
-        }
+        scan_and_notify(&scan_app, &state, true).await;
     });
 
     // 2. Strictly read-only folder watcher.
@@ -204,13 +191,18 @@ async fn run_folder_watcher(app: AppHandle) {
                 let with_lookup = state
                     .settings_store()
                     .is_ok_and(|s| s.internal().notice_accepted_at.is_some());
-                if let Ok(summary) = run_local_scan(&app, &state, with_lookup).await
-                    && summary.files_added_or_updated > 0
-                {
-                    notify_new_local_files(&app, &state, summary.files_added_or_updated);
-                }
+                scan_and_notify(&app, &state, with_lookup).await;
             }
         }
+    }
+}
+
+/// A scan that nobody asked for: what it found is told on the desktop, and an error in the log.
+async fn scan_and_notify(app: &AppHandle, state: &AppState, with_lookup: bool) {
+    match run_local_scan(app, state, with_lookup).await {
+        Ok(Some(summary)) => notify_new_local_files(app, state, summary.files_added_or_updated),
+        Ok(None) => {}
+        Err(error) => tracing::warn!(?error, "a scan of the library did not finish"),
     }
 }
 

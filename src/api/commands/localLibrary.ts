@@ -15,7 +15,7 @@ export const localLibraryCommands = {
   local_root_remove: (rootId: number) => invoke<null>('local_root_remove', { rootId }),
   local_root_set_enabled: (rootId: number, enabled: boolean) =>
     invoke<null>('local_root_set_enabled', { rootId, enabled }),
-  local_scan: () => invoke<ScanSummary>('local_scan'),
+  local_scan: () => invoke<ScanSummary | null>('local_scan'),
   local_unmatched_list: () => invoke<LocalGroup[]>('local_unmatched_list'),
   local_group_match: (groupId: number, anilistId: AnilistId | null) =>
     invoke<null>('local_group_match', { groupId, anilistId }),

@@ -96,6 +96,12 @@ step with your list in full.
 
 ### Fixed
 
+- Without a connection a scan still finds the files in all your folders. It stopped at the first folder
+  it wanted to look up.
+- A show you chose for a folder by hand stays, also when a scan runs at that moment.
+- A folder with a second season is no longer taken for the first one when AniList does not answer. It waits
+  under Unmatched and is tried again by the next scan.
+- The sign that a scan runs goes away when the scan fails, and a folder added in the settings is scanned at once.
 - The built-in player waits until it can show a picture before it starts a file. The first play could fail,
   or have sound without a picture, above all on a slow computer.
 - When the built-in player cannot play a file, it says why and offers the other players you have.

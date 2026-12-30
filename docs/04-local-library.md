@@ -30,10 +30,12 @@ the [end](#not-built).
 | "Scan" in My Library or in the settings (`local_scan`) | Yes | |
 
 Only one scan runs at a time. A scan that is asked for while another runs returns at
-once with an empty summary; it is not queued.
+once with no summary, and the page says nothing of it; it is not queued.
 
 A scan goes through every enabled folder in turn. A folder that is not there (a drive
 that is not mounted) is skipped with a line in the log, and its files keep their rows.
+When AniList cannot be asked, the matching ends and the scan does not: the files of every
+folder are found first, and `library.match_failed` is told at the end.
 
 While it runs, the host sends `moonreel://library/scan-progress` with the folder, the
 phase (`walking`, `matching`, `done`) and the counts. `ScanPhase` also has `indexing`,
@@ -155,7 +157,9 @@ Only groups that are neither matched nor set by hand are matched. A group that
 
 3. **Follow sequels.** For a group with season *n* or part *n* above 1, where the best
    candidate's title does not name that number itself, the matcher follows the `SEQUEL`
-   relation *n* − 1 times, through TV, short TV and ONA entries only.
+   relation *n* − 1 times, through TV, short TV and ONA entries only. When there is no
+   such entry, or AniList does not answer, the group gets at most `needs_review`, which
+   the next scan tries again.
 4. **Tier**, by the score of the best candidate:
 
    | Score | Status | Result |
@@ -170,7 +174,7 @@ alone. Several groups may share one ID (a season spread over two folders), and t
 show has the files of all of them.
 
 **A match by hand** (`local_group_match`) sets the ID with confidence 1 and marks the
-group `manual`. No scan changes a manual match. Clearing it leaves the group unmatched
+group `manual`. No scan changes a manual match, also not one that was made while it ran. Clearing it leaves the group unmatched
 and manual, so it is not matched again by itself.
 
 ## The watcher

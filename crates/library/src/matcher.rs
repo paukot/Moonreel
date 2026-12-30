@@ -71,15 +71,13 @@ pub async fn match_groups(
 
         for (group, candidates) in chunk.iter().zip(batches) {
             let best = pick_best_candidate(group, &candidates);
-            if let Some((mut chosen_id, score)) = best {
+            if let Some((best_id, score)) = best {
                 // If group requests Season > 1 or Part > 1 and the matched title looks like S1,
                 // follow SEQUEL relations to land on the exact season/part AniList ID.
-                if let Some(resolved_id) =
-                    resolve_season_relation(lookup, group, chosen_id, &candidates).await
-                {
-                    chosen_id = resolved_id;
-                }
-                let status = if score >= HIGH_CONFIDENCE {
+                let season_id = follow_seasons(lookup, group, best_id, &candidates).await;
+                let chosen_id = season_id.unwrap_or(best_id);
+                // A season that was not found is no sure match: the next scan tries again.
+                let status = if score >= HIGH_CONFIDENCE && season_id.is_some() {
                     matched_count += 1;
                     MatchStatus::Matched
                 } else if score >= REVIEW_CONFIDENCE {
@@ -184,7 +182,9 @@ pub fn pick_best_candidate(
     best
 }
 
-async fn resolve_season_relation(
+/// The show of the season or part that the group names, from the one its title was found as.
+/// None when the way there is not known.
+async fn follow_seasons(
     lookup: &dyn MetadataLookup,
     group: &LocalGroup,
     initial_id: AnilistId,
@@ -193,7 +193,7 @@ async fn resolve_season_relation(
     let steps = match (group.parsed_season, group.parsed_part) {
         (Some(s), _) if s > 1 => s - 1,
         (_, Some(p)) if p > 1 => p - 1,
-        _ => return None,
+        _ => return Some(initial_id),
     };
 
     // If the matched candidate's own title already mentions the season/part number, keep it!
@@ -203,22 +203,29 @@ async fn resolve_season_relation(
             .title_english
             .iter()
             .chain(cand.title_romaji.iter())
+            .chain(cand.synonyms.iter())
             .any(|t| title_mentions_season_number(t, target_num));
         if already_matches {
-            return None;
+            return Some(initial_id);
         }
     }
 
     let mut current = initial_id;
     for _ in 0..steps {
-        let rels = lookup.relations(current).await.ok()?;
+        let rels = match lookup.relations(current).await {
+            Ok(rels) => rels,
+            Err(error) => {
+                tracing::warn!(group = group.id, %error, "the sequels of a show could not be read");
+                return None;
+            }
+        };
         let sequel = rels.into_iter().find(|r| {
             r.relation == "SEQUEL"
                 && matches!(r.format.as_deref(), Some("TV" | "ONA" | "TV_SHORT") | None)
         })?;
         current = sequel.anilist_id;
     }
-    (current != initial_id).then_some(current)
+    Some(current)
 }
 
 /// Checks whether a title explicitly names the target season/part number as a whole token

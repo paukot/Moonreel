@@ -14,13 +14,8 @@ import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { Switch } from '../../components/ui/Switch';
 import { showToast } from '../../components/ui/toasts';
-import {
-  localRootsQuery,
-  useAddLibraryRoot,
-  useRemoveLibraryRoot,
-  useScanLocalLibrary,
-  useSetLibraryRootEnabled,
-} from '../../features/local/queries';
+import { localRootsQuery, useRemoveLibraryRoot, useSetLibraryRootEnabled } from '../../features/local/queries';
+import { useAddFolder } from '../../features/local/useAddFolder';
 import { listed } from './listed';
 import { SliderRow, SwitchRow } from './rows';
 
@@ -57,10 +52,9 @@ function added({ added, updated, episodes, history, hidden }: ImportSummary): st
 export function LibraryPage() {
   const { t } = useTranslation(['settings', 'local']);
   const roots = useQuery(localRootsQuery);
-  const addRoot = useAddLibraryRoot();
+  const { add, adding, scan, scanning } = useAddFolder();
   const removeRoot = useRemoveLibraryRoot();
   const setEnabled = useSetLibraryRootEnabled();
-  const scan = useScanLocalLibrary();
   const exporting = useMutation({
     mutationFn: () => commands.library_export(),
     onSuccess: (written) => {
@@ -87,29 +81,12 @@ export function LibraryPage() {
       <SettingGroup title={t('local:roots.title')}>
         <Row title={t('local:add_folder')} body={t('local:roots.description')}>
           <div className="flex flex-wrap items-center gap-2">
-            <Button icon={<FolderPlus />} loading={addRoot.isPending} onClick={() => addRoot.mutate()}>
+            <Button icon={<FolderPlus />} loading={adding} onClick={add}>
               {t('local:add_folder')}
             </Button>
             {(roots.data?.length ?? 0) > 0 && (
-              <Button
-                variant="primary"
-                icon={<RefreshCw />}
-                loading={scan.isPending}
-                onClick={() =>
-                  scan.mutate(undefined, {
-                    onSuccess: (summary) =>
-                      showToast({
-                        level: 'success',
-                        message: t('local:scan_done', {
-                          files: summary.files_found,
-                          groups: summary.groups_total,
-                          matched: summary.groups_matched,
-                        }),
-                      }),
-                  })
-                }
-              >
-                {scan.isPending ? t('local:scanning') : t('local:scan')}
+              <Button variant="primary" icon={<RefreshCw />} loading={scanning} onClick={scan}>
+                {scanning ? t('local:scanning') : t('local:scan')}
               </Button>
             )}
           </div>

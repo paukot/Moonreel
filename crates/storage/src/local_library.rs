@@ -367,10 +367,10 @@ impl Database {
         let writer = self.writer()?;
         let mut tx = writer.begin().await?;
         let id_val = anilist_id.map(|id| i64::from(id.0));
-        sqlx::query(
+        let updated = sqlx::query(
             "UPDATE local_groups
              SET anilist_id = ?, match_status = ?, confidence = ?, manual = ?, updated_at = ?
-             WHERE id = ?",
+             WHERE id = ? AND (? OR NOT manual)",
         )
         .bind(id_val)
         .bind(status)
@@ -378,8 +378,12 @@ impl Database {
         .bind(manual)
         .bind(now)
         .bind(group_id)
+        .bind(manual)
         .execute(&mut *tx)
         .await?;
+        if updated.rows_affected() == 0 {
+            return Ok(());
+        }
         sqlx::query("UPDATE local_files SET anilist_id = ? WHERE group_id = ?")
             .bind(id_val)
             .bind(group_id)
