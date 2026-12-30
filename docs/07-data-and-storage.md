@@ -561,7 +561,8 @@ Other columns without a use: `shows.kitsu_id` is neither read nor written;
 - **Collections** hold only shows that are on a list: a show that leaves the lists leaves them too,
   and deleting a collection leaves its shows on theirs. One that is a custom list on the connected
   AniList account goes with it, on either side ([08](08-metadata-and-trackers.md#custom-lists)).
-- **`library_entries.updated_at`** moves only when something of the entry really changes,
+- **`library_entries.updated_at`** moves with every real change, by a second at least, so that a
+  change in the second of a sync is one the tracker does not know. It moves only then,
   since it is what sync compares.
 - **Continue watching** (Home) is derived, not stored. A show is a candidate when a
   `watch_progress` row of it changed in the last `library.continue_days` days. Left out

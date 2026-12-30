@@ -232,7 +232,7 @@ Cargo features of `moonreel-desktop`:
 | Feature | Default | Effect |
 |---|---|---|
 | `managed-downloads` | on | Compiles in what lets an AppImage install a new version of itself (the updater plugin). The name is from an earlier time: no build downloads anything else. A packager whose rules forbid that builds with `--no-default-features`; such a build still says that there is a new version. What the updater does is decided at run time by the install kind (below), because the `.deb`, the `.rpm` and the AppImage carry the same program |
-| `e2e` | off | For trying and testing the app: a data folder of its own, and other addresses for AniList and for updates ([15](15-testing.md#end-to-end)). Never in a release; the checks of the packages refuse it |
+| `e2e` | off | For trying and testing the app: a data folder of its own, other addresses for AniList, MyAnimeList and updates, and an answer for the folder dialog ([15](15-testing.md#end-to-end)). Never in a release; the checks of the packages refuse it |
 
 The player in the window has no feature: every build links libmpv.
 

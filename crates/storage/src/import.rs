@@ -402,11 +402,16 @@ async fn merge_entries(
                     ..new.clone()
                 };
                 if same == *old {
-                    old.updated_at
-                } else {
-                    summary.updated += 1;
-                    now
+                    sqlx::query("UPDATE library_entries SET created_at = ? WHERE anilist_id = ?")
+                        .bind(new.created_at)
+                        .bind(id.0)
+                        .execute(&mut *connection)
+                        .await?;
+                    brought.insert(id.0);
+                    continue;
                 }
+                summary.updated += 1;
+                now
             }
         };
         library::put_entry(connection, id, &new, changed_at).await?;

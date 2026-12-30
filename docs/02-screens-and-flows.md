@@ -447,6 +447,8 @@ cache, the page as cached.
 A dialog, "Is this the right show?", that changes which AniList entry a show is.
 
 - It says what the show is matched to now, or "No AniList entry yet".
+- For a show that cannot be given another entry ([08](08-metadata-and-trackers.md#wrong-show)):
+  "Moonreel cannot give this show another AniList entry yet.", and nothing to choose.
 - "Title on AniList" and "Search" (`catalog_search_metadata`); the results are a list to
   pick from, the current one marked "Current match".
 - "Save" sends `catalog_rematch`. If the show has a list entry or watched episodes, a
@@ -573,7 +575,7 @@ the **now-playing bar** sits under the screen, on every screen of the shell.
 
 | Session | The bar shows |
 |---|---|
-| Starting | A spinner, the title, "Finding the episode…" or "Loading the stream…", "Cancel" |
+| Starting | A spinner, the title, "Finding the episode…" or "Loading the episode…", "Cancel" |
 | mpv, under control | Title and "Episode N"; a seek slider with the segments marked; "Previous episode", "Play" or "Pause", "Next episode"; the time; "Skip intro" while on offer; "More controls"; "Stop" |
 | "More controls" | "Mute" and "Volume", "Subtitles", "Speed" (0.5× to 2×), "Sleep timer", "Episodes" (the show page's list) |
 | VLC, Syncplay, own command | Title, "Playing in <player>", "Stop". Nothing else can be known or done |

@@ -431,11 +431,12 @@ under the page. The packages depend on the system's libmpv.
 
 The handle is made at the first play and kept until the app ends. Its options:
 `vo=libmpv`, `hwdec` (`auto-safe`, or `no` by `playback.hardware_decoding`),
-`video-sync=audio`, `keep-open=yes`, `idle=yes`, `osc=no`, `input-default-bindings=no`,
+`video-sync=audio`, `keep-open=yes`, `keep-open-pause=no`, `idle=yes`, `osc=no`, `input-default-bindings=no`,
 `input-vo-keyboard=no`, `cursor-autohide=no`, `ytdl=no`, `sub-auto=no`, the subtitle
 colour and outline, `alang` and `slang`, `audio-client-name=Moonreel`, and
 `config=yes` only with `playback.embedded_load_mpv_conf` (read when the handle is made,
-so a change counts from the next start of Moonreel).
+so a change counts from the next start of Moonreel). With `keep-open` the last frame stays under
+what the page offers next, and mpv sends no `end-file`: the end of a file is `eof-reached`.
 
 Before each `loadfile` the same values as for external mpv are set as properties.
 Subtitle files are added after the file has loaded (`sub-add`), the primary one selected.

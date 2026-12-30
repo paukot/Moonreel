@@ -39,7 +39,6 @@
   "cancel": "Cancel",
   "close": "Close",
   "remove": "Remove",
-  "asking_source": "Asking the source…",
   "asking_anilist": "Asking AniList…",
   "asking_mal": "Asking MyAnimeList…",
   "loading": "Loading…",
@@ -64,7 +63,7 @@
   "diagnostics": {
     "open": "Export diagnostics",
     "title": "Export diagnostics",
-    "holds": "A zip file for a report of a problem: facts about this computer and Moonreel, the engine, the programs found, the settings, the downloads and the last two log files.",
+    "holds": "A zip file for a report of a problem: facts about this computer and Moonreel, the programs and players found, the settings, which trackers are connected and the last two log files.",
     "safety": "This file contains no passwords or sign-in tokens. It may contain show titles from the log. Look through it before sharing.",
     "remove_titles": "Remove show titles",
     "export": "Export",
@@ -78,7 +77,7 @@
     "restore_body": "Moonreel goes back to its data as it was on {{date}}. What was added after that is not in it. The damaged database is kept beside your data. Moonreel restarts.",
     "fresh": "Start fresh",
     "fresh_title": "Start with an empty database?",
-    "fresh_body": "Your library, history and settings start empty, and the setup comes back. Downloaded files stay on disk and are no longer listed. The damaged database is kept beside your data. Moonreel restarts.",
+    "fresh_body": "Your library, history and settings start empty, and the setup comes back. Your video files stay as they are. The damaged database is kept beside your data. Moonreel restarts.",
     "quit": "Quit"
   },
   "whats_new": {

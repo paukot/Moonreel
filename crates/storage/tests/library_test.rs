@@ -1052,3 +1052,22 @@ async fn a_value_that_cannot_be_is_refused_by_its_name() {
         );
     }
 }
+
+#[tokio::test]
+async fn two_changes_within_a_second_can_be_told_apart() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let mut times = Vec::new();
+    // The last one with a clock that was set back.
+    for (progress, now) in [(1, 50), (2, 50), (2, 50), (3, 40)] {
+        let patch = LibraryPatch {
+            status: Some(LibraryStatus::Watching),
+            progress: Some(progress),
+            ..Default::default()
+        };
+        db.change_library_entry(SHOW, &patch, now).await.unwrap();
+        times.push(db.library_entry(SHOW).await.unwrap().unwrap().updated_at);
+    }
+
+    assert_eq!(times, [50, 51, 51, 52]);
+}

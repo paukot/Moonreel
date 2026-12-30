@@ -307,6 +307,7 @@ fn start(app: &mut App, clock: StartClock) -> tauri::Result<()> {
     app.manage(state);
     app.manage(folders);
     app.manage(this_program);
+    app.manage(overrides);
     app.manage(clock);
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {

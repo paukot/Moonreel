@@ -73,17 +73,25 @@ async function chooseSecond(user: User) {
 
 const save = (inside: HTMLElement) => within(inside).getByRole('button', { name: 'Save' });
 
-it('says what the source calls the show and what it was matched to, and gives the focus back', async () => {
+it('says what the show was found as and what it was matched to, and gives the focus back', async () => {
   const { user } = open('/show/1');
   const inside = await fromTheMenu(user);
 
-  expect(within(inside).getByText('The source calls it').nextSibling?.textContent).toBe('The Lantern Keeper');
+  expect(within(inside).getByText('Found as').nextSibling?.textContent).toBe('The Lantern Keeper');
   expect(within(inside).getByText('Moonreel matched it to').nextSibling?.textContent).toContain('The Lantern Keeper');
   expect(within(inside).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
   await expectAccessible(inside);
 
   await user.keyboard('{Escape}');
   await waitFor(async () => expect(document.activeElement).toBe(await more()));
+});
+
+it('says so when the show cannot be given another entry', async () => {
+  const { user } = open('/show/1', { catalog_show: () => ({ ...catalogFixture({ anilist: 1 }), source_ref: null }) });
+  const inside = await fromTheMenu(user);
+
+  expect(within(inside).getByText(/cannot give this show another AniList entry/)).toBeTruthy();
+  expect(within(inside).queryByRole('textbox')).toBeNull();
 });
 
 it('keeps Retry while "Title on AniList" is searched again, and then goes on', async () => {

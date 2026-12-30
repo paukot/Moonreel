@@ -205,7 +205,7 @@ Each is run once, after the last edit, for the areas the change touched.
 | `src-tauri/` | Also `cargo nextest run -p moonreel-desktop`: without features, which `--all-features` cannot test ([15](15-testing.md#end-to-end)). `cargo clippy -p moonreel-desktop --all-targets --no-default-features -- -D warnings` after a change to the app's own update, the one thing that build leaves out |
 | Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, and `npm run build` with `npm run size:check` after it |
-| `scripts/e2e*` | `npm run e2e:build`. `npm run e2e` cannot start today ([15](15-testing.md#the-flows)) |
+| `scripts/e2e*` | `npm run e2e:build`, `npm run e2e` ([15](15-testing.md#the-flows)) |
 | `scripts/perf.mjs`, `scripts/e2e-driver.mjs`, or what makes a start, a scroll or the memory different | `npm run perf:build`, `npm run perf` ([15](15-testing.md#performance-checks)) |
 | `src/locales/` | `npm run i18n:check` |
 | `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |

@@ -14,6 +14,19 @@ The stages are done in this order ([G14](17-decisions.md)). Each part of one lea
 working and changes its documents with it ([G84](17-decisions.md)). The IDs are those of the
 [feature list](01-product-scope.md#feature-list).
 
+**Where it stands on 2026-12-30:** every part of the five stages is built. What is left needs a
+person, an account or a machine:
+
+- The clients of AniList and MyAnimeList have to be registered, and their IDs built in. Until then
+  everybody who signs in needs a client ID of their own ([08](08-metadata-and-trackers.md)).
+- Nothing has been tried with a real account, on a Steam Deck or with a screen reader. The
+  [release checklist](15-testing.md#release-checklist) has these.
+- Three limits are not met: the frames of the longest row of Home, and the memory of Home and of
+  a grid of 2,000 shows. [15](15-testing.md#measured) names what is known of them.
+- The end-to-end flows have not run in CI.
+- "Wrong show?" cannot give a show another entry when version 0.1 did not address it
+  ([08](08-metadata-and-trackers.md#wrong-show)).
+
 ## Stage A. True ground
 
 - **Sync loses nothing** (F-TRK-2): built. It came before everything else that touches

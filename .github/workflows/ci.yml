@@ -166,9 +166,8 @@ jobs:
       - run: rustup toolchain install
       - run: npm ci
       - run: npm run e2e:build
-      # Legacy ani-cli/download E2E flows in scripts/e2e-flows.mjs were retired in the
-      # local-library pivot; re-enable `npm run e2e` once local-library flows replace them.
-      # What the runs wrote is of made-up shows and a made-up engine, and holds nothing secret.
+      - run: npm run e2e
+      # What the runs wrote is of made-up shows and accounts, and holds nothing secret.
       - name: Keep what a failed run wrote
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

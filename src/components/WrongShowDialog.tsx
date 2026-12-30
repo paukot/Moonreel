@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// "Wrong show?" (docs/02): what the source calls the show, what it was matched to, and the two
-// ways to set that right. Each opening is a dialog of its own, so it is mounted by a new key.
+// "Wrong show?" (docs/02): what the show was found as, what it was matched to, and the way to
+// set that right. Each opening is a dialog of its own, so it is mounted by a new key.
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type SubmitEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -26,8 +26,6 @@ import { useFocusAfter } from './useHeldFocus';
 import { Input } from './ui/Input';
 import { RadioGroup } from './ui/RadioGroup';
 import { Waiting } from './Waiting';
-
-type Kind = 'entry' | 'result';
 
 interface Choice {
   value: string;
@@ -58,7 +56,6 @@ export function WrongShowDialog({
   const language = useSettings().data?.['ui.title_language'] ?? 'english';
   // An entry is changed through an address that leads to the show.
   const movable = 'local' in show || catalog.source_ref !== null;
-  const [kind, setKind] = useState<Kind>(movable ? 'entry' : 'result');
   const [pick, setPick] = useState<Rematch>();
   const [step, setStep] = useState<'choose' | 'confirm' | 'back'>('choose');
   const rematch = useRematch(show, onClose, onNewAddress);
@@ -89,7 +86,7 @@ export function WrongShowDialog({
   const failed = rematch.error && toIpcError(rematch.error);
   const problem = failed && (
     <p role="alert" className="w-full text-danger">
-      {failed.code === 'engine.result_shifted' ? t('wrong_show.no_address') : errorText(failed).body}
+      {failed.code === 'engine.result_shifted' ? t('wrong_show.fixed') : errorText(failed).body}
     </p>
   );
 
@@ -148,7 +145,7 @@ export function WrongShowDialog({
         <dl className="flex flex-col gap-2">
           {catalog.source_title && (
             <div>
-              <dt className="text-caption text-text-muted">{t('wrong_show.source_calls')}</dt>
+              <dt className="text-caption text-text-muted">{t('wrong_show.found_as')}</dt>
               <dd lang={titleLang(catalog.source_title)}>{catalog.source_title}</dd>
             </div>
           )}
@@ -164,31 +161,7 @@ export function WrongShowDialog({
             </dd>
           </div>
         </dl>
-        <RadioGroup<Kind>
-          label={t('wrong_show.change')}
-          hideLabel
-          stacked
-          options={[
-            {
-              value: 'entry',
-              label: t('local' in show ? 'wrong_show.first_entry' : 'wrong_show.entry'),
-              disabled: !movable,
-            },
-            { value: 'result', label: t('wrong_show.result') },
-          ]}
-          value={kind}
-          onChange={(next) => {
-            setKind(next);
-            choose(undefined);
-          }}
-        />
-        {/* Both stay, so that each keeps its search while the other is looked at. */}
-        <div hidden={kind !== 'entry'}>
-          <Entries {...side} pick={kind === 'entry' ? pick : undefined} />
-        </div>
-        <div hidden={kind !== 'result'}>
-          <Results {...side} pick={kind === 'result' ? pick : undefined} />
-        </div>
+        {movable ? <Entries {...side} pick={pick} /> : <p>{t('wrong_show.fixed')}</p>}
       </div>
     </Dialog>
   );
@@ -301,10 +274,10 @@ function Thumb({ image }: { image: PictureSource | null }) {
   );
 }
 
-function Searching({ on }: { on: 'source' | 'anilist' }) {
+function Searching() {
   const { t } = useTranslation('search');
   return (
-    <Waiting on={on}>
+    <Waiting on="anilist">
       <p className="text-text-muted">{t('searching')}</p>
     </Waiting>
   );
@@ -356,7 +329,7 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
           <LoadError error={error} busy={entries.isFetching} onAction={() => void entries.refetch()} />
         </div>
       ) : entries.isFetching ? (
-        <Searching on="anilist" />
+        <Searching />
       ) : choices.length > 0 ? (
         <Choices label={t('wrong_show.entries')} choices={choices} pick={pick} onPick={onPick} />
       ) : (
@@ -364,9 +337,4 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
       )}
     </div>
   );
-}
-
-/** Source result search is retired in local-library mode. */
-function Results(_side: Side) {
-  return null;
 }

@@ -251,7 +251,9 @@ impl EmbeddedMpv {
                 init.set_property("input-default-bindings", "no")?;
                 init.set_property("input-vo-keyboard", "no")?;
                 init.set_property("cursor-autohide", "no")?;
+                // The last frame stays, and "the end" is told by `eof-reached`: no `end-file` comes.
                 init.set_property("keep-open", "yes")?;
+                init.set_property("keep-open-pause", "no")?;
                 init.set_property("idle", "yes")?;
                 init.set_property("ytdl", "no")?;
                 init.set_property("sub-auto", "no")?;
@@ -302,6 +304,7 @@ impl EmbeddedMpv {
         observe("video-zoom", Format::Double, 16);
         observe("video-rotate", Format::Int64, 17);
         observe("hwdec-current", Format::String, 18);
+        observe("eof-reached", Format::Flag, 19);
 
         let sender: Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>> =
             Arc::new(Mutex::new(None));
@@ -521,7 +524,6 @@ fn drain_events(
                 }
                 emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
             }
-            Ok(Event::EndFile(mpv_end_file_reason::Eof)) => emit(&sender, PortEvent::EndOfFile),
             Ok(Event::EndFile(mpv_end_file_reason::Error)) => {
                 emit(
                     &sender,
@@ -533,6 +535,7 @@ fn drain_events(
                 ("duration", PropertyData::Double(dur)) if dur > 0.0 => {
                     emit(&sender, PortEvent::Duration(dur));
                 }
+                ("eof-reached", PropertyData::Flag(true)) => emit(&sender, PortEvent::EndOfFile),
                 ("pause", PropertyData::Flag(paused)) => emit(&sender, PortEvent::Paused(paused)),
                 ("paused-for-cache", PropertyData::Flag(buf)) => {
                     emit(&sender, PortEvent::Buffering(buf));

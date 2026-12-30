@@ -136,7 +136,8 @@ When the screen needs a command or event that 03 IPC contract does not list:
   capability flags hide what a back end cannot do (15 Frontend).
 - Check accessibility through the project's small test helper, which calls `axe-core`
   directly. Add no wrapper package (15 Frontend, 19 Frontend).
-- End-to-end runs wait for spike S23 (15 End-to-end). Do not add them before it is run.
+- Seven end-to-end flows run the built app (15 The flows). When a screen changes what one of
+  them presses or reads, change the flow with it.
 
 ## Pinned skills
 

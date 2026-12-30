@@ -20,12 +20,8 @@ use moonreel_storage::Database;
 use moonreel_storage::TrackerKind;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_trackers::account::AnilistAccount;
-use moonreel_trackers::anilist::AnilistTracker;
-use moonreel_trackers::identifiers::Identifiers;
 use moonreel_trackers::loopback::{self, Loopback, Words};
-use moonreel_trackers::mal::MalTracker;
 use moonreel_trackers::mal_account::MalAccount;
-use moonreel_trackers::secrets::{KeychainTokenStore, TokenStore};
 use moonreel_trackers::service::{
     ServiceEvent, ServiceParts, SyncStep, TrackerService, TrackerSync,
 };
@@ -70,15 +66,14 @@ impl Trackers {
         version: &str,
         tokens_without_keychain: PathBuf,
     ) -> (Self, Events) {
-        let tokens: Arc<dyn TokenStore> =
-            Arc::new(KeychainTokenStore::new("moonreel", tokens_without_keychain));
+        let tokens = listings.token_store(tokens_without_keychain);
         let connection = Connection::new(listings.client(version, &settings.current().proxy));
         // AniList counts the requests for the lists and those for the account together.
         let anilist = Line::new(connection.clone(), listings.limiter.clone());
         let mal = Line::new(connection.clone(), Limiter::one_every(MAL_REQUEST_EVERY));
-        let anilist = Arc::new(AnilistTracker::new(anilist, tokens.clone()));
+        let anilist = Arc::new(listings.anilist_tracker(anilist, tokens.clone()));
         let account = AnilistAccount::new(anilist.clone(), database.clone(), Box::new(unix_now));
-        let mal = Arc::new(MalTracker::new(mal, tokens.clone()));
+        let mal = Arc::new(listings.mal_tracker(mal, tokens.clone()));
         let lookup = Arc::new(CatalogLookup(listings.catalog.clone()));
         let mal_account = MalAccount::new(
             mal.clone(),
@@ -93,7 +88,7 @@ impl Trackers {
             mal,
             tokens,
             lookup,
-            identifiers: Identifiers::built_in(),
+            identifiers: listings.identifiers(),
             now: Box::new(unix_now),
         });
         let trackers = Self {

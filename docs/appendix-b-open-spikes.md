@@ -400,10 +400,11 @@ flow's own ([15](15-testing.md#the-flows)). WebKitGTK 2.54.6, KWin 6.8.4, Node 2
 Not tried: a CI runner. The job `e2e` has not run: its packages, KWin on a runner without a graphics
 card and the setting that allows user namespaces on Ubuntu 24.04 are unproven there.
 
-**Since then (2026-12-30): the driver stands, the flows do not.** The six flows were
-written for the app as it was. Four are left, none fits the app of today, and the script
-that sets their world up imports one that is gone, so `npm run e2e` cannot start
-([15](15-testing.md#the-flows)). CI builds the app for them and runs none.
+**Since then (2026-12-30): seven new flows.** Those above were written for the app as it was and
+are gone. The new ones ([15](15-testing.md#the-flows)) ran five times each, five side by side:
+34 of 35. The one that failed was a request on a connection that the mock closed at that
+moment, since Node closes an idle one after 5 s. The mock now leaves them open, and `sync`, the
+flow with the pauses, then passed 12 times of 12. CI is set to run them, and has not yet.
 
 **A start in about fifteen was never answered (2026-12-30).** wry 0.58 allows a driver when it
 makes the web context, and connects to `automation-started` last, when the web view is made.

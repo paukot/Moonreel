@@ -188,13 +188,9 @@
   "wrong_show": {
     "menu": "Wrong show?",
     "title": "Is this the right show?",
-    "source_calls": "The source calls it",
+    "found_as": "Found as",
     "matched_to": "Moonreel matched it to",
     "not_matched": "No AniList entry yet",
-    "change": "What to change",
-    "entry": "Pick a different AniList entry",
-    "first_entry": "Pick an AniList entry",
-    "result": "Pick a different source result",
     "anilist_field": "Title on AniList",
     "search": "Search",
     "entries": "AniList entries",
@@ -205,7 +201,7 @@
     "confirm_action": "Move and save",
     "back": "Back",
     "save": "Save",
-    "no_address": "The source’s results have changed, so the entry cannot be changed. Pick a source result instead."
+    "fixed": "Moonreel cannot give this show another AniList entry yet."
   },
   "score_percent": "★ {{score}}%",
   "trailer": "Trailer",

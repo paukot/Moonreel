@@ -9,6 +9,7 @@ use tauri::{Manager, WebviewWindow, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tokio::sync::oneshot;
 
+use crate::overrides::Overrides;
 use crate::state::AppState;
 
 /// Where to write a library export. None when the user closes the dialog.
@@ -123,6 +124,9 @@ pub async fn open_program(window: &WebviewWindow) -> Result<Option<PathBuf>, Com
 
 /// A folder. None when the user closes the dialog.
 pub async fn open_folder(window: &WebviewWindow) -> Result<Option<PathBuf>, CommandError> {
+    if let Some(folder) = &window.state::<Overrides>().folder {
+        return Ok(Some(folder.clone()));
+    }
     let dialog = window
         .dialog()
         .file()

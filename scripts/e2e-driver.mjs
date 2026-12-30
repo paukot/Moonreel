@@ -22,9 +22,13 @@ export const KEY = {
   enter: '\uE007',
   shift: '\uE008',
   control: '\uE009',
+  alt: '\uE00A',
   space: '\uE00D',
   end: '\uE010',
+  left: '\uE012',
   right: '\uE014',
+  escape: '\uE00C',
+  down: '\uE015',
 };
 
 /** In the page: what an element is called, about as the accessibility tree has it. */
@@ -188,6 +192,17 @@ export async function openApp(program, env, folder) {
       );
     });
 
+  /** Rests the pointer on what `script` returns. */
+  const hover = (what, script, ...args) =>
+    until(what, async () => {
+      const found = await js(script, ...args);
+      if (!found) return false;
+      // Twice: the first one only says where the pointer is.
+      const actions = [5, 0].map((x) => ({ type: 'pointerMove', duration: 0, x, y: 0, origin: found }));
+      await ask('POST', `${session}/actions`, { actions: [{ type: 'pointer', id: 'mouse', actions }] });
+      return true;
+    });
+
   const sendKeys = (actions) =>
     ask('POST', `${session}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions }] });
   const down = (value) => ({ type: 'keyDown', value });
@@ -204,6 +219,7 @@ export async function openApp(program, env, folder) {
   const app = {
     js,
     click,
+    hover,
     /** Runs a script that takes its time: it is given `done`, which it calls with its answer. */
     later,
     /** A command of the host, for what a flow only needs to have been done. */

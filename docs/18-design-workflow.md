@@ -221,7 +221,7 @@ its own "done when".
 
 | Stage | Gate |
 |---|---|
-| B. Foundations | `DESIGN.md` lints; the theme is generated and `design:check` passes; the contrast script passes; every primitive and composed component of the [component table](../DESIGN.md#components) is in the gallery in both themes and in controller size |
+| B. Foundations | `DESIGN.md` lints; the theme is generated and `design:check` passes; the contrast script passes; every primitive and composed component of the [component table](../DESIGN.md#components) is in the gallery in both themes and in controller size, but for [the parts that are looked at on their screen](15-testing.md#frontend) |
 | C. Cinema interface | Every screen shown in all the states [02](02-screens-and-flows.md) lists for it; one design critique per screen; light theme checked; all error texts from [10](10-errors-and-recovery.md) read aloud once for tone; the player's controls reviewed on real video: legibility over bright and dark scenes, hide and show timing, no opaque layers |
 | D. Accounts | The same for every screen an account adds, with and without an account |
 | E. Finish | Every screen walked with a controller at 1280×800; full accessibility audit; pseudo-locale and 150 % text scale pass on every screen |

@@ -311,6 +311,10 @@ async fn t1_a_myanimelist_list_of_two_pages_that_matches_the_list_here_writes_no
         };
         change(&db, id, undated, 200).await;
     }
+    let mut had = Vec::new();
+    for id in [10, 20] {
+        had.push((id, db.library_entry(AnilistId(id)).await.unwrap()));
+    }
     let lookup = FakeLookup::default();
 
     let client = mal(&server);
@@ -331,9 +335,9 @@ async fn t1_a_myanimelist_list_of_two_pages_that_matches_the_list_here_writes_no
         .map(|request| request.method.to_string())
         .collect();
     assert_eq!(methods, ["GET", "GET"]);
-    for (id, progress) in [(10, 3), (20, 12)] {
-        let entry = db.library_entry(AnilistId(id)).await.unwrap().unwrap();
-        assert_eq!((entry.progress, entry.updated_at), (progress, 200));
+    for (id, had) in had {
+        let entry = db.library_entry(AnilistId(id)).await.unwrap();
+        assert_eq!(entry, had);
     }
 }
 

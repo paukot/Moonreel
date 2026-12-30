@@ -62,19 +62,25 @@ Uninstalling never deletes your anime folders or your local library database in
   moving or modifying your files. Unmatched folders can be reviewed and matched manually.
 - **Built-in `libmpv` player.** Watch directly inside Moonreel with a theater layout, corner
   mini-player, per-episode video frame previews (via `ffmpeg`), AniSkip intro/outro skipping,
-  auto-next countdown, and a right-click context menu with audio/subtitle tracks, chapters,
+  the next episode offered at the end, a queue, a sleep timer, tracks remembered for each show, and
+  a right-click context menu with audio/subtitle tracks, chapters,
   speed, sync delays, aspect ratio, zoom, rotation, deinterlace, hardware decoding,
   screenshots (`~/Pictures/Moonreel`) and a `Shift+I` media info HUD.
 - **External player integrations.** Prefer an external player? Launch local episodes in `mpv`
   (with full IPC progress tracking, exact resume, range play and OS media keys), VLC, Syncplay
   or a custom command.
+- **Home and My List.** Home starts with what you are watching, followed by rows you can choose
+  and arrange: what is next on your disk, what airs today, shows like those you watched. My List
+  keeps status, score, dates, rewatches, notes and collections of your own. Statistics are
+  counted on your computer from your own history.
 - **Browse & search.** Browse the AniList catalog by genre, tag, season, score and more, with
-  **"On disk"** badges for shows in your local library, and search from anywhere with `Ctrl+K`.
-  Each show opens in an AniList-style overview with a banner, metadata sidebar, visual Relations
-  cards, and local episode previews.
-- **Optional tracker sync.** Keep watch progress and watchlists in sync with AniList or
-  MyAnimeList via OAuth, or stay 100% offline with local SQLite storage—no account required,
-  no analytics, no crash reports. Signing in happens in your browser, and nothing is synced before
+  **"On disk"** badges for shows in your local library, a week's schedule, and search from
+  anywhere with `Ctrl+K`. Each show has a page with its episodes, similar and related shows,
+  details, cast and staff, and reviews; studios and people have pages too.
+- **Optional AniList and MyAnimeList accounts.** Keep your list in sync with one or both, in both
+  directions and with every field, or stay 100% offline with local SQLite storage—no account
+  required, no analytics, no crash reports. An AniList account adds your profile, favourites,
+  recommendations, notifications and what the people you follow are watching. Signing in happens in your browser, and nothing is synced before
   you have seen what would change. It needs a client ID that you register with the service
   yourself: none is built in yet.
 - **Controller & Steam Deck ready.** Built-in gamepad support (`gilrs`), spatial navigation,

@@ -434,11 +434,18 @@ impl Syncing<'_> {
             tags: details.tags.clone(),
             collections: details.collections.clone(),
         };
-        self.db.change_library_entry(id, &patch, now).await?;
+        let is_changed = self.db.change_library_entry(id, &patch, now).await?;
         if had.is_some_and(|had| had.progress > agreed.progress) {
             (self.tell)(Step::Lowered(id));
         }
-        let link = link_to(self.account.tracker, id, remote, now);
+        // The time that the entry has now. It is not read again: a change that the user made since
+        // would count as one the tracker knows.
+        let changed_at = match had {
+            Some(had) if is_changed => now.max(had.updated_at + 1),
+            Some(had) => had.updated_at,
+            None => now,
+        };
+        let link = link_to(self.account.tracker, id, remote, changed_at);
         self.db.tracker_link_upsert(&link).await?;
         Ok(())
     }

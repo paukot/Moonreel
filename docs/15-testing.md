@@ -31,7 +31,7 @@ This document says what exists. Where a kind of test is missing, it says so, und
 | Rust unit and integration tests | `cargo nextest` | Yes |
 | Frontend unit and component tests, and the tests of the scripts | Vitest, Testing Library, axe | Yes |
 | Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run spdx:check`, `npm run i18n:check`, DESIGN.md lint, `npm run design:check` and `design:contrast`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check`, `npm run size:check` on a build ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
-| End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | The build only: [the flows do not run](#the-flows) |
+| End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | Yes, though [no runner has tried it](#the-flows) |
 | Manual release checklist | People | Per release |
 
 ## Library
@@ -177,7 +177,9 @@ generated file to one another ([19](19-stack.md#typed-ipc)).
   fails on any visible string that is not bracketed (`src/app/App.test.tsx`).
 - **Development gallery:** a `/dev/gallery` route (development builds only) showing the
   primitives and composed components in both themes and in controller size, used for
-  design review against `DESIGN.md`. A test holds that neither it nor the mock is in a
+  design review against `DESIGN.md`. The parts of the screens themselves (the filter bar, the
+  calendar cell, the person line, the list editor, the selection bar, the year of days, the search,
+  the on-screen keyboard and the hint bar) are looked at where they stand, in `dev:mock`. A test holds that neither it nor the mock is in a
   build (`scripts/mock-drop.test.mjs`).
 - **Browser mode without a host:** `npm run dev:mock` serves the whole interface in an
   ordinary browser against the fixtures in `src/api/mocks/`
@@ -202,12 +204,12 @@ hand, or brings its tests with it.
 
 | Area | What there is | What is missing |
 |---|---|---|
-| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync; both sign-ins to their end, the renewal of a token, a client that was taken back | A link opened by a real browser, the keychain and its file fallback, the tracker commands of the host, and any end-to-end flow. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
+| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync; both sign-ins to their end, the renewal of a token, a client that was taken back | A link opened by a real browser, the keychain and its file fallback. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
 | Library | Twelve tests | The matcher by itself; a corpus of real names with the outcome each should have; the watcher beyond one case |
 | Kitsu | None | The client, its two requests and its cache |
-| The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates; the video surface |
+| The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates, but for what [the flows](#the-flows) use of them; the video surface |
 | Spatial navigation | The rules, on made-up layouts; the gamepad hook | Layouts measured on the real screens |
-| End-to-end | The app is built | [No flow runs](#the-flows) |
+| End-to-end | [Seven flows](#the-flows) in the window of the app: the setup, Home, Browse, a show, both ways to play in mpv, both trackers, the keyboard | A gamepad, a second window size, VLC and Syncplay, the offline states; a runner of CI |
 
 ## End-to-end
 
@@ -218,15 +220,12 @@ feature `e2e` reads (`src-tauri/src/overrides.rs`). A server they name has to be
 | Variable | Holds |
 |---|---|
 | `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs. The others are read only beside it |
-| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well. Without it an `e2e` build asks neither |
+| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths and those of MyAnimeList (`/mal/…`) as well. Without it an `e2e` build asks none of them. With it the clients of both trackers have a made-up ID, and tokens are kept in a file in the data folder, never in the keychain |
+| `MOONREEL_E2E_FOLDER` | What the dialog for a library folder answers with, without being shown: it belongs to the desktop, where no driver reaches it |
 | `MOONREEL_E2E_UPDATE` and `MOONREEL_E2E_UPDATE_KEY` | `127.0.0.1:<port>` of a server with the lists of versions at `/stable.json` and `/beta.json`, and the public key of a throwaway pair in the form of `tauri signer`. Without them an `e2e` build looks for no new version of itself, whatever `tauri.conf.json` says |
 | `MOONREEL_E2E_APPIMAGE` | The file that a new version takes the place of, and that is started then. Without it an `e2e` build only announces |
 
-The trackers and Kitsu have no override: an `e2e` build has nothing to point them at.
-
-The overrides still take five more names that nothing reads: `MOONREEL_E2E_PACK`,
-`MOONREEL_E2E_MANIFEST`, `MOONREEL_E2E_MANIFEST_KEY`, `MOONREEL_E2E_SEARCH_PATH` and
-`MOONREEL_FORCE_FALLBACK`. They are left from the time before 2026-12-28.
+Kitsu has no override: an `e2e` build has nothing to point it at.
 
 The test that a build without the feature reads none of these variables is compiled without
 the feature, so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run
@@ -250,16 +249,29 @@ can be there before the app listens for it, and is then never answered.
 
 ```bash
 npm run e2e:build               # the app with the feature `e2e`, and the fake player
-npm run e2e                     # does not start today, see below
+npm run e2e                     # about a minute; -- [--times N] [--jobs N] flow … for some of them
 ```
 
-**No flow runs.** `scripts/e2e-flows.mjs` still defines four, `first-run`, `watch`, `resume`
-and `keyboard`, written for the app of before 2026-12-28: they search a source, set up an
-engine, and look for a Downloads page. `scripts/e2e-world.mjs`, which they need, imports a
-script that was removed, so `npm run e2e` ends at once. CI builds the app with the feature
-and runs no flow.
+| Flow | What it proves |
+|---|---|
+| `first-run` | The setup with a folder, the scan, the rows of Home, the preview of a card, My Library |
+| `browse` | Filters and the order, and Back to the same results |
+| `show` | The tabs of a show and the way to a related one |
+| `own-window` | mpv in a window of its own, for which `fake-mpv` stands in: the bar, the watched mark, the next episode, resuming, the history |
+| `in-window` | The real libmpv with real files: Up next, the end of a show, the show completed |
+| `sync` | Both sign-ins, the comparison before the first sync, an edit in either direction, a conflict settled both ways, removing here and everywhere |
+| `keyboard` | The arrow keys, Back and the search without a pointer |
 
-What the driver gives a flow, for those that are written anew: a window system, a session
+The world of a flow is made by `scripts/e2e-world.mjs`: six short clips made with ffmpeg in three
+folders, and a made-up `xdg-open` that writes down what would be opened in the browser. Every flow
+ends by checking that no file in those folders was touched. `scripts/e2e-services.mjs` is AniList
+and MyAnimeList, with lists that a flow can read and change. `sync` takes a minute, since it
+keeps the pace that the app keeps with AniList.
+
+CI runs all seven on every push. That has not been tried on a runner yet
+([S23](appendix-b-open-spikes.md#s23-end-to-end-driver)).
+
+What the driver gives a flow: a window system, a session
 bus, processes, a home folder with its XDG folders and ports of its own, and no network but
 127.0.0.0/8. So a flow reaches no service and no other flow, and finds no settings, keyring
 or trash of the user. It needs `WebKitWebDriver`, KWin, `dbus-run-session`, `unshare` with
@@ -300,7 +312,7 @@ pull requests. Every job runs on `ubuntu-24.04` and may only read the repository
 | `supply-chain` | `cargo deny check`, `npm run licenses:check`, `npm run notices`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | `rust` | `cargo nextest run --workspace --all-features --locked`, then `cargo nextest run -p moonreel-desktop --locked` without features, both with the profile `ci` of `.config/nextest.toml` |
 | `frontend` | Vitest |
-| `e2e` | `npm run e2e:build` only; what a failed build wrote is kept for a week |
+| `e2e` | `npm run e2e:build`, then `npm run e2e`; what a failed run wrote is kept for a week |
 
 Another workflow builds the packages and publishes a release
 ([12](12-updates.md#releasing-the-app)). It runs on a push to `main`, on a tag `v…` and by
@@ -350,18 +362,18 @@ laptop.
 
 | Measure | Result | |
 |---|---|---|
-| Home, first content from the cache | 236 ms | Met |
-| Home, usable | 394 ms | Met |
-| Scrolling Home | 96 % of the frames under 20 ms, the longest 49 ms | Met |
-| Scrolling its longest row | 82 %, the longest 50 ms | **Over** |
-| Scrolling a grid of 2,000 | 99 %, the longest 20 ms | Met |
+| Home, first content from the cache | 239 ms | Met |
+| Home, usable | 389 ms | Met |
+| Scrolling Home | 96 % of the frames under 20 ms, the longest 50 ms | Met |
+| Scrolling its longest row | 82 %, the longest 54 ms | **Over** |
+| Scrolling a grid of 2,000 | 100 %, the longest 19 ms | Met |
 | Scrolling a list of 1,840 | 100 %, the longest 20 ms | Met |
 | Commands asked for by scrolling | 0 | Met |
 | Requests to AniList, cold | 3 | Met |
 | Requests to AniList within the lifetime of the cache | 0 | Met |
-| Memory, Home open | 425 MB | **Over** |
-| Memory, a grid of 2,000 | 652 MB | **Over** |
-| Processor with nothing playing | 0.2 %; 1.7 % in an earlier run | See below |
+| Memory, Home open | 415 MB | **Over** |
+| Memory, a grid of 2,000 | 637 MB | **Over** |
+| Processor with nothing playing | 0.1 %; 1.7 % in an earlier run | See below |
 
 What is known of those over budget:
 

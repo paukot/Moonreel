@@ -938,7 +938,8 @@ pub(crate) async fn delete_entry(
     Ok(())
 }
 
-/// Writes an entry as changed here and now.
+/// Writes an entry as changed here and now: always later than it was changed before, also within
+/// the same second, or a tracker that was just in step with it would not hear of the change.
 pub(crate) async fn put_entry(
     connection: &mut SqliteConnection,
     id: AnilistId,
@@ -949,7 +950,9 @@ pub(crate) async fn put_entry(
         "INSERT OR REPLACE INTO library_entries
            (anilist_id, status, progress, score, started_on, finished_on, rewatches, notes,
             private, hidden_from_status_lists, priority, tags, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+                 max(?14, ifnull((SELECT updated_at + 1 FROM library_entries
+                                  WHERE anilist_id = ?1), 0)))",
     )
     .bind(id.0)
     .bind(entry.status)

@@ -159,7 +159,7 @@ it('says only where it plays when the player cannot be controlled', async () => 
 
 it.each([
   ['resolving', 'Finding the episode…'],
-  ['loading', 'Loading the stream…'],
+  ['loading', 'Loading the episode…'],
 ] as const)('says what it is doing while %s, with a way out', async (state, words) => {
   const { user, sent } = await open();
   await tell({ state });
@@ -347,7 +347,7 @@ it('does not end the session with a second press of Enter on Next', async () => 
 
   expect(sent()).toEqual(['next']);
   await tell({ state: 'loading' });
-  expect(document.activeElement?.textContent).toBe('Loading the stream…');
+  expect(document.activeElement?.textContent).toBe('Loading the episode…');
   await tell();
   await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
 });

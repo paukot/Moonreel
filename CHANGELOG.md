@@ -5,7 +5,8 @@ An entry headed by a date alone is not released yet: it gets its version with th
 
 ## 2026-12-30
 
-Syncing with a tracker no longer loses anything, and the built-in player takes more keys.
+A new Home, one catalogue to browse, pages with tabs for every show, and AniList and MyAnimeList kept in
+step with your list in full.
 
 ### New
 
@@ -95,6 +96,10 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 
 ### Fixed
 
+- The built-in player notices the end of an episode, so the next one is offered and started.
+- A change made in the same second as a sync is sent to your trackers. It could be lost.
+- The report for a problem, the player and Wrong show no longer speak of streams, sources and downloads,
+  which Moonreel does not have.
 - On the watch screen, the shows beside the video have the titles you chose in the settings, and the player's
   controls no longer lie over the title when the page is scrolled.
 - With reduced motion, nothing turns or slides any more but the sign that something is waited for.

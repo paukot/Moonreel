@@ -20,7 +20,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 | Licence, third-party list, bundled binaries | [13, Licence](../../../docs/13-legal-and-distribution.md#licence) |
 | What a package carries, needs at run time and at build time | [11, Packages](../../../docs/11-platforms-and-packaging.md#packages), [11, Build](../../../docs/11-platforms-and-packaging.md#build) |
 | D2, D9, D12, D15 to D18, G44, G48 to G50 | [17-decisions.md](../../../docs/17-decisions.md) |
-| Unproven facts (S15, S23) | [Appendix B](../../../docs/appendix-b-open-spikes.md) |
+| Unproven facts (S15) | [Appendix B](../../../docs/appendix-b-open-spikes.md) |
 | Rules for every task | [AGENTS.md](../../../AGENTS.md) |
 
 ## Who decides
@@ -53,8 +53,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 4. **Live documentation.** Read the API in the live documentation tool (Context7) at the
    version that will be in the lock file. Not memory, not a skill's examples (19, rule 1).
 5. **Spikes.** Where a row points at a spike, run it and write its result into appendix
-   B before the dependency goes in (AGENTS.md). `webdriverio` with `tauri-driver` waits
-   for S23. `keyring` back ends wait for the keychain spike
+   B before the dependency goes in (AGENTS.md). `keyring` back ends wait for the keychain spike
    S15.
 
 ## Bans

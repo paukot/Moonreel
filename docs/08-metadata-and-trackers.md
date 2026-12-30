@@ -66,7 +66,7 @@ IDs that are flagged, or that AniList does not know, are remembered for 24 h in 
 not asked about again.
 
 A row that was stored before AniList flagged its show is removed, and its pictures with it.
-A row that holds the ID and the flag takes its place, so that Watchlist and its counts, Home
+A row that holds the ID and the flag takes its place, so that My List and its counts, Home
 and History leave the show out, also when the library names it only later (an entry, a mark
 or a sitting). Where the library names it already, the row keeps its name too. Nothing of
 the user's is deleted, and an export still holds the show. The show comes back when AniList

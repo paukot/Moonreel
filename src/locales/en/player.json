@@ -3,7 +3,7 @@
   "bar": {
     "label": "Now playing",
     "resolving": "Finding the episode…",
-    "loading": "Loading the stream…",
+    "loading": "Loading the episode…",
     "playing_in": "Playing in {{player}}",
     "seek": "Seek",
     "position": "{{position}} of {{duration}}",
@@ -27,7 +27,7 @@
     "mute": "Mute",
     "unmute": "Unmute",
     "subtitles": "Subtitles",
-    "no_subtitles": "No subtitles for this stream",
+    "no_subtitles": "This file has no subtitles",
     "speed": "Speed",
     "times": "{{speed}}×",
     "episodes": "Episodes",
