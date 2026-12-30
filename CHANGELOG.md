@@ -23,6 +23,9 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   and in your list while you type, then shows, studios and people on AniList, and the pages of Moonreel.
 - Rest the pointer on a card of Home or Browse, or press I, to see what a show is about and play it from there.
   More info opens the show without leaving the page, with its first episodes on your disk.
+- The page of a show has tabs: episodes, similar shows, details with rankings and scores, cast and
+  staff with the voices of each language, related shows and reviews. Episodes that are out but not on
+  your disk are listed too, a menu leads to the other seasons, and the trailer opens in your browser.
 
 ### Improved
 
@@ -47,6 +50,8 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 
 ### Fixed
 
+- A folder that was not matched to a show opens on a page of its own from the player bar. It said that
+  there was no such show.
 - The next airing of a show you are watching stays up to date without opening its page.
 - The frame of an episode is made again after its file has been replaced.
 - Syncing no longer overwrites a list on AniList or MyAnimeList: both lists are read before

@@ -5,6 +5,7 @@ import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { DiscoverPage } from '../../api/bindings/DiscoverPage';
 import type { DiscoverQuery } from '../../api/bindings/DiscoverQuery';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
+import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
 
@@ -42,6 +43,14 @@ export const localShowFilesQuery = (id: AnilistId) =>
   queryOptions({
     queryKey: localKeys.showFiles(id),
     queryFn: () => commands.local_show_files(id),
+    staleTime: UNTIL_TOLD,
+  });
+
+/** The files of a show page: those matched to an ID, or those of a folder without a match. */
+export const showFilesQuery = (show: WantedShow) =>
+  queryOptions({
+    queryKey: 'local' in show ? (['local_group_files', show.local] as const) : localKeys.showFiles(show.anilist),
+    queryFn: () => ('local' in show ? commands.local_group_files(show.local) : commands.local_show_files(show.anilist)),
     staleTime: UNTIL_TOLD,
   });
 

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import type { LocalGroup } from '../../api/bindings/LocalGroup';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
 import { commands } from '../../api/commands';
-import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
+import { ASKED_ANEW } from '../../app/lifetimes';
 import { CARD } from '../../components/card';
 import { PosterGridSkeleton } from '../../components/PosterCard';
 import { ScreenHeading } from '../../components/ScreenHeading';
@@ -32,6 +32,7 @@ import {
   useMatchLocalGroup,
   usePurgeMissingFiles,
   useRemoveLibraryRoot,
+  showFilesQuery,
 } from '../../features/local/queries';
 import { useAddFolder } from '../../features/local/useAddFolder';
 import { useScanStore } from '../../features/local/scanStore';
@@ -314,12 +315,7 @@ function UnmatchedRow({ group }: { group: LocalGroup }) {
     return () => clearTimeout(timer);
   }, [editing, searchText]);
 
-  const files = useQuery({
-    queryKey: ['local_group_files', group.id],
-    queryFn: () => commands.local_group_files(group.id),
-    staleTime: UNTIL_TOLD,
-    enabled: editing,
-  });
+  const files = useQuery({ ...showFilesQuery({ local: group.id }), enabled: editing });
   const candidates = useQuery({
     queryKey: ['unmatched_search', group.id, debouncedSearch],
     queryFn: () => commands.catalog_search_metadata(debouncedSearch),

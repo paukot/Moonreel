@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use moonreel_common::http::{ALLOWED_HOSTS, ClientBuilder, HttpClient, HttpError, browser_link};
+use moonreel_common::http::{
+    ALLOWED_HOSTS, ClientBuilder, HttpClient, HttpError, browser_link, outside_link,
+};
 use wiremock::matchers::{header, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -238,8 +240,30 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
         "https://github.com/mpv-player/mpv/../../somebody/mpv/",
         "file:///etc/passwd",
         "javascript:alert(1)",
+        "https://www.youtube.com/@somebody",
+        "https://www.dailymotion.com/somebody",
     ] {
         assert_eq!(browser_link(refused), None, "{refused:?}");
+    }
+}
+
+#[test]
+fn a_link_of_a_show_is_a_page_of_the_open_web() {
+    let page = "https://example.org/lantern?lang=en";
+    assert_eq!(outside_link(page).as_deref(), Some(page));
+
+    for refused in [
+        "",
+        "http://example.org/",
+        "https://example.org:8443/",
+        "https://user:pass@example.org/",
+        "https://localhost/",
+        "https://router.local/",
+        "https://192.168.1.1/",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+    ] {
+        assert_eq!(outside_link(refused), None, "{refused:?}");
     }
 }
 
@@ -261,6 +285,9 @@ fn the_browser_gets_every_address_that_a_page_passes() {
         ),
         // The show page.
         "https://anilist.co/anime/154587".to_owned(),
+        "https://anilist.co/review/21".to_owned(),
+        "https://www.youtube.com/watch?v=abc-DEF_1".to_owned(),
+        "https://www.dailymotion.com/video/x7tgad0".to_owned(),
     ] {
         assert_eq!(browser_link(&page), Some(page.clone()), "{page}");
     }

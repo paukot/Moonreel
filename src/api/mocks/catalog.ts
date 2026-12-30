@@ -2,7 +2,9 @@
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { CharacterEntry } from '../bindings/CharacterEntry';
 import type { HomeShow } from '../bindings/HomeShow';
+import type { Recommendation } from '../bindings/Recommendation';
 import type { Relation } from '../bindings/Relation';
 import type { Rematch } from '../bindings/Rematch';
 import type { ShowCard } from '../bindings/ShowCard';
@@ -97,6 +99,29 @@ const related = (anilist: number, relation: string, title: string, format: strin
   cover_color: '#2f4858',
 });
 
+const person = (name: string, role: string, id: number, voice?: { id: number; name: string }): CharacterEntry => ({
+  id,
+  name,
+  role,
+  image_url: null,
+  va_id: voice?.id ?? null,
+  va_name: voice?.name ?? null,
+  va_lang: voice ? 'Japanese' : null,
+  va_image_url: null,
+});
+
+const recommended = (anilist: number, rating: number): Recommendation => ({
+  anilist_id: anilist,
+  title_romaji: UNLISTED[anilist]!,
+  title_english: UNLISTED[anilist]!,
+  format: 'TV',
+  episodes_total: 12,
+  score: 74,
+  cover_color: '#7a4a35',
+  cover_url: null,
+  rating,
+});
+
 const DAY_S = 24 * 60 * 60;
 
 /** Where a show differs from the plain one: the first has relations, the second still airs. */
@@ -109,7 +134,37 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
     relations: [
       related(2, 'SEQUEL', 'The Lantern Keeper: Second Watch', 'TV'),
       related(3, 'SIDE_STORY', 'The Lantern Keeper: The Long Night', 'OVA'),
+      related(4, 'CHARACTER', 'Harbour Lights', 'TV'),
     ],
+    studios: [{ id: 44, name: 'Studio Breakwater' }],
+    producers: [
+      { id: 45, name: 'Lantern Works' },
+      { id: null, name: 'Harbour Television' },
+    ],
+    source: 'MANGA',
+    popularity: 128_400,
+    favourites: 3_120,
+    hashtag: '#LanternKeeper',
+    trailer: { id: 'lantern-1', site: 'youtube' },
+    tags: [
+      { name: 'Lighthouse', rank: 96, is_spoiler: false },
+      { name: 'Found Family', rank: 74, is_spoiler: false },
+      { name: 'Time Skip', rank: 60, is_spoiler: true },
+    ],
+    characters: [
+      person('The Keeper', 'MAIN', 11, { id: 12, name: 'Hana Mori' }),
+      person('The Last Sailor', 'SUPPORTING', 14, { id: 12, name: 'Hana Mori' }),
+      person('A gull', 'BACKGROUND', 17),
+    ],
+    staff: [
+      { id: 16, name: 'Ada Lanternfield', role: 'Director', image_url: null },
+      { id: null, name: 'Jo Tern', role: 'Music', image_url: null },
+    ],
+    recommendations: [21, 34, 5, 47].map((anilist, at) => recommended(anilist, 40 - at)),
+    episode_titles: ['First light', 'The ship that answered', 'A name in the book'].map((title, at) => ({
+      episode: String(at + 1),
+      title,
+    })),
     rankings: [
       { rank: 3, kind: 'RATED', format: 'TV', year: 2026, season: null, all_time: false },
       { rank: 41, kind: 'POPULAR', format: 'TV', year: null, season: null, all_time: true },
@@ -122,8 +177,19 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
       { status: 'DROPPED', amount: 310 },
       { status: 'PAUSED', amount: 420 },
     ],
-    external_links: [{ site: 'Official Site', url: 'https://example.org/lantern', kind: 'INFO', language: 'Japanese' }],
+    external_links: [
+      { site: 'Official Site', url: 'https://example.org/lantern', kind: 'INFO', language: 'Japanese' },
+      { site: 'Twitter', url: 'https://example.org/lantern/news', kind: 'SOCIAL', language: null },
+    ],
     reviews: [
+      {
+        id: 22,
+        summary: 'Slow, and proud of it. Bring a blanket.',
+        score: null,
+        rating: 0,
+        votes: 0,
+        author: 'tidewatcher',
+      },
       {
         id: 21,
         summary: 'A quiet show that trusts its viewers.',

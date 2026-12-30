@@ -23,7 +23,12 @@ export function useRematch(show: WantedShow, done: () => void, newAddress: () =>
   }, [pathname]);
 
   return useMutation({
-    mutationFn: (to: Rematch) => commands.catalog_rematch(show, to),
+    mutationFn: async (to: Rematch): Promise<WantedShow> => {
+      if (!('local' in show && 'anilist' in to)) return commands.catalog_rematch(show, to);
+      // A show without an AniList ID is a folder of the library, and so is what is matched.
+      await commands.local_group_match(show.local, to.anilist);
+      return to;
+    },
     // Also when the page has gone meanwhile: what is held of the shows is old either way.
     onSuccess: async (answer, to) => {
       done();

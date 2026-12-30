@@ -7,7 +7,9 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow, WantedShow,
 };
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{Guess, LibraryRules, Position, ShowData, StoredSource};
+use moonreel_storage::{
+    GroupKind, Guess, LibraryRules, MatchStatus, NewLocalGroup, Position, ShowData, StoredSource,
+};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
@@ -41,6 +43,36 @@ fn found(title: &str) -> SourceShow {
         anilist_id: Some(SHOW),
         local_id: None,
         mal_id: None,
+    }
+}
+
+fn lighthouse() -> ShowData {
+    ShowData {
+        anilist_id: SHOW,
+        mal_id: None,
+        title_romaji: Some("Tou no Hi".into()),
+        title_english: Some("Lighthouse".into()),
+        title_native: None,
+        synonyms: Vec::new(),
+        format: None,
+        status: Some("RELEASING".into()),
+        episodes_total: None,
+        duration_min: None,
+        season: None,
+        season_year: None,
+        start_date: None,
+        end_date: None,
+        genres: Vec::new(),
+        score: None,
+        synopsis: None,
+        cover_url: None,
+        cover_url_extra_large: Some("https://s4.anilist.co/poster.jpg".into()),
+        cover_color: None,
+        banner_url: None,
+        next_airing_episode: None,
+        next_airing_at: None,
+        relations: Vec::new(),
+        extra: Default::default(),
     }
 }
 
@@ -128,23 +160,57 @@ fn a_show_says_whether_what_was_watched_would_go_along_to_another_entry() {
 }
 
 #[test]
-fn a_lone_unmatched_result_is_called_what_was_searched_for() {
+fn a_folder_without_a_match_is_a_show_under_its_own_name_and_leads_to_the_match_it_gets() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
-    let address = SourceRef {
-        provider: "test".into(),
-        kind: SourceRefKind::Fallback {
-            query: "lantern".into(),
-            index: 1,
-            title: String::new(),
-        },
+    let database = state.database().unwrap();
+    let group = block_on(async {
+        let root = database.add_library_root("/media/anime", "Anime").await?;
+        let group = NewLocalGroup {
+            root_id: root.id,
+            rel_path: "Fan Project OVA".into(),
+            parsed_title: "Fan Project".into(),
+            parsed_season: None,
+            parsed_part: None,
+            parsed_year: None,
+            inferred_kind: GroupKind::Ova,
+        };
+        database.upsert_local_group(&group, 1).await
+    });
+    let group = group.unwrap().id;
+    let wanted = WantedShow::Local(LocalId(group));
+
+    let shown = answer(&state, wanted);
+    assert_eq!(shown["title"], "Fan Project");
+    assert_eq!(shown["local_id"], json!(group));
+    assert_eq!(shown["anilist_id"], json!(null));
+
+    let matched = database.set_group_match(group, Some(SHOW), MatchStatus::Matched, None, true, 2);
+    block_on(matched).unwrap();
+    assert_eq!(answer(&state, wanted)["anilist_id"], json!(SHOW.0));
+}
+
+#[test]
+fn only_what_anilist_names_for_a_show_is_opened() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let named = "https://example.org/lantern";
+    let inside = "https://192.168.1.1/";
+    let extra = json!({ "external_links": [
+        { "site": "Official Site", "url": named, "kind": "INFO", "language": null },
+        { "site": "Official Site", "url": inside, "kind": "INFO", "language": null },
+    ] });
+    let show = ShowData {
+        extra: serde_json::from_value(extra).unwrap(),
+        ..lighthouse()
     };
-    let ids = block_on(state.database().unwrap().remember_unmatched(&[address], 1)).unwrap();
+    block_on(state.database().unwrap().put_show(&show, 100)).unwrap();
+    let link = |id, url| block_on(super::link_of(&state, id, url)).ok();
 
-    let shown = answer(&state, WantedShow::Local(ids[0]));
-
-    assert_eq!(shown["title"], "lantern");
-    assert_eq!(shown["local_id"], json!(ids[0].0));
+    assert_eq!(link(SHOW, named).as_deref(), Some(named));
+    assert_eq!(link(SHOW, "https://example.org/other"), None);
+    assert_eq!(link(SHOW, inside), None);
+    assert_eq!(link(AnilistId(8), named), None);
 }
 
 #[test]
@@ -166,33 +232,7 @@ fn what_anilist_said_is_shown_in_the_chosen_language_and_stays_when_it_cannot_be
     let before = answer(&state, WantedShow::Anilist(SHOW));
     assert_eq!(before["info"], json!(null));
     assert_eq!(before["stale"], true);
-    let show = ShowData {
-        anilist_id: SHOW,
-        mal_id: None,
-        title_romaji: Some("Tou no Hi".into()),
-        title_english: Some("Lighthouse".into()),
-        title_native: None,
-        synonyms: Vec::new(),
-        format: None,
-        status: Some("RELEASING".into()),
-        episodes_total: None,
-        duration_min: None,
-        season: None,
-        season_year: None,
-        start_date: None,
-        end_date: None,
-        genres: Vec::new(),
-        score: None,
-        synopsis: None,
-        cover_url: None,
-        cover_url_extra_large: Some("https://s4.anilist.co/poster.jpg".into()),
-        cover_color: None,
-        banner_url: None,
-        next_airing_episode: None,
-        next_airing_at: None,
-        relations: Vec::new(),
-        extra: Default::default(),
-    };
+    let show = lighthouse();
     // Long ago, so that asking again is due.
     block_on(database.put_show(&show, 100)).unwrap();
 

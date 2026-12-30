@@ -192,6 +192,7 @@ of a range, so each is sent one further out than the user chose.
 | `catalog_search_metadata` | Up to eight shows for a title, best first | Always |
 | `catalog_show` | The show: its data from AniList, its episodes with positions and marks, its watchlist entry, when it was fetched and whether it is out of date | Only with `refresh`, and only when out of date |
 | `catalog_episode_metadata` | Titles, synopses and air dates of a show's episodes | Kitsu, when nothing is stored or it is older than 7 days |
+| `catalog_open_link` | Nothing; the page that AniList names for the show opens in the browser | Never |
 | `catalog_rematch` | The show to go on with ([Wrong show?](#wrong-show)) | AniList, for a title, at most 5 s |
 | `catalog_check_connection` | Nothing; the result arrives as the connection event | Always |
 
@@ -307,8 +308,7 @@ show that has such a row, or for one without an AniList ID. For local files the 
 correct a match is `local_group_match`.
 
 Also left from version 0.1 and without a caller: the choice of another source result
-(`to: {source: …}`), shows without an AniList ID kept in `unmatched_shows` (`show:
-{local: id}`), and the fields `source_title`, `source_ref`, `moves_along` and
+(`to: {source: …}`), and the fields `source_title`, `source_ref`, `moves_along` and
 `needs_check` of `catalog_show`'s answer, which are empty or false for every show added
 since.
 

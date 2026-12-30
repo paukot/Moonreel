@@ -80,7 +80,7 @@ export const WatchRecommendations = memo(function WatchRecommendations({
                         {rec.score != null && (
                           <span className="inline-flex items-center gap-0.5 text-accent">
                             <Star className="size-3" aria-hidden="true" />
-                            {t('show:meta.score_percent', { score: rec.score })}
+                            {t('show:score_percent', { score: rec.score })}
                           </span>
                         )}
                       </div>

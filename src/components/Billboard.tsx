@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Info, Play } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PictureSource } from '../api/images';
-import { BehindBar } from './BehindBar';
+import { ArtBehind, ON_ART } from './ArtBehind';
 import { Facts } from './Facts';
 import { Picture } from './Picture';
 import { Button } from './ui/Button';
@@ -73,31 +73,8 @@ export function Billboard({
 
   return (
     <section aria-labelledby={heading} className="relative">
-      {wide && (
-        // The heading names the show, so neither picture is read.
-        <div
-          aria-hidden="true"
-          // The padding of the screen is taken back, and is given to the wash.
-          className="absolute -inset-x-(--page-padding) -top-(--page-top) -bottom-8 -z-1 overflow-hidden"
-        >
-          {/* A line shows where see-through edges meet within a pixel of the screen, as they do at a
-              display scale of 125 %. So the picture and the wash end where the lower fade is all
-              canvas, and the wash is one element: at its full strength as far as text can reach, and
-              only then thinner. */}
-          <Picture
-            image={wide}
-            width="window"
-            first
-            className="absolute inset-x-0 top-0 h-[calc(100%-(--spacing(0.5)))] w-full"
-            onFail={() => fail(wide)}
-          />
-          <div className="absolute start-0 top-0 bottom-0.5 box-content w-full max-w-168 bg-linear-to-r from-wash from-[calc(100%-(--spacing(80)))] to-transparent ps-(--page-padding) pe-80" />
-          <div className="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-canvas from-8% to-transparent" />
-          <BehindBar />
-        </div>
-      )}
-      {/* White on the wash in both themes, and so is the ring of what has the focus. */}
-      <div className={cn(ROOM, wide && 'text-on-video [--color-focus:var(--color-on-video)]')}>
+      {wide && <ArtBehind image={wide} onFail={() => fail(wide)} />}
+      <div className={cn(ROOM, wide && ON_ART)}>
         <div className={cn(WORDS, 'wrap-anywhere')}>
           <div className="flex w-full flex-col gap-2">
             {/* Told when another show was asked for. The focus stays on the button that did it. */}

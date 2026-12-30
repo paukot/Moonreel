@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "catalog_staff",
     "catalog_character",
     "catalog_cast",
+    "catalog_open_link",
     "catalog_rematch",
     "catalog_search",
     "catalog_search_metadata",

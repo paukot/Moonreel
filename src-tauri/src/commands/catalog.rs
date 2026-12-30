@@ -9,14 +9,14 @@ use moonreel_catalog::{
     WorksSort,
 };
 use moonreel_common::error::CommandError;
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, WantedShow,
-};
+use moonreel_common::http::outside_link;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, SourceRef, WantedShow};
 use moonreel_player::rules;
 use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
 
+use crate::desktop::open_with_the_system;
 use crate::error::guarded;
 use crate::state::AppState;
 
@@ -127,25 +127,15 @@ pub async fn show(
             })
         }
         WantedShow::Local(id) => {
-            let address = database.unmatched_show(id).await?;
-            let address = address.ok_or_else(|| CommandError::new("catalog.not_found"))?;
-            let title = match &address.kind {
-                // A lone result has no title yet, only what was searched for.
-                SourceRefKind::Fallback { query, title, .. } if title.is_empty() => query.clone(),
-                SourceRefKind::Fallback { title, .. } => title.clone(),
-                SourceRefKind::Bridge { .. } => String::new(),
-            };
+            let group = database.local_group(id.0).await?;
+            let group = group.ok_or_else(|| CommandError::new("catalog.not_found"))?;
             Ok(CatalogShow {
-                anilist_id: None,
+                // Set once the folder has been matched, and the page then goes there.
+                anilist_id: group.anilist_id,
                 local_id: Some(id),
-                source_title: match &address.kind {
-                    SourceRefKind::Fallback { title, .. } if !title.is_empty() => {
-                        Some(title.clone())
-                    }
-                    _ => None,
-                },
-                title,
-                source_ref: Some(address),
+                title: group.parsed_title,
+                source_title: None,
+                source_ref: None,
                 episodes: Vec::new(),
                 // AniList is asked about a show by its ID only.
                 info: None,
@@ -269,6 +259,36 @@ pub async fn catalog_cast(
     anilist_id: AnilistId,
 ) -> Result<Vec<VoicedCharacter>, CommandError> {
     guarded(async { Ok(state.catalog()?.cast(anilist_id).await?) }).await
+}
+
+/// Opens a page that AniList names for a show, such as its official site, in the user's browser.
+/// Any other address is refused.
+#[tauri::command]
+pub async fn catalog_open_link(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+    url: String,
+) -> Result<(), CommandError> {
+    guarded(async {
+        let link = link_of(&state, anilist_id, &url).await?;
+        open_with_the_system(link)
+            .await
+            .map_err(|error| CommandError::internal(error.to_string()))
+    })
+    .await
+}
+
+async fn link_of(state: &AppState, id: AnilistId, url: &str) -> Result<String, CommandError> {
+    let info = state.catalog()?.show(id).await?.info;
+    let named = info.is_some_and(|info| {
+        info.data
+            .extra
+            .external_links
+            .iter()
+            .any(|link| link.url == url)
+    });
+    let link = named.then(|| outside_link(url)).flatten();
+    link.ok_or_else(|| CommandError::internal("a link that may not be opened"))
 }
 
 /// The user's own shows whose titles have these words. Asks nobody.

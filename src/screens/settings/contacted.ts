@@ -4,7 +4,7 @@
 import { useTranslation } from 'react-i18next';
 
 /** Where the user's browser is sent. */
-const BROWSER = ['anilist.co', 'github.com', 'myanimelist.net'];
+const BROWSER = ['anilist.co', 'github.com', 'myanimelist.net', 'www.dailymotion.com', 'www.youtube.com'];
 
 interface Row {
   /** Said where the address is not one that is known here. */

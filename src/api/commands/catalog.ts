@@ -58,6 +58,8 @@ export const catalogCommands = {
     invoke<CharacterPage>('catalog_character', { id, page, sort }),
   /** The characters of a show, each with its voices in every language. The show itself names the Japanese ones. */
   catalog_cast: (anilistId: AnilistId) => invoke<VoicedCharacter[]>('catalog_cast', { anilistId }),
+  /** Opens one of the `external_links` of the show in the browser. The host refuses any other address. */
+  catalog_open_link: (anilistId: AnilistId, url: string) => invoke<null>('catalog_open_link', { anilistId, url }),
   /** The user's own shows under some words, without asking anybody. */
   catalog_search_own: (text: string) => invoke<OwnResults>('catalog_search_own', { text }),
   /** What AniList has under some words. None when a later search took the place of this one. */

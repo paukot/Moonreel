@@ -542,7 +542,7 @@ export function Gallery() {
         <div className="w-full max-w-192">
           <EpisodeRow number={data.number} title={data.episodeTitle} />
           <EpisodeRow number={data.number} title={data.episodeTitle} watched />
-          <EpisodeRow number={data.number} title={data.episodeTitle} facts={data.episodeFacts} progress={0.5} />
+          <EpisodeRow number={data.number} title={data.episodeTitle} facts={[data.episodeFacts]} progress={0.5} />
           <EpisodeRow number={data.number} />
           <EpisodeRow
             number={data.number}
@@ -556,6 +556,17 @@ export function Gallery() {
             onClick={() => setTicked(!ticked)}
           />
           <EpisodeRow number={data.number} selected={false} />
+          <EpisodeRow
+            roomy
+            framed
+            number={data.number}
+            title={data.episodeTitle}
+            synopsis={data.synopsis}
+            facts={[data.episodeFacts]}
+            length={data.episodeFacts}
+            progress={0.5}
+          />
+          <EpisodeRow roomy framed absent number={data.number} title={data.episodeTitle} />
         </div>
       </Section>
 

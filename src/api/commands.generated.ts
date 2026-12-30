@@ -21,6 +21,7 @@ export const COMMAND_NAMES = [
   'catalog_episode_metadata',
   'catalog_filters',
   'catalog_home',
+  'catalog_open_link',
   'catalog_rematch',
   'catalog_rows',
   'catalog_schedule',

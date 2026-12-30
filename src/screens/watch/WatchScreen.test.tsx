@@ -123,7 +123,7 @@ it('renders overlay controls, skip button, and sends commands for embedded playb
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { set_subtitles_visible: false } }));
 
   // Episode sidebar lists local episodes and switches on click.
-  const ep1 = await screen.findByRole('button', { name: /Episode 1/ });
+  const ep1 = await screen.findByRole('button', { name: /First light/ });
   await user.click(ep1);
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { play_episode: '1' } }));
 });

@@ -414,7 +414,7 @@
     },
     "browser": {
       "host": "Your browser",
-      "when": "When you open a show’s page there, sign in to a tracker, or open a release page",
+      "when": "When you open a show’s page, its trailer or a link that AniList has for it, sign in to a tracker, or open a release page",
       "learns": "Which page, and what you enter there"
     },
     "clear": {

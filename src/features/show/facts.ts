@@ -110,20 +110,27 @@ export function cardFacts(info: ShowInfo): string[] {
   ].filter((fact): fact is string => !!fact);
 }
 
-/** The facts of the show page. */
-export function pageFacts(info: ShowInfo): string[] {
+/**
+ * The facts of the show page. The score is out of 10 as on the cards, and out of 100 where it stands
+ * beside AniList's other numbers.
+ */
+export function pageFacts(info: ShowInfo, { outOf = 10 }: { outOf?: 10 | 100 } = {}): string[] {
   const format = FORMATS[info.format as keyof typeof FORMATS];
   const status = STATUSES[info.status as keyof typeof STATUSES];
   const score =
     info.score !== null &&
-    new Intl.NumberFormat(i18next.language, { minimumFractionDigits: 1 }).format(info.score / 10);
+    (outOf === 100
+      ? i18next.t('show:score_percent', { score: info.score })
+      : i18next.t('show:score', {
+          score: new Intl.NumberFormat(i18next.language, { minimumFractionDigits: 1 }).format(info.score / 10),
+        }));
   return [
     format && i18next.t(format),
     year(info)?.toString(),
     status && i18next.t(status),
     info.episodes_total !== null && i18next.t('show:episode_count', { count: info.episodes_total }),
     info.duration_min !== null && i18next.t('show:minutes', { number: info.duration_min }),
-    score && i18next.t('show:score', { score }),
+    score,
   ].filter((fact): fact is string => !!fact);
 }
 

@@ -31,6 +31,7 @@ describe('the catalog commands', () => {
     catalog_staff: () => commands.catalog_staff(12),
     catalog_character: () => commands.catalog_character(11, 1),
     catalog_cast: () => commands.catalog_cast(1),
+    catalog_open_link: () => commands.catalog_open_link(1, 'https://example.org/lantern'),
   };
 
   it('all have a fixture', async () => {
@@ -79,6 +80,7 @@ describe('the catalog commands', () => {
       ['catalog_staff', { id: 12 }],
       ['catalog_character', { id: 11, page: 1 }],
       ['catalog_cast', { anilistId: 1 }],
+      ['catalog_open_link', { anilistId: 1, url: 'https://example.org/lantern' }],
     ]);
   });
 });

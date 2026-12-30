@@ -65,7 +65,8 @@
     "extras": "Extras & Specials",
     "variants": "{{count}} cuts",
     "no_local_files": "No local video files matched to this show yet.",
-    "manage_folders": "Manage folders"
+    "manage_folders": "Manage folders",
+    "not_here": "Not on this computer"
   },
   "setup": {
     "title": "Your anime folders",

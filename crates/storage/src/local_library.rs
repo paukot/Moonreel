@@ -360,6 +360,19 @@ impl Database {
         Ok(())
     }
 
+    pub async fn local_group(&self, id: i64) -> Result<Option<LocalGroup>, StorageError> {
+        let row = sqlx::query_as::<_, GroupRow>(
+            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
+                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
+                    manual, updated_at
+             FROM local_groups WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(row.map(Into::into))
+    }
+
     pub async fn local_groups_for_root(
         &self,
         root_id: i64,

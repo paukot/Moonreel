@@ -56,6 +56,11 @@ const SCREENS = [
   ['/discover', 'Browse'],
   ['/search?q=lantern', 'Browse'],
   ['/show/1', 'The Lantern Keeper'],
+  ['/show/1?tab=more', 'The Lantern Keeper'],
+  ['/show/1?tab=details', 'The Lantern Keeper'],
+  ['/show/1?tab=cast', 'The Lantern Keeper'],
+  ['/show/1?tab=related', 'The Lantern Keeper'],
+  ['/show/1?tab=reviews', 'The Lantern Keeper'],
   ['/watchlist', 'Watchlist'],
   ['/history', 'History'],
   ['/settings/general', 'Settings'],
@@ -109,6 +114,19 @@ const DATA = new Set([
   ...searchFixture.map((show) => show.title),
   ...episodesFixture,
   ...recentSearchesFixture,
+  ...((info) => [
+    ...info.episode_titles.map(({ title }) => title),
+    ...[...info.studios, ...info.producers, ...info.tags, ...info.staff, ...info.characters].map(({ name }) => name),
+    ...info.characters.map((one) => one.va_name ?? ''),
+    // Their initials stand where there is no portrait.
+    ...info.staff.map(({ name }) => name.slice(0, 1)),
+    ...info.characters.flatMap(({ name, va_name }) => [name.slice(0, 1), va_name?.slice(0, 1) ?? '']),
+    ...info.staff.map(({ role }) => role!),
+    ...info.recommendations.map((show) => show.title_english!),
+    ...info.external_links.flatMap(({ site, language }) => [site, language ?? '']),
+    ...info.reviews.map(({ summary }) => summary),
+    info.hashtag!,
+  ])(catalogFixture({ anilist: 1 }).info!),
   ...(({ title_native, synopsis, genres, relations }) => [
     title_native!,
     synopsis!,
@@ -135,6 +153,8 @@ const DATA = new Set([
   'api.myanimelist.net',
   'kitsu.app',
   'anilist.co',
+  'www.dailymotion.com',
+  'www.youtube.com',
   'github.com',
   'raw.githubusercontent.com',
   'codeload.github.com',
@@ -173,7 +193,7 @@ const DATA = new Set([
 
 /** Numbers, sizes, times of a video or of a day, and the day itself, are written by `Intl`. */
 const BY_INTL =
-  /^(\d+|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+  /^(\d+|\d{1,3}(,\d{3})+|[A-Z][a-z]{2} \d{1,2}, \d{4}|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {

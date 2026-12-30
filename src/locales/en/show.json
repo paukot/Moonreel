@@ -9,8 +9,6 @@
   "resume_film": "Resume",
   "episodes": "Episodes",
   "sub": "Sub",
-  "available_one": "{{count, number}} available",
-  "available_other": "{{count, number}} available",
   "stopped_at": "{{position}} of {{duration}}",
   "last_updated": "Last updated {{when}}",
   "episode": {
@@ -74,9 +72,7 @@
     "thriller": "Thriller"
   },
   "synopsis": "Synopsis",
-  "show_more": "Show more",
-  "show_less": "Show less",
-  "related": "Relations",
+  "related": "Related",
   "meta": {
     "title": "Details",
     "format": "Format",
@@ -85,10 +81,7 @@
     "status": "Status",
     "start_date": "Start date",
     "end_date": "End date",
-    "date_value": "{{date}}",
     "season": "Season",
-    "average_score": "Average score",
-    "score_percent": "{{score}}%",
     "romaji": "Romaji",
     "english": "English",
     "native": "Native",
@@ -120,7 +113,9 @@
       "SPRING": "Spring",
       "SUMMER": "Summer",
       "FALL": "Fall"
-    }
+    },
+    "facts": "Facts",
+    "spoiler": "Spoiler"
   },
   "characters": "Characters",
   "staff": "Staff",
@@ -161,7 +156,6 @@
   "select": "Select",
   "select_done": "Done",
   "unwatched_only": "Unwatched only",
-  "show_all": "Show all ({{count}})",
   "selected_one": "{{count}} selected",
   "selected_other": "{{count}} selected",
   "mark_watched": "Mark watched",
@@ -201,5 +195,39 @@
     "back": "Back",
     "save": "Save",
     "no_address": "The source’s results have changed, so the entry cannot be changed. Pick a source result instead."
+  },
+  "score_percent": "★ {{score}}%",
+  "trailer": "Trailer",
+  "parts": "Parts of the page",
+  "cast_and_staff": "Cast and staff",
+  "voices_in": "Voices in",
+  "voice": "Voice",
+  "seasons": "Other seasons",
+  "show_all_episodes": "Show all episodes",
+  "scores": "Scores",
+  "on_lists": "On lists",
+  "links": "Links",
+  "people_one": "{{count, number}} person",
+  "people_other": "{{count, number}} people",
+  "reviews": {
+    "title": "Reviews",
+    "by": "By {{author}}",
+    "score": "Gives it {{score}}%",
+    "helpful_one": "{{rating, number}} of {{count, number}} found it helpful",
+    "helpful_other": "{{rating, number}} of {{count, number}} found it helpful"
+  },
+  "ranking": {
+    "title": "Rankings",
+    "place": "#{{rank}}",
+    "rated": {
+      "ever": "Highest rated of all time",
+      "year": "Highest rated of {{year}}",
+      "season": "Highest rated of {{season}} {{year}}"
+    },
+    "popular": {
+      "ever": "Most popular of all time",
+      "year": "Most popular of {{year}}",
+      "season": "Most popular of {{season}} {{year}}"
+    }
   }
 }

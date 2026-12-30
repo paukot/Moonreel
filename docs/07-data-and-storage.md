@@ -447,7 +447,7 @@ CREATE TABLE unmatched_shows (
 |---|---|---|
 | `source_refs` | The show page (a title of last resort), "Wrong show?" ([08](08-metadata-and-trackers.md#wrong-show)), the export (a title of last resort), the diagnostics bundle (words to scrub) | "Wrong show?", which moves or marks a row that exists; an import, which sets `imported` |
 | `source_episodes` | Continue watching, as a list of episodes | Nothing |
-| `unmatched_shows` | The show page of a show without an AniList ID, the diagnostics bundle | Nothing. Old rows are never removed |
+| `unmatched_shows` | The diagnostics bundle | Nothing. Old rows are never removed |
 
 Other columns without a use: `shows.kitsu_id` is neither read nor written;
 `images.fetched_at` and `notified_episodes.notified_at` are written and never read.

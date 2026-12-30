@@ -291,4 +291,5 @@ export const rowsMock = () => ({
   catalog_staff: ({ id }: Record<string, unknown>) => staffFixture(Number(id)),
   catalog_character: ({ id }: Record<string, unknown>) => characterFixture(Number(id)),
   catalog_cast: () => castFixture,
+  catalog_open_link: () => null,
 });

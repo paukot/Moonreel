@@ -104,6 +104,7 @@ pub fn run() -> tauri::Result<()> {
             commands::catalog::catalog_staff,
             commands::catalog::catalog_character,
             commands::catalog::catalog_cast,
+            commands::catalog::catalog_open_link,
             commands::catalog::catalog_rematch,
             commands::catalog::catalog_search,
             commands::catalog::catalog_search_metadata,

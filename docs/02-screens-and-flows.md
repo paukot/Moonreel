@@ -45,7 +45,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/discover`, `/search` | Go to `/browse` with the parameters they have | |
 | `/schedule` | Schedule | Schedule |
 | `/show/:anilistId` | Show page | |
-| `/show/local/:localId` | Show page of a group without an AniList ID | |
+| `/show/local/:groupId` | Show page of a folder without a match | |
 | `/watchlist` | Watchlist | Watchlist |
 | `/history` | History | History |
 | `/settings/:page?` | Settings | The menu at the end |
@@ -277,33 +277,37 @@ cards with "Ep N in 2 days". It is one day at a time, not a week's calendar.
 
 ## Show page
 
-`/show/:anilistId`, and `/show/local/:localId` for a group without an AniList ID. A local
-show that gets its ID while the page is open moves to the other address in place.
+`/show/:anilistId`, and `/show/local/:groupId` for a folder of the library without a match.
+Once that folder has one, the address leads to the show.
 
-Data: `catalog_show` (cached, asked again when stale), and for shows with an ID
-`local_show_files` and `catalog_episode_metadata`.
+Data: `catalog_show` (cached, asked again when stale), `local_show_files` and
+`catalog_episode_metadata`, or `local_group_files` for a folder. The tabs ask for nothing more,
+except `catalog_cast` for the voices.
 
 ```
- ┌ banner, fading into the page ────────────────────────────────────────────────┐
- │ ┌────────┐  Title                                   [ On disk · 12 eps ]     │
- │ │ poster │  Native title                                                     │
- │ │        │  TV   2023   Finished   28 episodes   24 min   ★ 9.1              │
- │ └────────┘  Synopsis, three lines …                              Show more   │
- │ [ ▶ Continue Ep 5 |▾]  [ Watching ▾ ]  [ More ▾ ]                            │
+ ┌ wide picture, to the edges of the window and under the bar ──────────────────┐
+ │  Title                                                                       │
+ │  Native title                                                                │
+ │  TV   2023   Finished   28 episodes   24 min   ★ 91%                         │
+ │  [ 12 episodes on disk ]   Episode 13 airs in 2 days                         │
+ │  Synopsis, three lines …                                                     │
+ │  [ ▶ Continue Ep 5 ] ▾   [ Watching ▾ ]   [ Trailer ]   ⋯                    │
  └──────────────────────────────────────────────────────────────────────────────┘
- ┌ sidebar ──────┐  Relations
- │ ★ 91%         │  Episodes                        Select   Unwatched only
- │ On disk       │   ▣  ✓  1   Title, one line of synopsis        1080p   ⋮
- │ Format, …     │   ▣     5   Title                12:04 of 23:40          ⋮
- │ Genres, Tags  │  Extras & Specials
- └───────────────┘  Characters · Staff · More like this
+  Episodes   More like this   Details   Cast and staff   Related   Reviews
+  ─────────
+  [ Other seasons ▾ ]   Select   Unwatched only
+   ▣  ✓  1   Title                                              24 min   ⋮
+             Two lines about it
+             1080p   Dual Audio
+   ▣     2   Title                                              24 min   ⋮
+             Not on this computer
 ```
 
-**Header.** Title with the drive badge; the native title; format, year, status, episode
-count, length and score; "Episode N airs in 2 days" for a show on air; "Last updated …"
-only when the cache is old and AniList could not be asked. "Check match" when the match
-is in doubt, and "Match to AniList" on a local address: both open
-["Wrong show?"](#wrong-show).
+**Header.** Title; the native title; format, year, status, episode count, length and score as
+a percentage; how much is on disk; "Episode N airs in 2 days" for a show on air; the start of
+the synopsis; "Last updated …" only when the cache is old and AniList could not be asked. A
+show without a wide picture has its poster beside these. "Check match" when the match is in
+doubt opens ["Wrong show?"](#wrong-show).
 
 **Play button.**
 
@@ -318,6 +322,9 @@ Its arrow, "More ways to play": "Play from the beginning"; "Play a range…" (tw
 from and to; only with a player that can be controlled, else a note says which player
 can); and "Play with…", the players that are available, for this play only.
 
+On a folder without a match "Match to AniList" is the gold button before it, and opens
+["Wrong show?"](#wrong-show). It cannot play a range.
+
 **Watchlist button.** "Add to watchlist", or the status. Its menu: "Watching",
 "Planning", "Completed", "Paused", "Dropped" (`library_set_entry`), "Score and dates…"
 and "Remove from watchlist".
@@ -327,40 +334,56 @@ and "Remove from watchlist".
 - "Remove from watchlist?" has the checkbox "Also forget watched episodes and resume
   positions" (`library_remove`).
 
+**"Trailer"** opens the trailer in the browser. It is there when AniList names one on YouTube or
+Dailymotion.
+
 **"More".** "Open on AniList", "Refresh", "Wrong show?", "Copy title".
 
-**Sidebar.** The score; an "On disk" card with the first file's resolution, codec, audio
-and release group and "Reveal in folder"; the facts AniList has (format, dates, season,
-studios, source, the three titles, genres); and tags, with spoilers behind "Show spoiler
-tags (N)".
+**Tabs.** The one that is open is in the address (`?tab=`), and choosing another adds nothing to
+the history. Only the episodes are loaded with the page. A tab without anything in it is left
+out, so a folder without a match has the episodes, and the extras if there are any.
 
-**Relations.** Every relation AniList names, as cards with the kind ("Prequel", "Sequel",
-"Side story", …) and the drive badge.
+**Episodes.** Those with a file, and those that are out by AniList's count. The ones without a
+file are muted, say "Not on this computer" and cannot be played, but can be marked.
 
-**Episodes.** Only episodes that have a file are listed; "N available" says so when
-AniList knows more.
-
-- A row: a frame of the file, a tick when watched, the number, title and a line of
-  synopsis, "12:04 of 23:40" and a progress bar when left part-way, and the file's facts
-  ("2 cuts", "1080p", "Dual Audio").
+- "Other seasons" is a menu of the shows of the same story, with the kind of each and how much of
+  it is on disk.
+- A row: a frame of the file with a bar when left part-way, a tick when watched, the number, title,
+  two lines of synopsis, "12:04 of 23:40", the file's facts ("2 cuts", "1080p", "Dual Audio") and
+  the usual length.
 - A click plays the episode. This is the play that may ask about
   [resuming](#resume-prompt).
 - A row's menu: "Play", "Play from the beginning", the cuts when an episode has several
   files, "Mark as watched" or "Mark as unwatched", "Mark all up to here as watched"
-  (`progress_set`), "Play with…", "Reveal in folder".
+  (`progress_set`), "Play with…", "Reveal in folder". Without a file only the marks.
 - "Select" turns the rows into checkboxes, with "Mark watched" and "Mark unwatched" for
   the chosen ones. "Unwatched only" hides the watched.
-- Over 100 episodes: tabs "1–100", "101–200", … and a field "Jump to episode".
-- When episodes before the furthest watched one are unmarked, a line offers: "Mark
+- Over 100 episodes: tabs "1–100", "101–200", … (a list to choose from above 12 of them) and a
+  field "Jump to episode".
+- When episodes on disk before the furthest watched one are unmarked, a line offers: "Mark
   episodes 3–7 as watched too?"
 
-In place of the list: skeleton rows; "Starts on <date>" for a show that has not begun;
-"No local video files matched to this show yet." with "Manage folders".
+In place of the list: skeleton rows; "Starts on <date>" for a show that has not begun. With
+nothing on disk "No local video files matched to this show yet." with "Manage folders" stands
+above it.
+
+**More like this.** What AniList's users recommend, as cards with the drive badge.
+
+**Details.** The full synopsis; rankings; how many gave each score and have it on each list; tags,
+with spoilers behind "Show spoiler tags (N)"; the pages AniList names for it, which open in the
+browser (`catalog_open_link`). Beside them the facts (format, dates, season, studios, producers,
+source, genres, the three titles, the first file's quality). Studios, genres and tags lead to
+[Browse](#browse). In a narrow window the facts come first and are folded.
+
+**Cast and staff.** The characters with their voices, in a language that is chosen, and the staff.
+
+**Related.** Every relation AniList names, as cards with the kind ("Prequel", "Side story", …)
+and the drive badge.
+
+**Reviews.** The heads of up to five reviews, each opening on AniList.
 
 **Extras & Specials.** The files of kind `extra`, each with "Play" and "Reveal in
 folder".
-
-**Characters, Staff, More like this.** Six, six and twelve cards, with "Show all (N)".
 
 States: a header skeleton; an error box under the header (without "Retry" for a show
 AniList does not have, and for a rate limit, which is tried again by itself); with a
@@ -627,4 +650,5 @@ Routes and layouts stay the same: there is no second interface for the sofa.
   found by a scan, and a new episode of a show on the Watching list.
 - **Dialogs for files and folders** are opened by the host, never by the page: the page
   cannot name a path ([03](03-architecture.md#security-model)).
-- **Links** open in the user's browser (`app_open_external`), for a short list of hosts.
+- **Links** open in the user's browser: `app_open_external` for a short list of hosts, `catalog_open_link` for
+  the pages that AniList names for a show.

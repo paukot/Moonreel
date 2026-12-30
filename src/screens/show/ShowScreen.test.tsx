@@ -80,14 +80,21 @@ it('shows local episodes, tags, extras, and Reveal in folder for a matched local
   openApp('/show/999');
 
   await title('The Lantern Keeper');
-  expect(await rows()).toHaveLength(2);
-  expect(screen.getByText('2 eps')).toBeTruthy();
-  expect(screen.getByText('Extras & Specials')).toBeTruthy();
+  // The other two are out, and not on this computer.
+  await waitFor(async () =>
+    expect((await rows()).map((row) => /Not on this computer/.test(row.textContent))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]),
+  );
+  expect(screen.getByText('2 episodes on disk')).toBeTruthy();
   await expectAccessible();
+  await user.click(screen.getByRole('tab', { name: 'Extras & Specials' }));
 
-  const revealButtons = screen.getAllByRole('button', { name: 'Reveal in folder' });
-  await user.click(revealButtons[0]);
-  await waitFor(() => expect(reveal).toHaveBeenCalledOnce());
+  await user.click(await screen.findByRole('button', { name: 'Reveal in folder' }));
+  await waitFor(() => expect(reveal).toHaveBeenCalledWith({ fileId: 103 }));
 });
 
 it('shows an empty local-files prompt with Manage folders action for a show not on disk', async () => {

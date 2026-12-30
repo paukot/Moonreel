@@ -31,6 +31,7 @@
     "allow-catalog-staff",
     "allow-catalog-character",
     "allow-catalog-cast",
+    "allow-catalog-open-link",
     "allow-catalog-rematch",
     "allow-catalog-search",
     "allow-catalog-search-metadata",

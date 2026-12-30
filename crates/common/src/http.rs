@@ -32,11 +32,26 @@ pub const ALLOWED_HOSTS: &[&str] = &[
 ];
 
 /// The sites Moonreel sends the user's browser to (docs/13, Network endpoints).
-pub(crate) const BROWSER_HOSTS: &[&str] = &["anilist.co", "github.com", "myanimelist.net"];
+pub(crate) const BROWSER_HOSTS: &[&str] = &[
+    "anilist.co",
+    "github.com",
+    "myanimelist.net",
+    "www.dailymotion.com",
+    "www.youtube.com",
+];
 
 /// Anybody can have a page on GitHub, so only these repositories' own pages and what lies below
 /// them are opened there.
 const GITHUB_PAGES: &[&str] = &["/paukot/Moonreel/"];
+
+/// Of the sites for videos, the page of one video only: a trailer.
+fn is_video(url: &Url) -> bool {
+    match url.host_str() {
+        Some("www.youtube.com") => url.path() == "/watch",
+        Some("www.dailymotion.com") => url.path().starts_with("/video/"),
+        _ => true,
+    }
+}
 
 const MAX_REDIRECTS: usize = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -123,8 +138,20 @@ pub fn browser_link(link: &str) -> Option<String> {
         |page: &str| url.path().starts_with(page) || page.strip_suffix('/') == Some(url.path());
     let is_known =
         url.host_str() != Some("github.com") || GITHUB_PAGES.iter().any(|page| is_below(page));
-    let listed = listed && is_known;
+    let listed = listed && is_known && is_video(&url);
     listed.then(|| url.into())
+}
+
+/// An address that AniList gives for a show, as it is handed to the user's browser: a page of
+/// the open web over TLS, and never one of this machine or its network.
+pub fn outside_link(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok()?;
+    let is_page = url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(is_public_name);
+    is_page.then(|| url.into())
 }
 
 /// A DNS name that is not one of this machine or its network, as a URL holds it.
