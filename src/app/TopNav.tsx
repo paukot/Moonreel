@@ -66,11 +66,11 @@ export function TopNav() {
 
 /** What an item of the bar looks like, on the bar and over a picture. */
 const ITEM =
-  'relative flex h-9 min-w-9 items-center justify-center gap-2 rounded-full px-2 text-label whitespace-nowrap controller:h-12 controller:min-w-12';
+  'relative flex h-9 min-w-9 items-center justify-center gap-2 rounded-md px-2 text-label whitespace-nowrap controller:h-12 controller:min-w-12';
 const REST =
   'text-text-secondary hover:bg-surface-3 hover:text-text group-data-over-art/bar:text-on-video group-data-over-art/bar:hover:bg-video/40';
 const CURRENT =
-  'bg-accent-subtle text-accent group-data-over-art/bar:bg-transparent group-data-over-art/bar:text-on-video group-data-over-art/bar:after:absolute group-data-over-art/bar:after:inset-x-3 group-data-over-art/bar:after:bottom-0 group-data-over-art/bar:after:h-0.5 group-data-over-art/bar:after:rounded-full group-data-over-art/bar:after:bg-on-video';
+  'bg-accent-subtle text-accent group-data-over-art/bar:bg-transparent group-data-over-art/bar:text-on-video group-data-over-art/bar:after:absolute group-data-over-art/bar:after:inset-x-3 group-data-over-art/bar:after:bottom-0 group-data-over-art/bar:after:h-0.5 group-data-over-art/bar:after:rounded-md group-data-over-art/bar:after:bg-on-video';
 
 function Item({ page }: { page: Page }) {
   const { t } = useTranslation('nav');
@@ -160,7 +160,7 @@ function ProfileMenu() {
                 className="group-aria-[current]/profile:bg-accent-subtle group-aria-[current]/profile:text-accent"
               />
               {syncing && (
-                <span className="absolute -end-1 -bottom-1 rounded-full bg-surface-1 p-0.5 text-accent">
+                <span className="absolute -end-1 -bottom-1 rounded-sm bg-surface-1 p-0.5 text-accent">
                   <RefreshCw className="size-3 animate-spin" aria-hidden="true" />
                 </span>
               )}
@@ -206,7 +206,7 @@ function ScanIndicator() {
     <Link
       to="/library"
       aria-live="polite"
-      className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-accent-subtle px-2 text-caption font-medium text-accent group-data-over-art/bar:bg-video/40 group-data-over-art/bar:text-on-video hover:bg-accent/20 @md:px-3 controller:h-12 controller:min-w-12"
+      className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-md bg-accent-subtle px-2 text-caption font-medium text-accent group-data-over-art/bar:bg-video/40 group-data-over-art/bar:text-on-video hover:bg-accent/20 @md:px-3 controller:h-12 controller:min-w-12"
     >
       <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />
       <span className="sr-only @md:not-sr-only @md:max-w-36 @md:truncate">{label}</span>
@@ -223,7 +223,7 @@ function SearchButton() {
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K /"
       onClick={() => openSearch()}
-      className="flex h-9 max-w-96 min-w-9 flex-1 items-center gap-2 rounded-full border border-control-border bg-surface-1 px-3 text-body text-text-muted hover:border-text-muted controller:h-12"
+      className="flex h-9 max-w-96 min-w-9 flex-1 items-center gap-2 rounded-md border border-control-border bg-surface-1 px-3 text-body text-text-muted hover:border-text-muted controller:h-12"
     >
       <Search aria-hidden="true" className="shrink-0" />
       <span className="truncate">{t('search_placeholder')}</span>

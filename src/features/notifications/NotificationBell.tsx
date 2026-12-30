@@ -74,7 +74,7 @@ export function NotificationBell() {
               {unread > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -end-2.5 -top-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-caption text-on-accent"
+                  className="absolute -end-2.5 -top-2.5 flex h-4 min-w-4 items-center justify-center rounded-sm bg-accent px-1 text-caption text-on-accent"
                 >
                   {unread > MOST_COUNTED ? t('notifications.more_than', { count: MOST_COUNTED }) : count(unread)}
                 </span>

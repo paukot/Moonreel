@@ -30,7 +30,7 @@ export function Input({ label, hideLabel, error, icon, lines, hint, className, d
           render={lines ? <textarea rows={lines} /> : undefined}
           className={cn(
             'w-full border border-control-border bg-surface-1 text-body text-text placeholder:text-text-muted',
-            lines ? 'resize-y rounded-lg px-3 py-2' : 'h-9 rounded-full px-4 controller:h-12',
+            lines ? 'resize-y rounded-md px-3 py-2' : 'h-9 rounded-md px-4 controller:h-12',
             'hover:border-text-muted data-disabled:border-border data-disabled:text-text-disabled',
             'aria-invalid:border-danger data-invalid:border-danger',
             icon && 'ps-10',

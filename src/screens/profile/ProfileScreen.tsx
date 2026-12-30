@@ -82,8 +82,8 @@ function Profile({ account, below }: { account: TrackerAccount; below: ReactNode
       ) : (
         <Waiting on="anilist">
           <div className="flex flex-col gap-8">
-            <Skeleton className="h-24 w-full rounded-lg" />
-            <Skeleton className="h-64 w-full rounded-lg" />
+            <Skeleton className="h-24 w-full rounded-md" />
+            <Skeleton className="h-64 w-full rounded-md" />
           </div>
         </Waiting>
       )}
@@ -122,7 +122,7 @@ function Head({ account, profile }: { account: TrackerAccount; profile: AnilistP
   return (
     <header className="flex flex-col gap-6">
       {banner && (
-        <div aria-hidden="true" className="h-40 overflow-hidden rounded-lg bg-surface-2">
+        <div aria-hidden="true" className="h-40 overflow-hidden rounded-md bg-surface-2">
           <Picture image={banner} width={{ base: 480 }} className="size-full" />
         </div>
       )}
@@ -163,7 +163,7 @@ function OnMal({ account, alone }: { account: TrackerAccount; alone: boolean }) 
       <MalNumbers profile={profile.data} />
     ) : (
       <Waiting on="mal">
-        <Skeleton className="h-24 w-full rounded-lg" />
+        <Skeleton className="h-24 w-full rounded-md" />
       </Waiting>
     );
   return (

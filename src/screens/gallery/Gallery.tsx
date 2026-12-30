@@ -240,7 +240,7 @@ export function Gallery() {
         <IconButton label={data.short} icon={<Plus />} />
         <IconButton label={data.short} icon={<Plus />} disabled />
         <IconButton label={data.short} icon={<Plus />} loading />
-        <div className="flex gap-2 rounded-md bg-video p-3">
+        <div className="flex gap-2 rounded-sm bg-video p-3">
           <IconButton label={data.short} icon={<Play />} variant="on-video" />
           <IconButton label={data.short} icon={<Play />} variant="on-video" loading />
         </div>

@@ -71,7 +71,7 @@ export function YearOfDays({ days }: { days: readonly DayWatched[] }) {
                 title={
                   seconds > 0 ? t('day', { day: date.format(day), time: shortDuration(seconds) }) : date.format(day)
                 }
-                className={cn('aspect-square rounded-[calc(var(--spacing)*0.5)]', shadeOf(seconds))}
+                className={cn('aspect-square rounded-xs', shadeOf(seconds))}
               />
             );
           })}
@@ -79,7 +79,7 @@ export function YearOfDays({ days }: { days: readonly DayWatched[] }) {
         <div className="flex items-center justify-end gap-1 pt-1 text-caption text-text-muted">
           <span className="me-1">{t('less')}</span>
           {SHADES.map((shade) => (
-            <span key={shade} className={cn('size-3 rounded-[calc(var(--spacing)*0.5)]', shade)} />
+            <span key={shade} className={cn('size-3 rounded-xs', shade)} />
           ))}
           <span className="ms-1">{t('more')}</span>
         </div>

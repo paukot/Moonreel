@@ -65,7 +65,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
   return (
     <section
       aria-label={t('more.episodes')}
-      className="flex flex-col overflow-hidden rounded-xl border border-border/70 bg-surface-2"
+      className="flex flex-col overflow-hidden rounded-md border border-border/70 bg-surface-2"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-2">
@@ -106,7 +106,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
                   aria-current={current ? 'true' : undefined}
                   onClick={() => onPlay(ep)}
                   className={cn(
-                    'flex h-10 w-full items-center justify-center rounded-lg text-label tabular-nums transition-colors duration-(--duration-fast) controller:h-12',
+                    'flex h-10 w-full items-center justify-center rounded-md text-label tabular-nums transition-colors duration-(--duration-fast) controller:h-12',
                     current
                       ? 'bg-accent font-semibold text-on-accent'
                       : ep.watched
@@ -148,7 +148,7 @@ function EpisodeListItem({
       aria-current={current ? 'true' : undefined}
       onClick={() => onPlay(ep)}
       className={cn(
-        'flex w-full items-start gap-3 rounded-xl p-2 text-start transition-colors duration-(--duration-fast)',
+        'flex w-full items-start gap-3 rounded-sm p-2 text-start transition-colors duration-(--duration-fast)',
         current ? 'bg-accent-subtle ring-1 ring-accent' : 'bg-surface-1/60 hover:bg-surface-3',
       )}
     >
@@ -157,7 +157,7 @@ function EpisodeListItem({
           fileId={ep.fileId}
           show={wantedShow(season, null)}
           width={{ base: 28, '2xl': 36, wide: 42 }}
-          className="w-28 rounded-lg @lg:w-36 @xl:w-42"
+          className="w-28 rounded-sm @lg:w-36 @xl:w-42"
         />
         <span className="absolute start-1.5 bottom-1.5 rounded-sm bg-canvas/85 px-1.5 py-0.5 text-caption font-semibold text-text tabular-nums">
           {t('overlay.ep_badge', { episode: ep.episode })}

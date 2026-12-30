@@ -5,7 +5,7 @@ import { useId, type ReactNode } from 'react';
 /** One number with its name, inside a `dl`. */
 export function Total({ name, value, note }: { name: string; value: string; note?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-surface-2 p-4 light:border light:border-border">
+    <div className="flex min-w-0 flex-col gap-1 rounded-md bg-surface-2 p-4 light:border light:border-border">
       <dt className="text-label text-text-secondary">{name}</dt>
       <dd className="text-title-lg wrap-anywhere tabular-nums">{value}</dd>
       {note && <dd className="text-caption text-text-muted">{note}</dd>}

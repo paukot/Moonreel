@@ -124,7 +124,7 @@ function Day({
   return (
     <section
       aria-labelledby={id}
-      className={cn('flex min-w-0 flex-col gap-2 rounded-lg p-3', today ? 'bg-accent-subtle' : 'bg-surface-2')}
+      className={cn('flex min-w-0 flex-col gap-2 rounded-md p-3', today ? 'bg-accent-subtle' : 'bg-surface-2')}
     >
       <h2 id={id} className="flex flex-wrap items-baseline gap-x-2 text-label">
         <span>

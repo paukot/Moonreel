@@ -182,7 +182,7 @@ function Show({ show }: { show: WantedShow }) {
                 <Skeleton className="h-4 w-80 max-w-full" />
               </>
             )}
-            actions={() => <Skeleton className="h-12 w-40 rounded-full" />}
+            actions={() => <Skeleton className="h-12 w-40 rounded-md" />}
           />
         </Waiting>
       ) : (
@@ -348,7 +348,7 @@ function Words({
               type="button"
               ref={handOnFocus}
               onClick={(event) => onCheck(event.currentTarget)}
-              className="flex min-h-9 w-fit items-center rounded-full controller:min-h-12"
+              className="flex min-h-9 w-fit items-center rounded-md controller:min-h-12"
             >
               <Badge icon={<CircleHelp />}>{t('common:check_match')}</Badge>
             </button>

@@ -38,7 +38,7 @@ export function StatsOverlay({ snapshot, fileName }: { snapshot: PlayerSnapshot;
   return (
     <aside
       aria-label={t('stats.title')}
-      className="pointer-events-none absolute start-4 top-4 z-20 flex max-w-96 flex-col gap-1.5 rounded-lg bg-scrim p-3 text-caption text-on-video shadow-raised"
+      className="pointer-events-none absolute start-4 top-4 z-20 flex max-w-96 flex-col gap-1.5 rounded-md bg-scrim p-3 text-caption text-on-video shadow-raised"
     >
       <p className="truncate text-label font-semibold text-on-video">{fileName ?? snapshot.title}</p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 tabular-nums">

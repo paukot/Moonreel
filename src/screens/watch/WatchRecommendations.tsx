@@ -23,7 +23,7 @@ function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: s
   return (
     <span
       aria-hidden="true"
-      className="block h-16 w-11 shrink-0 overflow-hidden rounded-md bg-surface-3 @lg:h-20 @lg:w-14"
+      className="block h-16 w-11 shrink-0 overflow-hidden rounded-sm bg-surface-3 @lg:h-20 @lg:w-14"
       style={color ? { backgroundColor: color } : undefined}
     >
       {image && (
@@ -52,7 +52,7 @@ function ShowLink({
     <li>
       <Link
         to={`/show/${id}`}
-        className="flex items-center gap-3 rounded-xl p-1.5 transition-colors duration-(--duration-fast) hover:bg-surface-3"
+        className="flex items-center gap-3 rounded-sm p-1.5 transition-colors duration-(--duration-fast) hover:bg-surface-3"
       >
         <Thumb anilistId={id} assetUrl={assetUrl} color={color} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -77,7 +77,7 @@ function ShowLink({
 
 function Shows({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-2 p-4">
+    <section className="flex flex-col gap-2 rounded-md border border-border/70 bg-surface-2 p-4">
       <h2 className="text-heading">{title}</h2>
       <ul className="flex flex-col gap-2">{children}</ul>
     </section>

@@ -17,7 +17,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-1 text-caption',
+        'inline-flex max-w-full items-center gap-1 rounded-sm px-2 py-1 text-caption',
         tone === 'accent' ? 'bg-accent font-medium text-on-accent' : 'bg-surface-4 text-text',
         className,
       )}

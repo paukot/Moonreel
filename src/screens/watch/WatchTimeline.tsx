@@ -92,7 +92,7 @@ export function WatchTimeline({
           ref={tooltipRef}
           role="tooltip"
           data-testid="timeline-tooltip"
-          className="pointer-events-none absolute bottom-full z-30 mb-2 flex flex-col items-center gap-0.5 rounded-md border border-on-video/15 bg-wash px-2.5 py-1.5 text-center shadow-raised"
+          className="pointer-events-none absolute bottom-full z-30 mb-2 flex flex-col items-center gap-0.5 rounded-sm border border-on-video/15 bg-wash px-2.5 py-1.5 text-center shadow-raised"
           style={{ left: tooltipLeftStyle, transform: tooltipTransform }}
         >
           {hoveredSegment && (
@@ -106,7 +106,7 @@ export function WatchTimeline({
       )}
 
       {/* Visual track */}
-      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-on-video/25 group-focus-within/timeline:ring-2 group-focus-within/timeline:ring-focus group-focus-within/timeline:ring-offset-2 group-hover/timeline:h-2">
+      <div className="relative h-1.5 w-full overflow-hidden rounded-xs bg-on-video/25 group-focus-within/timeline:ring-2 group-focus-within/timeline:ring-focus group-focus-within/timeline:ring-offset-2 group-hover/timeline:h-2">
         {hover && (
           <span
             aria-hidden="true"
@@ -153,7 +153,7 @@ export function WatchTimeline({
       {duration > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 z-10 size-3.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full bg-accent shadow-raised transition-transform duration-(--duration-fast) group-focus-within/timeline:scale-100 group-hover/timeline:scale-100"
+          className="pointer-events-none absolute top-1/2 z-10 size-3.5 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-xs bg-accent shadow-raised transition-transform duration-(--duration-fast) group-focus-within/timeline:scale-100 group-hover/timeline:scale-100"
           style={{ left: `${playedPercent}%` }}
         />
       )}

@@ -66,7 +66,7 @@ function Cast({ info }: { info: ShowInfo }) {
             ? voices.find((one) => one.language === language)?.person
             : character.va_name && { id: character.va_id, name: character.va_name, image_url: character.va_image_url };
           return (
-            <li key={at} className="flex rounded-lg bg-surface-2">
+            <li key={at} className="flex rounded-md bg-surface-2">
               <PersonLine
                 name={character.name}
                 image={character.image_url}
@@ -100,7 +100,7 @@ function Staff({ staff }: { staff: ShowInfo['staff'] }) {
       </h2>
       <ul className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
         {staff.map((person, at) => (
-          <li key={at} className="flex rounded-lg bg-surface-2">
+          <li key={at} className="flex rounded-md bg-surface-2">
             {/* AniList writes what somebody did in English. */}
             <PersonLine
               name={person.name}

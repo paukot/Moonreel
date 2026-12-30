@@ -223,7 +223,7 @@ export function SettingsScreen() {
                           state={{ heading: 'settings-page' }}
                           className={({ isActive }) =>
                             cn(
-                              'flex min-h-9 items-center gap-2.5 rounded-lg px-3 py-1.5 text-label wrap-anywhere transition-colors duration-(--duration-fast) controller:min-h-12',
+                              'flex min-h-9 items-center gap-2.5 rounded-md px-3 py-1.5 text-label wrap-anywhere transition-colors duration-(--duration-fast) controller:min-h-12',
                               isActive
                                 ? 'bg-accent-subtle font-medium text-accent'
                                 : 'text-text-secondary hover:bg-surface-3 hover:text-text',
@@ -255,7 +255,7 @@ export function SettingsScreen() {
         >
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
             <div className="flex min-w-0 items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent-subtle text-accent">
                 <PageIcon aria-hidden="true" className="size-5" />
               </div>
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -276,7 +276,7 @@ export function SettingsScreen() {
           ) : error ? (
             <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
           ) : (
-            <Skeleton className="h-64 w-full rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-md" />
           )}
         </section>
       </div>

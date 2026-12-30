@@ -29,7 +29,7 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
         ) : (
           <Waiting on="computer">
             {/* The one card of the two rows. */}
-            <Skeleton className="h-64 w-full rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-md" />
           </Waiting>
         )}
       </StepFrame>

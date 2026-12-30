@@ -72,7 +72,7 @@ function Voices({ roles }: { roles: readonly CharacterRole[] }) {
       </h2>
       <ul className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @lg:grid-cols-4">
         {voices.map(({ person, language }) => (
-          <li key={person.id} className="flex rounded-lg bg-surface-2">
+          <li key={person.id} className="flex rounded-md bg-surface-2">
             <PersonLine name={person.name} image={person.image_url} note={language} to={staffPath(person.id)} />
           </li>
         ))}

@@ -45,6 +45,7 @@ export function WatchControls({
   const position = Math.min(snapshot.position, duration || snapshot.position);
   const audioTracks = snapshot.tracks.filter((tr) => tr.kind === 'audio');
   const subtitleTracks = snapshot.tracks.filter((tr) => tr.kind === 'sub');
+  const volume = snapshot.muted ? 0 : snapshot.volume;
   const activeChapter =
     snapshot.chapters.length > 0 ? [...snapshot.chapters].reverse().find((ch) => ch.time <= position + 0.5) : undefined;
 
@@ -54,7 +55,7 @@ export function WatchControls({
         showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
       }`}
     >
-      <div className="flex flex-col gap-2 rounded-xl border border-on-video/10 bg-wash px-3.5 py-2.5 shadow-raised">
+      <div className="flex flex-col gap-2 rounded-lg border border-on-video/10 bg-wash px-3.5 py-2.5 shadow-raised">
         <WatchTimeline
           position={position}
           duration={duration}
@@ -108,7 +109,7 @@ export function WatchControls({
               aria-label={t('more.volume')}
               min={0}
               max={100}
-              value={snapshot.muted ? 0 : snapshot.volume}
+              value={volume}
               onChange={(e) => {
                 const next = Number(e.target.value);
                 if (snapshot.muted && next > 0) {
@@ -116,7 +117,9 @@ export function WatchControls({
                 }
                 void sendPlayer({ set_volume: next });
               }}
-              className="h-1.5 w-20 cursor-pointer accent-accent"
+              // The browser's own handle is round, and without it the filled part is ours to draw.
+              style={{ backgroundSize: `${volume}% 100%` }}
+              className="h-1.5 w-20 cursor-pointer appearance-none rounded-xs bg-on-video/25 bg-linear-to-r from-accent to-accent bg-no-repeat [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-xs [&::-webkit-slider-thumb]:bg-accent"
             />
 
             {audioTracks.length > 1 && (

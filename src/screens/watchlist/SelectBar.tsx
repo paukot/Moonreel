@@ -42,7 +42,7 @@ export function SelectBar({
     <div
       role="group"
       aria-label={t('select.bar')}
-      className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-surface-4 p-3 shadow-raised light:border light:border-border"
+      className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-surface-4 p-3 shadow-raised light:border light:border-border"
     >
       <p role="status" className="me-auto px-2 text-label">
         {t('select.count', { count })}

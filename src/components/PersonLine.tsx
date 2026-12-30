@@ -23,7 +23,7 @@ export function PersonLine({
   /** Turned round, for the second of two in a row. */
   atEnd?: boolean;
 }) {
-  const look = cn('flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3', atEnd && 'flex-row-reverse text-end');
+  const look = cn('flex min-w-0 flex-1 items-center gap-3 rounded-md p-3', atEnd && 'flex-row-reverse text-end');
   const inside = (
     <>
       <Avatar name={name} image={anilistPicture(image)?.src} size="md" className="size-12" />

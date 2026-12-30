@@ -49,10 +49,10 @@ export function AboutPage() {
       {/* Hero identity card */}
       <section
         aria-labelledby={appHeadingId}
-        className="flex flex-col gap-5 rounded-xl border border-border/70 bg-surface-2 p-6"
+        className="flex flex-col gap-5 rounded-md border border-border/70 bg-surface-2 p-6"
       >
         <div className="flex flex-wrap items-start gap-4">
-          <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-md bg-accent-subtle text-accent">
             <Mark className="size-9" />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -86,7 +86,7 @@ export function AboutPage() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <section
           aria-labelledby={reportHeadingId}
-          className="flex flex-col justify-between gap-4 rounded-xl border border-border/70 bg-surface-2 p-5"
+          className="flex flex-col justify-between gap-4 rounded-md border border-border/70 bg-surface-2 p-5"
         >
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-text">
@@ -107,7 +107,7 @@ export function AboutPage() {
 
         <section
           aria-labelledby={disclaimerHeadingId}
-          className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-2 p-5"
+          className="flex flex-col gap-2 rounded-md border border-border/70 bg-surface-2 p-5"
         >
           <div className="flex items-center gap-2 text-text">
             <BookOpen aria-hidden="true" className="size-4 text-accent" />

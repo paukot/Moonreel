@@ -34,7 +34,7 @@ export function Header({
           // The heading names the show, so its poster is not read.
           <div
             aria-hidden="true"
-            className="hidden aspect-2/3 w-37 shrink-0 self-start overflow-hidden rounded-lg bg-surface-3 @sm:block @lg:w-52"
+            className="hidden aspect-2/3 w-37 shrink-0 self-start overflow-hidden rounded-md bg-surface-3 @sm:block @lg:w-52"
             style={{ backgroundColor: color }}
           >
             <Picture image={cover} width={{ base: 37, wide: 52 }} className="size-full" onFail={() => fail(cover)} />

@@ -36,7 +36,7 @@ export function AccountsStep({
         const service = t(TRACKER_NAMES[tracker]);
         const account = accounts.find((one) => one.tracker === tracker);
         return (
-          <section key={tracker} className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 p-4">
+          <section key={tracker} className="flex flex-col gap-3 rounded-md border border-border bg-surface-2 p-4">
             <h2 className="text-title">{service}</h2>
             {account ? (
               <>

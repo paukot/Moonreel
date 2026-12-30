@@ -33,7 +33,7 @@ Three directions were compared side by side:
 
 | Direction | Character | Outcome |
 |---|---|---|
-| **Moonlit** | Blue-black night surfaces, pale moon-gold accent, soft corners, Manrope | Chosen ([D13](17-decisions.md)) |
+| **Moonlit** | Blue-black night surfaces, pale moon-gold accent, square shapes with slightly rounded corners, Manrope | Chosen ([D13](17-decisions.md)) |
 | Ink | Near-black with vermilion, sharp corners, condensed headings | Rejected: closest to existing streaming services |
 | Projector | Warm charcoal and amber, serif headings | Rejected |
 
@@ -88,9 +88,9 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   /* … every typography.* style … */
   --text-display-lg: clamp(1.75rem, 1.0321rem + 1.7949cqw, 3.5rem); /* a fluid one */
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   /* … every rounded.* token … */
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);

@@ -7,7 +7,7 @@ export function Skeleton({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       className={cn(
-        'relative overflow-hidden rounded-md bg-surface-3',
+        'relative overflow-hidden rounded-sm bg-surface-3',
         'after:absolute after:inset-0 after:animate-shimmer after:bg-linear-to-r after:from-transparent after:via-surface-4 after:to-transparent',
         className,
       )}

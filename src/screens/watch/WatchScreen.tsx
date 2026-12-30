@@ -302,7 +302,7 @@ export function WatchScreen() {
           {paused && (
             <span
               aria-hidden="true"
-              className="flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas shadow-raised"
+              className="flex size-16 items-center justify-center rounded-md bg-text/90 text-canvas shadow-raised"
             >
               <Play className="ms-1 size-7 fill-current" />
             </span>
@@ -337,7 +337,7 @@ export function WatchScreen() {
       {osd && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute top-4 right-4 z-30 rounded-lg bg-scrim/90 px-3 py-1.5 text-label font-medium text-on-video shadow-raised"
+          className="pointer-events-none absolute top-4 right-4 z-30 rounded-md bg-scrim/90 px-3 py-1.5 text-label font-medium text-on-video shadow-raised"
         >
           {osd}
         </div>
@@ -435,7 +435,7 @@ export function WatchScreen() {
 
       <main className="mx-auto flex w-full max-w-600 flex-col gap-4 bg-transparent p-4 @md:flex-row @md:items-start @lg:gap-6 @lg:p-6">
         <div data-nav-group="episode" className="flex min-w-0 flex-1 flex-col gap-4">
-          <section className="overflow-hidden rounded-xl border border-border/70 bg-transparent">
+          <section className="overflow-hidden rounded-md border border-border/70 bg-transparent">
             <div
               ref={stageRef}
               onMouseMove={revealControls}
@@ -465,10 +465,10 @@ export function WatchScreen() {
 
           {/* Show & Current Episode Info Card */}
           <section
-            className={cn('flex flex-wrap items-start gap-4 rounded-xl border border-border/70 bg-surface-2 p-4', dim)}
+            className={cn('flex flex-wrap items-start gap-4 rounded-md border border-border/70 bg-surface-2 p-4', dim)}
           >
             {poster && (
-              <span className="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-3 @lg:h-30 @lg:w-20">
+              <span className="block h-24 w-16 shrink-0 overflow-hidden rounded-md bg-surface-3 @lg:h-30 @lg:w-20">
                 <Picture image={poster} width={{ base: 16, '2xl': 20 }} alt={snapshot.title} className="size-full" />
               </span>
             )}
@@ -492,7 +492,7 @@ export function WatchScreen() {
                   </Button>
                 )}
                 {currentFile?.resolution && (
-                  <span className="rounded-full bg-surface-3 px-2.5 py-1 text-caption text-text-secondary">
+                  <span className="rounded-sm bg-surface-3 px-2.5 py-1 text-caption text-text-secondary">
                     <Facts
                       facts={[currentFile.resolution, currentFile.codec, currentFile.audio].filter(
                         (fact) => fact !== null,

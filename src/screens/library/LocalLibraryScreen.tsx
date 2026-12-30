@@ -104,7 +104,7 @@ function ScanLine() {
     // Always there: a region that arrives with its text is not read out.
     <div role="status" className="empty:hidden">
       {progress && progress.phase !== 'done' && (
-        <p className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-4 py-2 text-caption wrap-anywhere">
+        <p className="flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-4 py-2 text-caption wrap-anywhere">
           <RefreshCw className="size-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
           <span className="text-label">{progress.root_label}</span>
           <span className="text-text-secondary">
@@ -163,7 +163,7 @@ function Folders({ roots }: { roots: readonly LibraryRoot[] }) {
       </div>
       <ul aria-label={t('roots.title')} className="grid grid-cols-1 gap-2 @sm:grid-cols-2 @lg:grid-cols-3">
         {roots.map((root) => (
-          <li key={root.id} className="flex min-w-0 items-center gap-3 rounded-lg bg-surface-2 py-2 ps-4 pe-2">
+          <li key={root.id} className="flex min-w-0 items-center gap-3 rounded-md bg-surface-2 py-2 ps-4 pe-2">
             <HardDrive className="shrink-0 text-text-muted" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-label" title={root.path}>

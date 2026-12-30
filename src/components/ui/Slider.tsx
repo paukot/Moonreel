@@ -5,9 +5,9 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { cn } from './cn';
 
 const CONTROL = 'group flex h-9 w-full items-center px-1.5 controller:h-12';
-const TRACK = 'relative h-1 w-full rounded-full bg-track group-hover:h-1.5';
+const TRACK = 'relative h-1 w-full rounded-xs bg-track group-hover:h-1.5';
 const THUMB =
-  'size-3 rounded-full bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
+  'size-3 rounded-xs bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
 
 /** Alt and the arrows go through the history (docs/14): the thumb lets them pass. */
 const letHistoryPass = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -72,7 +72,7 @@ export function Slider(props: SliderProps) {
     >
       <BaseSlider.Control className={CONTROL}>
         <BaseSlider.Track className={TRACK}>
-          <BaseSlider.Indicator className="rounded-full bg-accent" />
+          <BaseSlider.Indicator className="rounded-xs bg-accent" />
           {/* Over what was played, and taller than the track: the hue alone would not tell them
               from it. */}
           {max > 0 &&
@@ -146,7 +146,7 @@ export function RangeSlider({ label, thumbs, value, min, max, step, text, onComm
       </div>
       <BaseSlider.Control data-nav-handles="" className={CONTROL}>
         <BaseSlider.Track className={TRACK}>
-          <BaseSlider.Indicator className="rounded-full bg-accent" />
+          <BaseSlider.Indicator className="rounded-xs bg-accent" />
           {thumbs.map((thumb, index) => (
             <BaseSlider.Thumb
               key={thumb}

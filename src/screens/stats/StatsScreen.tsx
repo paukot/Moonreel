@@ -60,9 +60,9 @@ export function StatsScreen() {
     shown = (
       <Waiting on="computer">
         <div className="flex flex-col gap-8">
-          <Skeleton className="h-24 w-full rounded-lg" />
-          <Skeleton className="h-40 w-full rounded-lg" />
-          <Skeleton className="h-64 w-full rounded-lg" />
+          <Skeleton className="h-24 w-full rounded-md" />
+          <Skeleton className="h-40 w-full rounded-md" />
+          <Skeleton className="h-64 w-full rounded-md" />
         </div>
       </Waiting>
     );

@@ -103,7 +103,7 @@ function PageMarks({ pages, page }: { pages: number; page: number }) {
     <span aria-hidden="true" data-page={page} className="flex shrink-0 gap-1">
       {Array.from({ length: pages }, (_, at) => (
         // The current one is longer, and not only brighter.
-        <span key={at} className={cn('h-1 rounded-full', at === page ? 'w-6 bg-text-secondary' : 'w-3 bg-track')} />
+        <span key={at} className={cn('h-1 rounded-xs', at === page ? 'w-6 bg-text-secondary' : 'w-3 bg-track')} />
       ))}
     </span>
   );

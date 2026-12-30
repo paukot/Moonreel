@@ -30,7 +30,7 @@ function ToastList() {
         }}
         // A toast is a dialog, and a dialog needs a name: without a title, its text is one.
         aria-label={toast.title === undefined && typeof toast.description === 'string' ? toast.description : undefined}
-        className="pointer-events-auto w-full rounded-lg bg-surface-4 px-4 py-3 text-body text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-limited:hidden data-starting-style:opacity-0 light:border light:border-border"
+        className="pointer-events-auto w-full rounded-md bg-surface-4 px-4 py-3 text-body text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-limited:hidden data-starting-style:opacity-0 light:border light:border-border"
       >
         <BaseToast.Content className="flex items-start gap-3">
           <Icon className={colour} />
@@ -38,7 +38,7 @@ function ToastList() {
             <BaseToast.Title className="text-label" />
             <BaseToast.Description />
             {/* Under the text: beside it, a long label leaves the text a narrow column. */}
-            <BaseToast.Action className="-ms-2 mt-1 rounded-full px-2 py-1 text-label text-accent hover:bg-surface-3 controller:py-3" />
+            <BaseToast.Action className="-ms-2 mt-1 rounded-md px-2 py-1 text-label text-accent hover:bg-surface-3 controller:py-3" />
           </div>
           <BaseToast.Close render={<IconButton label={t('dismiss')} icon={<X />} className="-my-2 -me-2" />} />
         </BaseToast.Content>

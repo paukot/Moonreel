@@ -37,7 +37,7 @@ export function Drawer({ open, onOpenChange, trigger, title, children, actions }
               ':is(button, input, select, textarea, a[href], [tabindex]):not(:disabled, [tabindex="-1"])',
             ) ?? true
           }
-          className="fixed inset-y-0 end-0 flex w-96 max-w-11/12 flex-col gap-4 rounded-s-xl bg-surface-4 py-6 wrap-anywhere text-text shadow-dialog transition-[translate,opacity] duration-(--duration-slow) ease-standard data-ending-style:translate-x-(--drawer-from) data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:translate-x-(--drawer-from) data-starting-style:opacity-0 light:border-s light:border-border"
+          className="fixed inset-y-0 end-0 flex w-96 max-w-11/12 flex-col gap-4 rounded-s-lg bg-surface-4 py-6 wrap-anywhere text-text shadow-dialog transition-[translate,opacity] duration-(--duration-slow) ease-standard data-ending-style:translate-x-(--drawer-from) data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:translate-x-(--drawer-from) data-starting-style:opacity-0 light:border-s light:border-border"
         >
           <div className="flex items-start justify-between gap-2 px-6">
             <BaseDialog.Title className="min-w-0 pt-1 text-title">{title}</BaseDialog.Title>

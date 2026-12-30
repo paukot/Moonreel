@@ -102,7 +102,7 @@ export function PosterCard({
         lang={lang}
         aria-describedby={described || undefined}
         className={cn(
-          'group flex flex-col rounded-lg text-start text-text',
+          'group flex flex-col rounded-md text-start text-text',
           'transition-[scale] duration-(--duration-base) ease-standard focus-visible:scale-(--focus-scale)',
           width,
         )}
@@ -113,7 +113,7 @@ export function PosterCard({
           </span>
         )}
         <span
-          className="relative block aspect-2/3 w-full overflow-hidden rounded-lg bg-surface-3"
+          className="relative block aspect-2/3 w-full overflow-hidden rounded-md bg-surface-3"
           style={shown ? { backgroundColor: color } : undefined}
         >
           {shown ? (
@@ -138,7 +138,7 @@ export function PosterCard({
                 </span>
               )}
               {StatusIcon && (
-                <span className="ms-auto rounded-full bg-surface-4 p-1 text-text">
+                <span className="ms-auto rounded-sm bg-surface-4 p-1 text-text">
                   <StatusIcon className="size-4" />
                   <span id={`${id}-status`} className="sr-only">
                     {listed}
@@ -187,7 +187,7 @@ export function PosterCard({
         tabIndex={place?.tabIndex}
         aria-label={action.name}
         className={cn(
-          'absolute start-2 top-2 flex min-h-9 items-start rounded-full controller:min-h-12',
+          'absolute start-2 top-2 flex min-h-9 items-start rounded-md controller:min-h-12',
           // The mark of the list stands in the other corner.
           status ? 'end-10' : 'end-2',
         )}
@@ -203,7 +203,7 @@ export function PosterCard({
 export function PosterCardSkeleton() {
   return (
     <div className={use(CardPlace) ? 'w-full' : WIDTH}>
-      <Skeleton className="aspect-2/3 w-full rounded-lg" />
+      <Skeleton className="aspect-2/3 w-full rounded-md" />
       <div className={cn(WORDS, 'text-label')}>
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-3 w-1/2" />

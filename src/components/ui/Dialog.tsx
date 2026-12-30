@@ -87,13 +87,13 @@ export function Dialog(props: DialogProps) {
           }}
           finalFocus={returnFocus && (() => returnFocus() ?? true)}
           className={cn(
-            'fixed top-1/2 left-1/2 flex max-h-4/5 max-w-[calc(100%-(--spacing(4)))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl bg-surface-4 p-6 wrap-anywhere text-text shadow-dialog transition-opacity duration-(--duration-slow) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border',
+            'fixed top-1/2 left-1/2 flex max-h-4/5 max-w-[calc(100%-(--spacing(4)))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-lg bg-surface-4 p-6 wrap-anywhere text-text shadow-dialog transition-opacity duration-(--duration-slow) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border',
             long ? 'w-160' : 'w-120',
           )}
         >
           {art ? (
             // The padding of the dialog is taken back, and is given to the wash.
-            <div className="relative -mx-6 -mt-6 flex h-1/3 max-h-56 min-h-32 shrink-0 items-end overflow-hidden rounded-t-xl">
+            <div className="relative -mx-6 -mt-6 flex h-1/3 max-h-56 min-h-32 shrink-0 items-end overflow-hidden rounded-t-lg">
               {art}
               <div className="relative w-full bg-linear-to-t from-wash from-60% to-transparent px-6 pt-12 pb-4 text-on-video">
                 {heading}

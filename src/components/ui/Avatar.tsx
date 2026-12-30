@@ -35,7 +35,7 @@ export function Avatar({
     <BaseAvatar.Root
       aria-hidden="true"
       className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-3 text-text-secondary select-none',
+        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-3 text-text-secondary select-none',
         sizes[size],
         className,
       )}

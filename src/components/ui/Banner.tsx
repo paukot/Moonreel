@@ -28,7 +28,7 @@ export function Banner({
   return (
     <div
       role={role}
-      className="flex min-h-10 items-center gap-3 rounded-lg bg-surface-2 px-4 py-2 text-body text-text shadow-raised light:border light:border-border"
+      className="flex min-h-10 items-center gap-3 rounded-md bg-surface-2 px-4 py-2 text-body text-text shadow-raised light:border light:border-border"
     >
       <Icon className={colour} />
       {/* What it offers goes below the words where both do not fit beside each other. */}

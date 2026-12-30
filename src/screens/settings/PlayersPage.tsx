@@ -25,7 +25,7 @@ const MODE_LABELS = {
   custom: 'players.mode.custom',
 } as const satisfies Record<Backend, string>;
 
-/** Detected backends with mode badges, status pills, one-click default selection, and Re-scan. */
+/** Detected backends with mode badges, status badges, one-click default selection, and Re-scan. */
 function Found() {
   const { t } = useTranslation('settings');
   const backends = useBackends();
@@ -56,7 +56,7 @@ function Found() {
               <div className="flex min-w-40 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
                   <span className="text-body font-medium text-text">{playerName(one.backend, custom)}</span>
-                  <span className="rounded-full bg-surface-3 px-2 py-0.5 text-caption text-text-secondary">
+                  <span className="rounded-sm bg-surface-3 px-2 py-0.5 text-caption text-text-secondary">
                     {t(MODE_LABELS[one.backend])}
                   </span>
                 </div>
@@ -98,7 +98,7 @@ function Found() {
       {error ? (
         <LoadError error={error} busy={backends.isFetching} onAction={() => void backends.refetch()} />
       ) : (
-        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton className="h-40 w-full rounded-md" />
       )}
     </section>
   );

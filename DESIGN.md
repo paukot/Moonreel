@@ -3,7 +3,8 @@ version: alpha
 name: Moonlit
 description: >
   Moonreel's design system. A quiet night-sky interface in a cinema layout: blue-black
-  surfaces, one pale moon-gold accent, soft corners, cover art as the only strong colour.
+  surfaces, one pale moon-gold accent, square shapes with slightly rounded
+  corners, cover art as the only strong colour.
   Built for a mouse, a keyboard and a controller on a sofa.
 colors:
   canvas: "#0C1018"
@@ -129,10 +130,10 @@ fluid:
   display-lg: 28px
 rounded:
   none: 0px
-  sm: 6px
-  md: 10px
-  lg: 14px
-  xl: 20px
+  xs: 2px
+  sm: 4px
+  md: 6px
+  lg: 8px
   full: 9999px
 spacing:
   "0": 0px
@@ -221,7 +222,7 @@ components:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 16px
     height: 36px
   button-primary-hover:
@@ -234,7 +235,7 @@ components:
     backgroundColor: "{colors.surface-3}"
     textColor: "{colors.text}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 16px
     height: 36px
   button-secondary-hover:
@@ -244,7 +245,7 @@ components:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 12px
     height: 36px
   button-ghost-hover:
@@ -254,7 +255,7 @@ components:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-danger}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 16px
     height: 36px
   button-large:
@@ -264,30 +265,30 @@ components:
   icon-button:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     size: 36px
   input:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 16px
     height: 36px
   segmented:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     height: 36px
   segmented-current:
     backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.sm}"
   chip:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 24px
     height: 36px
   chip-selected:
@@ -297,49 +298,49 @@ components:
     backgroundColor: "{colors.surface-3}"
     textColor: "{colors.text}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 12px
     height: 36px
   badge:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.caption}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.sm}"
     padding: 4px 8px
   avatar:
     backgroundColor: "{colors.surface-3}"
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     size: 36px
   stat-bar:
     backgroundColor: "{colors.surface-3}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.xs}"
     height: 8px
   poster-card:
     backgroundColor: transparent
     textColor: "{colors.text}"
     typography: "{typography.label}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
   poster-card-large:
     typography: "{typography.body-lg}"
   landscape-card:
     backgroundColor: transparent
     textColor: "{colors.text}"
     typography: "{typography.label}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
   rank-card:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
     typography: "{typography.rank}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
   preview-card:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
     padding: 16px
   billboard:
     backgroundColor: "{colors.wash}"
@@ -358,20 +359,20 @@ components:
   dialog:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
-    rounded: "{rounded.xl}"
+    rounded: "{rounded.lg}"
     padding: 24px
     width: 480px
   drawer:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
-    rounded: "{rounded.xl}"
+    rounded: "{rounded.lg}"
     padding: 24px
     width: 384px
   calendar-cell:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
     padding: 12px
   calendar-cell-today:
     backgroundColor: "{colors.accent-subtle}"
@@ -380,7 +381,7 @@ components:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
     padding: 4px
   slider:
     backgroundColor: "{colors.track}"
@@ -388,13 +389,13 @@ components:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
     padding: 12px 16px
   banner:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
     padding: 8px 16px
     height: 40px
   top-bar:
@@ -407,7 +408,7 @@ components:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.full}"
+    rounded: "{rounded.md}"
     padding: 0 12px
     height: 36px
   top-bar-item-current:
@@ -662,7 +663,7 @@ number of cards in a row or a grid go by them; which grids do is said
   parts need a second row, and the hint bar 40 px. Both take their height from the content.
 - **The bar** is 56 px tall (`bar-height`) and as wide as the window: the mark and the pages, then
   search, the bell and a menu with the accounts and Settings. The bell carries the number of unread
-  notifications in a pill of `accent`.
+  notifications in a small box of `accent`.
   It is clear over a billboard or a show's header, and its words are then `on-video`. Behind them
   lies a `wash` that thins out to nothing at twice the height of the bar. It is solid `surface-1`
   with a `border` hairline below it everywhere else, and there too as soon as the page has
@@ -728,18 +729,21 @@ wash looks soft and is not blur.
 
 ## Shapes
 
-- `rounded.full` (a pill) for every control of one line: buttons, icon buttons, fields,
-  select triggers, chips and navigation items; also for switches, sliders' thumbs and
-  avatar images.
-- `rounded.xl` (20 px) for dialogs and the mini player, and for the two corners of a drawer
+Everything is a square or a rectangle with slightly rounded corners. Nothing is a pill.
+
+- `rounded.md` (6 px) for every control: buttons, icon buttons, fields, select triggers, chips,
+  navigation items, the track of a switch and of a segmented switch; also for avatars, cards,
+  posters, banners, menus, popovers and toasts.
+- `rounded.lg` (8 px) for what lies over the page and is larger: dialogs, the search, the
+  selection bar, the player's controls and the mini player, and for the two corners of a drawer
   that do not lie on the edge of the window.
-- The track of a switch with a few choices is as high as any control, outline included,
-  and its corner is half of that height (18 px, 24 px in controller mode, growing with the
-  text). So it is a pill on one line and stays whole when the choices wrap.
-- `rounded.lg` (14 px) for cards, posters, banners, menus, popovers, toasts and fields of several lines.
-- `rounded.md` (10 px) for the items of a menu, whose corners then run alongside the menu's.
-- `rounded.sm` (6 px) for small things inside other things: rows of a list, tooltips,
-  thumbnails in lists.
+- `rounded.sm` (4 px) for small things inside other things, whose corners then run alongside those
+  around them: the items of a menu, the choices of a segmented switch, the thumb of a switch,
+  checkboxes, badges, rows of a list, tooltips, thumbnails in lists.
+- `rounded.xs` (2 px) for what is only a few pixels high or wide: progress and stat bars, the
+  track and the thumb of a slider, page marks, the squares of the year.
+- `rounded.full` for two things only: a radio button, which would look like a checkbox if it were
+  square, and the dot that marks something new.
 - A skeleton has the corners of what it stands for.
 - Icons: Lucide, 20 px, the top bar included, 1.75 px stroke, never filled.
   An icon alone always has an accessible name and a tooltip.
@@ -808,18 +812,18 @@ has it in this form yet.
 |---|---|---|---|
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
-| Input | one line, several lines, for a search | rest, hover, focus, invalid, disabled | A pill; a field of several lines has `rounded.lg`. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. One for a search has its icon at the start and a button that empties it |
-| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.lg`, 4 px padding, items 36 px tall with `rounded.md`. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
+| Input | one line, several lines, for a search | rest, hover, focus, invalid, disabled | `rounded.md`, on one line or several. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. One for a search has its icon at the start and a button that empties it |
+| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.md`, 4 px padding, items 36 px tall with `rounded.sm`. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, range, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. A range has two thumbs, which may meet and do not pass each other, with its name before and what is chosen after it on the line above; "Any" while both stand at the ends. Seek bar: the track grows to 6 px on hover; played `accent`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
 | Tabs | underline (in-page), segmented (the views of one page, the status lists of My List, the days of the schedule) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
-| Segmented switch | | rest, hover, current, focus | A few short choices side by side in one pill, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
-| Chip | choice (one of a group, or several), removable | rest, hover, focus, selected, disabled | Choices that narrow what is shown, any of which can be off. A pill as tall as any control, outlined in `control-border` on `surface-1`. A selected one is `accent` on `accent-subtle` with an `accent` outline and leads with a tick, for which every chip has the room, so that none moves. A group has a label and is one stop for the Tab key, with the arrow keys inside it. A removable chip stands for a filter that is set: `surface-3`, a cross behind the word, and a press anywhere on it takes it away |
+| Segmented switch | | rest, hover, current, focus | A few short choices side by side in one box, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
+| Chip | choice (one of a group, or several), removable | rest, hover, focus, selected, disabled | Choices that narrow what is shown, any of which can be off. As tall as any control, outlined in `control-border` on `surface-1`. A selected one is `accent` on `accent-subtle` with an `accent` outline and leads with a tick, for which every chip has the room, so that none moves. A group has a label and is one stop for the Tab key, with the arrow keys inside it. A removable chip stands for a filter that is set: `surface-3`, a cross behind the word, and a press anywhere on it takes it away |
 | Badge | status, accent | | Icon plus word, in `caption`. It only tells; what can be pressed is a chip |
-| Avatar | 24, 36 (48 in controller mode) and 80 px | picture, first letter, figure | The picture of an account, round. Until there is one, or when it cannot be loaded, the first letter of the name on `surface-3`; without a name, a figure. It is never the only thing that names the account |
+| Avatar | 24, 36 (48 in controller mode) and 80 px | picture, first letter, figure | The picture of an account, square with `rounded.md`. Until there is one, or when it cannot be loaded, the first letter of the name on `surface-3`; without a name, a figure. It is never the only thing that names the account |
 | Stat bar | plain, marked | | One amount among others of its kind. Label and value above a bar of 8 px, `text-secondary` on `surface-3`, as long as its part of the largest. The value is always written out. The marked one is `accent` and has a word beside its label that says why, such as "Your score". No animation |
 | Poster card | with progress bar; with corner badge; with a list-status mark and a score | rest, hover, focus, loading, missing art | It is as wide as [its row](#cards-in-rows-and-grids) makes it. The status mark is an icon, with the word in its tooltip and in the card's description. The poster stands alone, without a box around it and its words. Its title has at most two lines, its facts one; a fact that does not fit beside the one before it takes a line of its own rather than be cut, as "New episode" does after a long count. Hover underlines the title. AniList's colour is behind the poster while it loads; missing art shows the title on `surface-3`. A progress bar lies on the poster, 8 px from its edges |
-| Landscape card | with progress bar | rest, hover, focus, loading (skeleton), missing frame | 16:9, for an episode on disk and nothing else, since only that has a real frame. The frame alone has `rounded.lg`; below it the show, the episode and the time left, a line each, and more of a title in the tooltip. The progress bar lies on the frame as on a poster. A missing frame leaves `surface-3` with the number of the episode |
+| Landscape card | with progress bar | rest, hover, focus, loading (skeleton), missing frame | 16:9, for an episode on disk and nothing else, since only that has a real frame. The frame alone has `rounded.md`; below it the show, the episode and the time left, a line each, and more of a title in the tooltip. The progress bar lies on the frame as on a poster. A missing frame leaves `surface-3` with the number of the episode |
 | Rank card | 1 to 10 | as Poster card | A poster with its place as a large numeral (`rank`) before it, whose foot stands on the lower edge of the poster and which the poster may cover by a part of its width, as it does with the 10. The place is a part of the card's name for a screen reader |
 | Preview card | | opening, open, loading (the facts not known yet are skeletons) | What a poster card holds back: a picture with the buttons on its wash (Play or Resume, list status, the heart where there is an AniList account, More info; all `on-video`), then title, facts, the count on disk and two lines about the show, on `surface-4` with level 3 elevation. A poster stands whole beside the buttons where there is no wide picture. It grows out of its card and stays inside the window; the row under it does not move. One at a time. It opens on a rested pointer, which leaves the focus where it is, or on the key `I`, which takes the focus into it; it closes when the pointer leaves, on Escape, on the wheel and when the page scrolls. A press beside its buttons is one on the card. Not in controller mode and not at `xs`, where the quick view opens instead. Its buttons are in the card's menu too |
 | Quick view | with a wide picture, with a poster | loading, open, error, offline | A dialog, 640 px wide: the picture on top with the title on its wash, facts, synopsis, the gold Play, the list button, the first episodes on disk and "Open page", which is the gold button where there is nothing to play. Without any picture it has the plain title of a dialog. While it is open it is the view, so its gold button is the only one |
@@ -827,28 +831,28 @@ has it in this form yet.
 | Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row, or on a large frame), selected (a tick box leads the row), loading, not on disk (`text-muted`, and it says so) | Whole row is the hit target; its menu button stands beside it. A frame of the episode leads the row where there is one, 16:9 with `rounded.sm`. On the show page the frame is large and there are two lines about the episode, its length and the tags of its file. At `xs` the lines about it are left out |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Choice menu | one of several, several | as Button, open | A secondary Button that names a filter and opens a menu. Once something is chosen it says what, or how many |
-| Selection bar | | nothing selected, some, all | Stays at the bottom of the window while several rows are being chosen: `surface-4`, `rounded.xl`, `shadow-raised`. The count, what can be done with them, and "Done" in gold. The rows have a checkbox each and `selected` behind a chosen one |
-| Person line | at the start, turned round | rest, hover, focus | A round portrait of 48 px, or the first letter of the name, then the name in `label` and what they are here in `caption`. All of it leads to their page where they have one. On `surface-2` with `rounded.lg`, two in a row for a character and its voice |
-| Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.lg`), the rows apart by a hairline and without boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
+| Selection bar | | nothing selected, some, all | Stays at the bottom of the window while several rows are being chosen: `surface-4`, `rounded.lg`, `shadow-raised`. The count, what can be done with them, and "Done" in gold. The rows have a checkbox each and `selected` behind a chosen one |
+| Person line | at the start, turned round | rest, hover, focus | A square portrait of 48 px, or the first letter of the name, then the name in `label` and what they are here in `caption`. All of it leads to their page where they have one. On `surface-2` with `rounded.md`, two in a row for a character and its voice |
+| Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.md`), the rows apart by a hairline and without boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
 | Rail | poster, landscape and rank cards | loading (skeleton cards), scrolled, empty (left out, or one sentence) | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades. It shows whole cards and [a part of the next](#cards-in-rows-and-grids). An arrow moves it by as many cards as are whole, and it comes to rest at the edge of a card. Small marks at the end of the title tell how many such pages there are, seen but not pressed, and left out above twelve. It is one stop for the Tab key: Left and Right move inside it, Home and End to its ends, and it remembers its card |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. A title that ends in the name of a show has at most two lines, so that a long name leaves the choices their room, and a tooltip holds the whole of it |
 | Drawer | with actions, without | open, scrolled | Controls that belong to the page beside it and act at once, such as filters: there is nothing to confirm. It slides in from the end edge over the scrim. Title, close button, controls 24 px apart, and at the foot such actions as "Clear all". The focus starts on the first control; Escape, the button and a click outside close it and return the focus |
 | Filter bar | | nothing set, some set, narrow | One line above a grid: the text field, the filters used most as menus, the sort, and "More filters", which opens a drawer. Below it stand the filters that are set, as removable chips with "Clear all" at the end. At `xs` and `sm` only the text field, the sort and "More filters" stay, and that button says how many are set |
 | Search over the page | | before typing, results, waiting for some of them, nothing found | One field on `surface-4` near the top of the window, 640 px wide, with a scrim behind it, and what it finds below a hairline: groups with their name in `caption`, each result a link or a button of one or two lines with a picture or an icon before it. The arrows go through the results and the focus shows where they are. It is never taller than five sixths of the window, and scrolls inside |
-| Calendar cell | rest, today | rest, hover, focus, past, loading | One day of the schedule: its name and date in `label`, then its episodes, each with time, title and number. `surface-2`, `rounded.lg`; today is `accent-subtle` and says "Today", and nothing in it is `text-muted`. Past episodes are `text-secondary`. "In My List" and "On disk" are icons with words in a tooltip. Seven columns from `lg`, one day with tabs above it below that |
+| Calendar cell | rest, today | rest, hover, focus, past, loading | One day of the schedule: its name and date in `label`, then its episodes, each with time, title and number. `surface-2`, `rounded.md`; today is `accent-subtle` and says "Today", and nothing in it is `text-muted`. Past episodes are `text-secondary`. "In My List" and "On disk" are icons with words in a tooltip. Seven columns from `lg`, one day with tabs above it below that |
 | Notification row | of a show, of something else | unread, read, hover, focus | A list row behind an icon for its kind: the show in `label`, what happened, and when in `caption`. The unread ones have an `accent` dot and "Unread" for a screen reader |
 | List editor | with an account, without | open, saving, error, conflict | A dialog of the 640 px width: status, score, progress with "+1", dates, rewatches, notes, collections, in two columns from `sm` and in one below. What only an account has is left out without one, not disabled. Save is its gold button; Remove stands apart from it at the start of the row |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
-| Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. The action goes below the words where they do not fit beside each other. It floats below the top bar, with `rounded.lg` and the shadow of level 3 |
+| Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. The action goes below the words where they do not fit beside each other. It floats below the top bar, with `rounded.md` and the shadow of level 3 |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | above, below | open | Controls or a list that do not fit beside their trigger. `surface-4`, level 3 elevation; Escape closes and returns focus |
 | Year of days | | | 53 columns of seven cells, one for each day, at most 1024 px wide. Five shades: `surface-3` for nothing, then `accent` at 30, 50, 75 and 100 %. The months stand above in `caption`, and what the shades mean below. A sentence says the same for a screen reader |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
-| Top bar item | page, menu | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. The [bar](#parts-of-a-page) goes by the layout class: at `xs` one "Menu" with all pages, at `sm` icons and the label of the current page, from `md` all labels. An item without its label has it as a tooltip. Where a language needs more room than there is, the button of the search narrows first, then labels are cut and have a tooltip. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
+| Top bar item | page, menu | rest, hover, current, focus | Icon and label side by side in a box with `rounded.md`; the current page on `accent-subtle`. The [bar](#parts-of-a-page) goes by the layout class: at `xs` one "Menu" with all pages, at `sm` icons and the label of the current page, from `md` all labels. An item without its label has it as a tooltip. Where a language needs more room than there is, the button of the search narrows first, then labels are cut and have a tooltip. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Up next card | next of the show, from the queue | counting | On the video, above the controls: `surface-2`, level 3 elevation, a 16:9 frame, the seconds as text, the gold Play now, Cancel. A screen reader is told once, not every second |
-| Hint bar | the watch screen, a layer, a card, anything else | | Button glyph plus verb, `caption` style, on `surface-1`. A glyph is what is printed on the controller in use, `label` style in a pill of `surface-3` with a `control-border`, at least 24 px square; the signs of PlayStation, Menu and Plus are icons of 14 px. It wraps where the window is narrow |
+| Hint bar | the watch screen, a layer, a card, anything else | | Button glyph plus verb, `caption` style, on `surface-1`. A glyph is what is printed on the controller in use, `label` style in a box of `surface-3` with a `control-border`, at least 24 px square; the signs of PlayStation, Menu and Plus are icons of 14 px. It wraps where the window is narrow |
 | On-screen keyboard key | letter, wide, action | rest, focus, pressed | A secondary button at least 48 px tall, 13 in a row across at most 768 px. Shift is gold while it holds, and Done always. The keyboard lies over everything, dialogs too |
 | Empty state | | | The mark, one sentence, one action |
 

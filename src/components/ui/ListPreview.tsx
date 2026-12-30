@@ -198,7 +198,7 @@ export function ListPreview<T>({
                 // The page under it does not get the wheel, so it makes way.
                 onWheel={close}
                 onContextMenu={onContextMenu}
-                className="origin-center overflow-hidden rounded-lg bg-surface-4 text-body text-text shadow-raised transition-[opacity,scale] duration-(--duration-preview) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:scale-(--from) data-starting-style:opacity-0 light:border light:border-border"
+                className="origin-center overflow-hidden rounded-md bg-surface-4 text-body text-text shadow-raised transition-[opacity,scale] duration-(--duration-preview) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:scale-(--from) data-starting-style:opacity-0 light:border light:border-border"
                 style={{ width: shown.width, '--from': shown.from } as React.CSSProperties}
               >
                 <Preview value={{ titleId: `${list}title`, close: closeToCard }}>

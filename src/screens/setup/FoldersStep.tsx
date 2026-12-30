@@ -35,7 +35,7 @@ export function FoldersStep({
             {list.map((root) => (
               <li
                 key={root.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-4 py-3"
+                className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface-2 px-4 py-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <HardDrive className="size-4 shrink-0 text-accent" aria-hidden="true" />

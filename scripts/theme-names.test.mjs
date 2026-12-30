@@ -36,7 +36,7 @@ const FAMILIES = [
   { utility: /^duration$/, names: [], other: variable('duration') },
   { utility: /^ease$/, names: named('ease') },
   { utility: /^text$/, names: named('text'), other: /^(start|end|center|wrap|nowrap|balance|pretty|ellipsis|clip)$/ },
-  { utility: /^bg$/, names: ['none'], other: /^(linear|radial|conic)-/ },
+  { utility: /^bg$/, names: ['none', 'no-repeat'], other: /^(linear|radial|conic)-/ },
   // `border-box` is no class: it is a value of CSS that code names.
   {
     utility: /^border(-[trblxyse])?$/,

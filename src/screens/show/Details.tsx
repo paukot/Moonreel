@@ -128,7 +128,7 @@ function Rankings({ rankings }: { rankings: readonly Ranking[] }) {
     <Part title={t('ranking.title')}>
       <ul className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
         {placed.map(({ key, rank, said, format }) => (
-          <li key={key} className="flex items-baseline gap-3 rounded-lg bg-surface-2 px-4 py-3">
+          <li key={key} className="flex items-baseline gap-3 rounded-md bg-surface-2 px-4 py-3">
             <span className="text-title">{t('ranking.place', { rank })}</span>
             <span className="min-w-0">
               {said} {format && <span className="ms-1 text-text-muted">{format}</span>}
@@ -141,7 +141,7 @@ function Rankings({ rankings }: { rankings: readonly Ranking[] }) {
 }
 
 const chip =
-  'inline-flex min-h-9 max-w-full items-center gap-2 rounded-full bg-surface-3 px-4 py-1.5 text-label wrap-anywhere text-text hover:bg-selected controller:min-h-12';
+  'inline-flex min-h-9 max-w-full items-center gap-2 rounded-md bg-surface-3 px-4 py-1.5 text-label wrap-anywhere text-text hover:bg-selected controller:min-h-12';
 
 function Tags({ tags }: { tags: readonly ShowTag[] }) {
   const { t } = useTranslation(['show', 'common']);
@@ -267,7 +267,7 @@ function FactList({ info, files, className }: { info: ShowInfo; files: readonly 
       >
         {t('meta.facts')}
       </Button>
-      <div id={list} className={cn('flex-col gap-4 rounded-lg bg-surface-2 p-4 @md:flex', open ? 'flex' : 'hidden')}>
+      <div id={list} className={cn('flex-col gap-4 rounded-md bg-surface-2 p-4 @md:flex', open ? 'flex' : 'hidden')}>
         <dl className="flex flex-col gap-3">
           {rows.map(
             ([label, value, lang]) =>

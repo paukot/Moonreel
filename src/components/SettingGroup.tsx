@@ -16,7 +16,7 @@ export function SettingGroup({
   title?: string;
   /** What holds for every row, said once, such as from when a change counts. */
   note?: ReactNode;
-  /** Optional button or status pill aligned to the right of the group title. */
+  /** Optional button or status badge aligned to the right of the group title. */
   action?: ReactNode;
   tone?: 'default' | 'danger';
   children: ReactNode;
@@ -43,7 +43,7 @@ export function SettingGroup({
         <ul
           {...list}
           className={cn(
-            'flex flex-col divide-y divide-border/70 rounded-xl border bg-surface-2',
+            'flex flex-col divide-y divide-border/70 rounded-md border bg-surface-2',
             tone === 'danger' ? 'border-danger/35' : 'border-border/70',
             className,
           )}

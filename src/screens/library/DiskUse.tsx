@@ -79,9 +79,9 @@ export function DiskUse({ shows, roots }: { shows: UseQueryResult<LocalShow[]>; 
                   <span className="shrink-0 text-numeric text-text-secondary">{byteSize(sizeOf(show))}</span>
                 </span>
                 {/* The size is said beside the title. */}
-                <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-surface-3">
+                <span aria-hidden="true" className="block h-2 overflow-hidden rounded-xs bg-surface-3">
                   <span
-                    className="block h-full rounded-full bg-text-secondary"
+                    className="block h-full rounded-xs bg-text-secondary"
                     style={{ width: `${(sizeOf(show) / most) * 100}%` }}
                   />
                 </span>

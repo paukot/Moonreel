@@ -21,7 +21,7 @@ const ROOM =
   'relative flex min-h-(--billboard-height) flex-col justify-end gap-4 pb-4 @sm:flex-row @sm:items-end @sm:justify-start @sm:gap-6';
 const WORDS = 'flex w-full max-w-168 min-w-0 flex-col items-start gap-4 @sm:flex-1 @sm:shrink-0';
 /** After the words, where there is room left for it. */
-const POSTER = 'hidden aspect-2/3 h-[calc(var(--billboard-height)*0.8)] shrink-0 rounded-lg @md:block';
+const POSTER = 'hidden aspect-2/3 h-[calc(var(--billboard-height)*0.8)] shrink-0 rounded-md @md:block';
 
 export interface BillboardProps {
   /** The show's title: data, never translated. */
@@ -146,7 +146,7 @@ function Turning({
       <IconButton label={t('billboard.previous')} icon={<ChevronLeft />} variant={variant} onClick={step(-1)} />
       {/* For the pointer, which has no need of the two buttons: a key has them, and a press gives
           these no focus that would be lost to it. */}
-      <div className={cn('flex rounded-full px-2 controller:hidden', onPicture && 'bg-video/40')}>
+      <div className={cn('flex rounded-md px-2 controller:hidden', onPicture && 'bg-video/40')}>
         {shows.map((show, one) => (
           <Tooltip key={one} label={show}>
             <button
@@ -161,7 +161,7 @@ function Turning({
               {/* The current one is longer, and not only brighter. */}
               <span
                 className={cn(
-                  'h-1 rounded-full',
+                  'h-1 rounded-xs',
                   one === at ? 'w-6' : 'w-3',
                   one === at
                     ? onPicture
@@ -188,7 +188,7 @@ export function BillboardSkeleton() {
       <div className={WORDS}>
         <Skeleton className="h-10 w-80 max-w-full" />
         <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-12 w-48 rounded-full" />
+        <Skeleton className="h-12 w-48 rounded-md" />
       </div>
     </div>
   );

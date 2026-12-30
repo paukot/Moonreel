@@ -146,8 +146,11 @@ in-window player.
 Changed, with approval, on 2026-12-29. The layout is the one people know from watching films
 at home: a billboard, rows of cards, a preview of a card, a title page with tabs, and a bar
 that is clear over artwork. The face is Moonreel's own: the Moonlit palette (blue-black
-night background, pale moon-gold accent), soft corners, pill-shaped controls, Manrope and
+night background, pale moon-gold accent), square shapes with slightly rounded corners, Manrope and
 the cat mark.
+
+The shapes were changed, with approval, on 2026-12-30: controls were pills before, and cards
+and dialogs had larger corners.
 
 What is taken over is how such a layout works. The look of another service is not: no red on
 black, and nobody else's letterforms, sounds, artwork or names. That is their trade dress,
@@ -288,7 +291,7 @@ goes in the change that builds it. A missing number is in the
 | G56 | When a show's AniList ID is corrected, all its rows move in one transaction. Where both IDs have a row the newest wins, but watched marks, history rows and notes of both are kept, an address the user chose beats a newer one, and `completed` or `dropped` under the right ID survives a `watching` from the wrong one. What was completed by the wrong show's episode count is judged again by the right one's | A wrong guess must not cost the user anything. Playback cannot tell which ID an older mark was meant for, and a mark too many is easier to take away than a lost one is to find | 07, 08 |
 | G57 | A corrected match takes along only what came with the guess. If the wrong ID has a verified address at any source, a chosen one at another source, a library, history, progress or download row older than the guess, or rows that an import brought under it, its rows stay and only the address moves. The same holds when the user changes a match again: what the new show had of its own never moves with it | Rows from before the guess belong to the show the user meant, such as one planned from Home. Moving them would lose that show for the user, while leaving a little new progress behind costs one episode's mark | 07, 08 |
 | G66 | Navigation is one bar over the content at the top: the mark and the pages, then search, a bell with the notifications and a menu with the accounts and Settings. It is clear over artwork and turns solid once the page has scrolled. It is never blurred | Posters and artwork get the whole width, and search stands beside the pages. No blur, because blur is slow on a Steam Deck and breaks the transparent player region | DESIGN.md, 02, appendix B (S24) |
-| G67 | Controls of one line are pills; cards, posters, menus and dialogs have larger corners; fields of several lines do not become pills | The shape tells what can be pressed from what only holds things, and needs no colour for it | DESIGN.md |
+| G67 | Controls, cards, posters and menus are square with corners of 6 px, dialogs 8 px, small things inside others 4 px. Only radio buttons and the dot for something new are round (changed on 2026-12-30; controls were pills) | One shape for everything is calmer and fits the posters. What can be pressed is told by its fill, its outline or its place; a square radio button would look like a checkbox | DESIGN.md |
 | G68 | Facts about one thing stand apart by spacing, not by dots or other separator characters | Spacing separates as well and adds nothing to read | DESIGN.md, 02, 14 |
 | G69 | Home begins with a billboard of up to six shows, the first being the one that is being watched if it is on disk. It changes only when asked to. Nothing plays by itself, and a trailer opens in the default browser | It shows what is ready to watch, and the user keeps control. The security policy of the page allows no frames and no media, a trailer inside the app would contact its host at every visit to Home, and video under rows is slow on a Steam Deck | DESIGN.md, 02 |
 | G70 | Local library folders are strictly read-only: scanning and playback never rename, move, create or delete files in user media roots | Preserves torrent seeding and personal folder organization | 04, 01 |

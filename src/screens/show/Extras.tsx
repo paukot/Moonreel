@@ -21,7 +21,7 @@ export function Extras({
       {files.map((file) => (
         <li
           key={file.id}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-4 py-2.5"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-2 px-4 py-2.5"
         >
           <div className="min-w-0">
             <p className="text-label wrap-anywhere">{fileName(file)}</p>

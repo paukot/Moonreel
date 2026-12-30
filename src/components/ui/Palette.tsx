@@ -43,7 +43,7 @@ export function Palette({ open, onOpenChange, title, field, children }: PaletteP
           ref={popup}
           initialFocus={input}
           onKeyDown={step}
-          className="fixed top-1/12 left-1/2 flex max-h-5/6 w-160 max-w-[calc(100%-(--spacing(4)))] -translate-x-1/2 flex-col rounded-xl bg-surface-4 wrap-anywhere text-text shadow-dialog transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border"
+          className="fixed top-1/12 left-1/2 flex max-h-5/6 w-160 max-w-[calc(100%-(--spacing(4)))] -translate-x-1/2 flex-col rounded-lg bg-surface-4 wrap-anywhere text-text shadow-dialog transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border"
         >
           <BaseDialog.Title className="sr-only">{title}</BaseDialog.Title>
           <div className="p-3">{field}</div>

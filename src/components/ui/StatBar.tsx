@@ -34,8 +34,8 @@ export function StatBar({
         </span>
         <span className="ms-auto min-w-0 text-numeric wrap-anywhere text-text-secondary">{text}</span>
       </span>
-      <Meter.Track className="block h-2 overflow-hidden rounded-full bg-surface-3">
-        <Meter.Indicator className={cn('block h-full rounded-full', mark ? 'bg-accent' : 'bg-text-secondary')} />
+      <Meter.Track className="block h-2 overflow-hidden rounded-xs bg-surface-3">
+        <Meter.Indicator className={cn('block h-full rounded-xs', mark ? 'bg-accent' : 'bg-text-secondary')} />
       </Meter.Track>
     </Meter.Root>
   );

@@ -6,7 +6,7 @@ import { menuBox, menuBoxInstant } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
 const item =
-  'flex min-h-9 cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
+  'flex min-h-9 cursor-default items-center gap-2 rounded-sm px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
 
 /** Told by a link that leads to another screen, whose heading takes the focus. */
 const Leaving = createContext<() => void>(() => undefined);

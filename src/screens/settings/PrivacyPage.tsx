@@ -16,7 +16,7 @@ export function PrivacyPage() {
     <>
       <div className="flex flex-col gap-4">
         <p className="text-text-secondary">{t('privacy.intro')}</p>
-        <div className="overflow-hidden rounded-lg bg-surface-2 light:border light:border-border">
+        <div className="overflow-hidden rounded-md bg-surface-2 light:border light:border-border">
           <table className="w-full table-fixed text-start wrap-anywhere">
             <caption className="sr-only">{t('privacy.table')}</caption>
             <thead>

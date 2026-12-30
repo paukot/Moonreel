@@ -47,7 +47,7 @@ export function WorksPage({ asked, of, children }: { asked: Asked; of: string; c
         <ScreenHeading quiet>{t('title')}</ScreenHeading>
         <div className="flex flex-col gap-8">
           <div className="flex items-center gap-6">
-            <Skeleton className="size-32 rounded-full" />
+            <Skeleton className="size-32 rounded-md" />
             <Skeleton className="h-10 w-64 max-w-full" />
           </div>
           <CardGridSkeleton />

@@ -75,7 +75,7 @@ export function ShowTabs({
       <Suspense
         fallback={
           <Waiting on="computer" wordless>
-            <Skeleton className="h-40 w-full rounded-lg" />
+            <Skeleton className="h-40 w-full rounded-md" />
           </Waiting>
         }
       >

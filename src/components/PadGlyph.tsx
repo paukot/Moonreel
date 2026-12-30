@@ -73,7 +73,7 @@ export function PadGlyph({ button, make }: { button: PadButton; make: GamepadMak
   const { t } = useTranslation('common');
   const printed = PRINTED[make][button];
   return (
-    <kbd className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-full border border-control-border bg-surface-3 px-1.5 font-sans text-label text-text">
+    <kbd className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm border border-control-border bg-surface-3 px-1.5 font-sans text-label text-text">
       {typeof printed === 'string' ? (
         printed
       ) : (

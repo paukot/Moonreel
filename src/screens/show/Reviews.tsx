@@ -15,7 +15,7 @@ export function Reviews({ reviews }: { reviews: readonly ReviewEntry[] }) {
           <button
             type="button"
             onClick={() => openPage(`https://anilist.co/review/${review.id}`)}
-            className="flex w-full flex-col items-start gap-3 rounded-lg bg-surface-2 p-4 text-start text-text hover:bg-surface-3"
+            className="flex w-full flex-col items-start gap-3 rounded-md bg-surface-2 p-4 text-start text-text hover:bg-surface-3"
           >
             {/* Written by whoever wrote the review, in English. */}
             <span lang="en" className="text-body-lg wrap-anywhere">

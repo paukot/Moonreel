@@ -30,7 +30,7 @@ data wiring to `frontend-screen`, strings to `i18n-strings`.
 
 Moonreel is a free desktop anime client used in the evening, often from a sofa with a
 controller. The interface is a dim room: blue-black surfaces, one pale gold accent,
-pill-shaped controls, soft corners, cover art as the only strong colour. Its layout is that
+square shapes with slightly rounded corners, cover art as the only strong colour. Its layout is that
 of a cinema app: a billboard, rows, previews, a title page. It borrows how those work and
 never how a licensed streaming service looks ([Overview](../../../DESIGN.md#overview)).
 

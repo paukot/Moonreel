@@ -53,7 +53,7 @@ function Frame({ item: { file_id, episode, position, duration } }: { item: Histo
   const [usable, fail] = useUsablePictures();
   const frame = usable(file_id === null ? undefined : frameOf(file_id));
   return (
-    <span className="relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-3 @sm:w-32">
+    <span className="relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-surface-3 @sm:w-32">
       {frame ? (
         <Picture image={frame} width={{ base: 32 }} lazy className="size-full" onFail={() => fail(frame)} />
       ) : (

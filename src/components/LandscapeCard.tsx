@@ -61,9 +61,9 @@ export function LandscapeCard({
         aria-labelledby={`${id}-title`}
         aria-describedby={left ? `${id}-episode ${id}-left` : `${id}-episode`}
         lang={lang}
-        className="group flex w-full flex-col rounded-lg text-start text-text transition-[scale] duration-(--duration-base) ease-standard focus-visible:scale-(--focus-scale)"
+        className="group flex w-full flex-col rounded-md text-start text-text transition-[scale] duration-(--duration-base) ease-standard focus-visible:scale-(--focus-scale)"
       >
-        <span className="relative block aspect-video w-full overflow-hidden rounded-lg bg-surface-3">
+        <span className="relative block aspect-video w-full overflow-hidden rounded-md bg-surface-3">
           {shown ? (
             <Picture
               image={shown}
@@ -111,7 +111,7 @@ export function LandscapeCard({
 export function LandscapeCardSkeleton() {
   return (
     <div className="w-full">
-      <Skeleton className="aspect-video w-full rounded-lg" />
+      <Skeleton className="aspect-video w-full rounded-md" />
       <div className={WORDS}>
         <Skeleton className="mb-1 h-4 w-3/4" />
         <Skeleton className="h-3 w-1/2" />

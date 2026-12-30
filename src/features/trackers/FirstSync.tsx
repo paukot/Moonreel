@@ -68,7 +68,7 @@ export function FirstSync({ tracker, service }: { tracker: TrackerKind; service:
             <p role="status" className="text-body text-text-secondary">
               {t('trackers.first.reading')}
             </p>
-            <Skeleton className="h-12 rounded-lg" />
+            <Skeleton className="h-12 rounded-md" />
           </>
         )
       )}
