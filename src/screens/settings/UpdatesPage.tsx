@@ -12,15 +12,7 @@ export function UpdatesPage() {
   const { version, repository, install_kind: kind, app_update: update } = data;
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border/70 bg-surface-2 px-5 py-4">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-caption font-medium text-text-muted">{t('updates.installed_label')}</span>
-          <span className="text-heading font-semibold text-text">{t('about.app.version', { version })}</span>
-        </div>
-        <span className="rounded-sm bg-surface-3 px-3 py-1 text-caption font-medium text-text-secondary">
-          {t(`about.kind.${kind}`)}
-        </span>
-      </div>
+      <p className="text-heading tabular-nums">{t('about.app.version', { version })}</p>
       <AppUpdates update={update} kind={kind} repository={repository} />
     </div>
   );

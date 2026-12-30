@@ -65,7 +65,7 @@ export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
   return (
     <section
       aria-label={t('more.episodes')}
-      className="flex flex-col overflow-hidden rounded-md border border-border/70 bg-surface-2"
+      className="flex flex-col overflow-hidden rounded-md bg-surface-2 light:border light:border-border"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-2">

@@ -54,7 +54,7 @@ export function ResumePrompt({
       }
     >
       <p>{t('resume.question', { time: clockTime(position) })}</p>
-      <p className="text-text-muted">{t('resume.countdown', { seconds: left })}</p>
+      <p className="text-text-muted tabular-nums">{t('resume.countdown', { seconds: left })}</p>
     </Dialog>
   );
 }

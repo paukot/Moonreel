@@ -567,7 +567,6 @@
   "updates": {
     "title": "Updates",
     "subtitle": "Automatic update checks, release channels, and notifications when a new version arrives.",
-    "installed_label": "Installed version",
     "preferences_title": "Automatic updates",
     "auto_help": "Checks in the background and notifies you when a new version of Moonreel is available.",
     "badge_available": "New version available"

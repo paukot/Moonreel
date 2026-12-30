@@ -22,7 +22,7 @@ export function QueuePanel({ queue }: { queue: readonly QueueEntry[] }) {
       ref={panel}
       {...holding}
       aria-labelledby="queue"
-      className="flex flex-col rounded-md border border-border bg-surface-2"
+      className="flex flex-col rounded-md bg-surface-2 light:border light:border-border"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
         <div className="flex items-baseline gap-2">

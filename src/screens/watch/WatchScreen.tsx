@@ -435,7 +435,7 @@ export function WatchScreen() {
 
       <main className="mx-auto flex w-full max-w-600 flex-col gap-4 bg-transparent p-4 @md:flex-row @md:items-start @lg:gap-6 @lg:p-6">
         <div data-nav-group="episode" className="flex min-w-0 flex-1 flex-col gap-4">
-          <section className="overflow-hidden rounded-md border border-border/70 bg-transparent">
+          <section className="overflow-hidden rounded-md bg-transparent light:border light:border-border">
             <div
               ref={stageRef}
               onMouseMove={revealControls}
@@ -465,7 +465,10 @@ export function WatchScreen() {
 
           {/* Show & Current Episode Info Card */}
           <section
-            className={cn('flex flex-wrap items-start gap-4 rounded-md border border-border/70 bg-surface-2 p-4', dim)}
+            className={cn(
+              'flex flex-wrap items-start gap-4 rounded-md bg-surface-2 p-4 light:border light:border-border',
+              dim,
+            )}
           >
             {poster && (
               <span className="block h-24 w-16 shrink-0 overflow-hidden rounded-md bg-surface-3 @lg:h-30 @lg:w-20">

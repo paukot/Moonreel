@@ -77,7 +77,7 @@ function ShowLink({
 
 function Shows({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-border/70 bg-surface-2 p-4">
+    <section className="flex flex-col gap-2 rounded-md bg-surface-2 p-4 light:border light:border-border">
       <h2 className="text-heading">{title}</h2>
       <ul className="flex flex-col gap-2">{children}</ul>
     </section>

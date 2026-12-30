@@ -381,7 +381,7 @@ components:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.lg}"
     padding: 4px
   slider:
     backgroundColor: "{colors.track}"
@@ -719,7 +719,9 @@ The bar at the top has no shadow: a hairline parts it from the content. The bann
 on `surface-2` with the shadow of level 3.
 
 In the light theme the shadows are `0 8px 24px rgba(21, 26, 36, 0.12)` and
-`0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers also get a `border` hairline.
+`0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers and cards also get a `border` hairline. In the dark
+theme a card has none: its surface is enough. Things inside a card are grouped by space; a line
+is for a table, and for the edge of a part that scrolls.
 The front matter holds both sets as `shadows`.
 
 No blur effects (`backdrop-filter`) anywhere. They are expensive on a Steam Deck and
@@ -733,8 +735,8 @@ Everything is a square or a rectangle with slightly rounded corners. Nothing is 
 
 - `rounded.md` (6 px) for every control: buttons, icon buttons, fields, select triggers, chips,
   navigation items, the track of a switch and of a segmented switch; also for avatars, cards,
-  posters, banners, menus, popovers and toasts.
-- `rounded.lg` (8 px) for what lies over the page and is larger: dialogs, the search, the
+  posters, banners, popovers and toasts.
+- `rounded.lg` (8 px) for menus, whose items stand 4 px inside them, and for what lies over the page and is larger: dialogs, the search, the
   selection bar, the player's controls and the mini player, and for the two corners of a drawer
   that do not lie on the edge of the window.
 - `rounded.sm` (4 px) for small things inside other things, whose corners then run alongside those
@@ -813,7 +815,7 @@ has it in this form yet.
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
 | Input | one line, several lines, for a search | rest, hover, focus, invalid, disabled | `rounded.md`, on one line or several. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. One for a search has its icon at the start and a button that empties it |
-| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.md`, 4 px padding, items with `rounded.sm`: 28 px tall in a menu, 36 px in the list of a select, 48 px in both in controller mode. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
+| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.lg`, 4 px padding, items with `rounded.sm`: 28 px tall in a menu, 36 px in the list of a select, 48 px in both in controller mode. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, range, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. A range has two thumbs, which may meet and do not pass each other, with its name before and what is chosen after it on the line above; "Any" while both stand at the ends. Seek bar: the track grows to 6 px on hover; played `accent`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
 | Tabs | underline (in-page), segmented (the views of one page, the status lists of My List, the days of the schedule) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
@@ -833,7 +835,7 @@ has it in this form yet.
 | Choice menu | one of several, several | as Button, open | A secondary Button that names a filter and opens a menu. Once something is chosen it says what, or how many |
 | Selection bar | | nothing selected, some, all | Stays at the bottom of the window while several rows are being chosen: `surface-4`, `rounded.lg`, `shadow-raised`. The count, what can be done with them, and "Done" in gold. The rows have a checkbox each and `selected` behind a chosen one |
 | Person line | at the start, turned round | rest, hover, focus | A square portrait of 48 px, or the first letter of the name, then the name in `label` and what they are here in `caption`. All of it leads to their page where they have one. On `surface-2` with `rounded.md`, two in a row for a character and its voice |
-| Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.md`), the rows apart by a hairline and without boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
+| Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.md`), the rows apart by their padding, without lines between them or boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
 | Rail | poster, landscape and rank cards | loading (skeleton cards), scrolled, empty (left out, or one sentence) | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades. It shows whole cards and [a part of the next](#cards-in-rows-and-grids). An arrow moves it by as many cards as are whole, and it comes to rest at the edge of a card. Small marks at the end of the title tell how many such pages there are, seen but not pressed, and left out above twelve. It is one stop for the Tab key: Left and Right move inside it, Home and End to its ends, and it remembers its card |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. A title that ends in the name of a show has at most two lines, so that a long name leaves the choices their room, and a tooltip holds the whole of it |
 | Drawer | with actions, without | open, scrolled | Controls that belong to the page beside it and act at once, such as filters: there is nothing to confirm. It slides in from the end edge over the scrim. Title, close button, controls 24 px apart, and at the foot such actions as "Clear all". The focus starts on the first control; Escape, the button and a click outside close it and return the focus |
