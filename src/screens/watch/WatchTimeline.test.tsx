@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { useInputModeStore } from '../../nav/inputMode';
 import { expectAccessible } from '../../test/axe';
 import { WatchTimeline } from './WatchTimeline';
 
@@ -54,4 +55,20 @@ it('shows responsive hover tooltip with timestamp, chapter name, and skip segmen
   expect(screen.queryByTestId('timeline-tooltip')).toBeNull();
 
   await expectAccessible();
+});
+
+it('draws the focus ring for the keyboard and a controller, not after a click', () => {
+  render(
+    <WatchTimeline position={120} duration={1400} disabled={false} segments={[]} chapters={[]} onSeek={vi.fn()} />,
+  );
+  const ring = 'group-focus-within/timeline:ring-2';
+  const track = screen.getByTestId('timeline-track');
+  const use = (mode: 'pointer' | 'keyboard' | 'controller') => act(() => useInputModeStore.getState().setMode(mode));
+
+  use('keyboard');
+  expect(track.classList).toContain(ring);
+  use('controller');
+  expect(track.classList).toContain(ring);
+  use('pointer');
+  expect(track.classList).not.toContain(ring);
 });
