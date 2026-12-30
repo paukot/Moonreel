@@ -49,7 +49,6 @@ beforeEach(() => near(true));
 afterEach(() => {
   clearMocks();
   vi.unstubAllGlobals();
-  vi.useRealTimers();
   useInputModeStore.setState(useInputModeStore.getInitialState(), true);
 });
 
