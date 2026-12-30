@@ -738,7 +738,7 @@ async fn a_real_mpv_plays_what_the_fake_one_pretends_to() {
 /// Run by hand, like the one above.
 #[tokio::test]
 #[ignore = "needs mpv and ffmpeg"]
-async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
+async fn a_real_mpv_loads_again_at_another_place_whatever_the_user_has_set() {
     let clip = TempDir::new().unwrap();
     let file = clip.path().join("clip.mp4");
     make_clip(&file);
