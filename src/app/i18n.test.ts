@@ -31,13 +31,3 @@ it('gives the host its texts, falling back to English key by key', async () => {
   expect(document.documentElement.lang).toBe('pl');
   i18next.removeResourceBundle('pl', 'common');
 });
-
-it('has every namespace from the start, so that no screen waits for words later', () => {
-  const files = Object.keys(import.meta.glob(['../locales/en/*.json', '!../locales/en/_notes.json']));
-  const missing = files
-    .map((file) => file.replace(/^.*\/|\.json$/g, ''))
-    .filter((namespace) => !i18next.hasResourceBundle('en', namespace));
-
-  expect(files.length).toBeGreaterThan(0);
-  expect(missing).toEqual([]);
-});

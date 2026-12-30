@@ -30,7 +30,7 @@ This document says what exists. Where a kind of test is missing, it says so, und
 |---|---|---|
 | Rust unit and integration tests | `cargo nextest` | Yes |
 | Frontend unit and component tests, and the tests of the scripts | Vitest, Testing Library, axe | Yes |
-| Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run spdx:check`, `npm run i18n:check`, DESIGN.md lint, `npm run design:check` and `design:contrast`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check` ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
+| Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run spdx:check`, `npm run i18n:check`, DESIGN.md lint, `npm run design:check` and `design:contrast`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check`, `npm run size:check` on a build ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
 | End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | The build only: [the flows do not run](#the-flows) |
 | Manual release checklist | People | Per release |
 
@@ -292,8 +292,9 @@ No job of `ci.yml` holds a key or a secret.
 
 ## Performance checks
 
-Measured by hand on the release checklist with the numbers written down, not gated in
-CI.
+The size of what is built is checked in CI (`npm run size:check`,
+[19](19-stack.md#limits-on-size)). The rest is measured by hand on the release checklist with
+the numbers written down, not gated in CI.
 
 | Measure | Budget | Where |
 |---|---|---|

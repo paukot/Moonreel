@@ -12,6 +12,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
+import { CardMenu } from '../../features/home/CardMenu';
 import { ShowItem } from '../../features/home/cards';
 import { DayFilter } from '../../features/home/DayFilter';
 import { airingOn, ALL_DAYS, DAYS, weekday } from '../../features/home/days';
@@ -46,6 +47,7 @@ export function BrowseScreen() {
         rowHeight={CARD.height}
         gap={CARD.gap}
         cardWidth={CARD.width}
+        menu={(info) => <CardMenu show={info.anilist_id} />}
       >
         {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts[list](info)} />}
       </VirtualRows>

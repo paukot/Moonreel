@@ -5,6 +5,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { commands } from '../../api/commands';
+import { untilListsAreOld } from '../../app/lifetimes';
 import { useHeldError } from '../../components/useHeldError';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
 import { LOOK_AGAIN_MS } from '../time';
@@ -50,6 +51,7 @@ export function useContinuing() {
 export const homeListingsQuery = queryOptions({
   queryKey: ['catalog_home', 'listings'],
   queryFn: () => commands.catalog_home('listings'),
+  staleTime: untilListsAreOld,
 });
 
 /**

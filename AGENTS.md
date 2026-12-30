@@ -91,6 +91,7 @@ npm run dev:mock                               # the interface in a browser, no 
 npm run gen:types && npm run gen:commands      # after a change to what crosses IPC
 npm run tauri build -- --debug --no-bundle     # the shipped CSP, with dev tools
 npm run lint && npm run typecheck && npm test
+npm run build && npm run size:check            # what is built, and the limits on its size
 npm run format:check                           # `npm run format` writes
 npm run i18n:check                             # after a change to src/locales/
 npm run design:lint && npm run design:check && npm run design:contrast   # after DESIGN.md

@@ -10,7 +10,8 @@ import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { settingsQuery } from '../../app/queries';
 import { adoptShow } from '../show/adopt';
-import { showKey, showPath } from '../show/show';
+import { isLocal, localKeys } from '../local/queries';
+import { catalogQuery, showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { usePlayerStore } from './store';
 
@@ -99,15 +100,22 @@ export function useSessionMirror(): void {
       onHostEvent('moonreel://player/next-offer', (offer) => {
         usePlayerStore.setState({ offer: running(offer) });
       }),
-      onHostEvent('moonreel://library/changed', () => {
-        void client.invalidateQueries({ queryKey: ['catalog_show'] });
+      onHostEvent('moonreel://library/changed', ({ anilist_id: id }) => {
+        // None names many shows at once, as after a scan or an import.
+        if (id) {
+          void client.invalidateQueries({ queryKey: catalogQuery({ anilist: id }).queryKey });
+          void client.invalidateQueries({ queryKey: localKeys.showFiles(id) });
+          // "Wrong show?" also moves the files, from a show to another.
+          void client.invalidateQueries({ queryKey: localKeys.availability });
+        } else {
+          void client.invalidateQueries({ queryKey: ['catalog_show'] });
+          void client.invalidateQueries({ predicate: isLocal });
+        }
         // Continue watching and the planned shows are worked out from the same rows.
         void client.invalidateQueries({ queryKey: ['catalog_home', 'local'] });
         // And so are the lists and the history.
         void client.invalidateQueries({ queryKey: ['library_list'] });
         void client.invalidateQueries({ queryKey: ['history_list'] });
-        void client.invalidateQueries({ queryKey: ['local_availability'] });
-        void client.invalidateQueries({ queryKey: ['local_show_files'] });
       }),
     ];
     const failed = (error: unknown) =>

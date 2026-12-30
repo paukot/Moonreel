@@ -8,7 +8,6 @@ import type { ContinueCard } from '../../api/bindings/ContinueCard';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { coverUrl } from '../../api/images';
 import { PosterCard } from '../../components/PosterCard';
-import { ContextMenu } from '../../components/ui/ContextMenu';
 import { WideCard } from '../../components/WideCard';
 import { useLocalAvailabilityMap } from '../local/queries';
 import { titleLang } from '../show/facts';
@@ -21,23 +20,25 @@ const poster = (id: AnilistId, info: ShowInfo | null) => (info?.poster ? coverUr
 
 export function ContinueItem({ card }: { card: ContinueCard }) {
   const navigate = useNavigate();
-  const { id, info, title, episode, left, facts, start } = useContinuingShow(card);
+  const { id, info, title, left, facts, start } = useContinuingShow(card);
 
   return (
-    <ContextMenu className="h-full" menu={<CardMenu show={id} episode={episode} onPlay={start} continuing />}>
-      <div className="h-full">
-        <WideCard
-          title={title}
-          lang={titleLang(title)}
-          facts={facts}
-          image={poster(id, info)}
-          color={info?.cover_color ?? undefined}
-          progress={left !== undefined && card.duration ? card.position / card.duration : undefined}
-          onClick={start ?? (() => void navigate(showPath({ anilist: id })))}
-        />
-      </div>
-    </ContextMenu>
+    <WideCard
+      title={title}
+      lang={titleLang(title)}
+      facts={facts}
+      image={poster(id, info)}
+      color={info?.cover_color ?? undefined}
+      progress={left !== undefined && card.duration ? card.position / card.duration : undefined}
+      onClick={start ?? (() => void navigate(showPath({ anilist: id })))}
+    />
   );
+}
+
+/** The menu of its card. */
+export function ContinueMenu({ card }: { card: ContinueCard }) {
+  const { id, episode, start } = useContinuingShow(card);
+  return <CardMenu show={id} episode={episode} onPlay={start} continuing />;
 }
 
 /** A show of a list, which opens its page. */
@@ -79,16 +80,14 @@ export function ShowItem({
     : undefined;
 
   return (
-    <ContextMenu menu={<CardMenu show={id} />}>
-      <PosterCard
-        title={title}
-        lang={titleLang(title)}
-        facts={facts}
-        image={poster(id, info)}
-        color={info?.cover_color ?? undefined}
-        badge={badge}
-        onClick={() => void navigate(showPath({ anilist: id }))}
-      />
-    </ContextMenu>
+    <PosterCard
+      title={title}
+      lang={titleLang(title)}
+      facts={facts}
+      image={poster(id, info)}
+      color={info?.cover_color ?? undefined}
+      badge={badge}
+      onClick={() => void navigate(showPath({ anilist: id }))}
+    />
   );
 }

@@ -29,6 +29,7 @@
     "licenses:check": "node scripts/licenses-check.mjs",
     "notices": "node scripts/third-party.mjs",
     "spdx:check": "node scripts/spdx-check.mjs",
+    "size:check": "node scripts/size-check.mjs",
     "skills:check": "node scripts/skills.mjs check",
     "skills:install": "node scripts/skills.mjs install"
   },

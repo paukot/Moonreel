@@ -5,6 +5,7 @@ import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { LocalId } from '../../api/bindings/LocalId';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
+import { EPISODE_TITLES } from '../../app/lifetimes';
 
 /** The AniList ID where there is one, else Moonreel's own. Null for a result that has neither. */
 export function wantedShow(anilist: AnilistId | null, local: LocalId | null): WantedShow | null {
@@ -24,5 +25,5 @@ export const episodeMetadataQuery = (anilistId: AnilistId) =>
   queryOptions({
     queryKey: ['catalog_episode_metadata', anilistId],
     queryFn: () => commands.catalog_episode_metadata(anilistId),
-    staleTime: 1000 * 60 * 30,
+    staleTime: EPISODE_TITLES,
   });

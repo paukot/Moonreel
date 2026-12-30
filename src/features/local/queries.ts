@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
+import { createContext, use } from 'react';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { DiscoverQuery } from '../../api/bindings/DiscoverQuery';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
 import { commands } from '../../api/commands';
+import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
 
 export const localKeys = {
   roots: ['local_roots_list'] as const,
@@ -14,29 +16,32 @@ export const localKeys = {
   discover: (filter: DiscoverQuery) => ['catalog_discover', filter] as const,
 };
 
+/** Whether a query reads the folders of the library, by the name of its command. */
+export const isLocal = ({ queryKey: [command] }: { queryKey: QueryKey }) => String(command).startsWith('local_');
+
 export const localRootsQuery = queryOptions({
   queryKey: localKeys.roots,
   queryFn: () => commands.local_roots_list(),
-  staleTime: 30_000,
+  staleTime: UNTIL_TOLD,
 });
 
 export const localAvailabilityQuery = queryOptions({
   queryKey: localKeys.availability,
   queryFn: () => commands.local_availability(),
-  staleTime: 30_000,
+  staleTime: UNTIL_TOLD,
 });
 
 export const localUnmatchedQuery = queryOptions({
   queryKey: localKeys.unmatched,
   queryFn: () => commands.local_unmatched_list(),
-  staleTime: 30_000,
+  staleTime: UNTIL_TOLD,
 });
 
 export const localShowFilesQuery = (id: AnilistId) =>
   queryOptions({
     queryKey: localKeys.showFiles(id),
     queryFn: () => commands.local_show_files(id),
-    staleTime: 30_000,
+    staleTime: UNTIL_TOLD,
   });
 
 export function usePurgeMissingFiles() {
@@ -54,23 +59,14 @@ export const discoverQuery = (filter: DiscoverQuery) =>
   queryOptions({
     queryKey: localKeys.discover(filter),
     queryFn: () => commands.catalog_discover(filter),
-    staleTime: 60_000,
+    staleTime: ASKED_ANEW,
   });
 
-const EMPTY_AVAILABILITY: ReadonlyMap<number, LocalShowSummary> = new Map();
+/** One map for the whole app, filled by `LocalAvailability`. */
+export const AvailabilityMap = createContext<ReadonlyMap<number, LocalShowSummary>>(new Map());
 
 /** Fast lookup map of `anilist_id -> LocalShowSummary` for rendering On Disk badges anywhere. */
-export function useLocalAvailabilityMap(): ReadonlyMap<number, LocalShowSummary> {
-  const { data } = useQuery({
-    ...localAvailabilityQuery,
-    select: (rows): ReadonlyMap<number, LocalShowSummary> => {
-      const map = new Map<number, LocalShowSummary>();
-      for (const entry of rows) map.set(entry.anilist_id, entry);
-      return map;
-    },
-  });
-  return data ?? EMPTY_AVAILABILITY;
-}
+export const useLocalAvailabilityMap = () => use(AvailabilityMap);
 
 export function useScanLocalLibrary() {
   const client = useQueryClient();

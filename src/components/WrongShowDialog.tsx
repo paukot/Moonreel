@@ -9,6 +9,7 @@ import type { Rematch } from '../api/bindings/Rematch';
 import type { ShowInfo } from '../api/bindings/ShowInfo';
 import type { WantedShow } from '../api/bindings/WantedShow';
 import { commands } from '../api/commands';
+import { ASKED_ANEW } from '../app/lifetimes';
 import { coverUrl } from '../api/images';
 import { toIpcError } from '../api/ipc';
 import { errorText } from '../app/errorText';
@@ -323,6 +324,7 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
   const entries = useQuery({
     queryKey: ['catalog_search_metadata', form.term],
     queryFn: () => commands.catalog_search_metadata(form.term!),
+    staleTime: ASKED_ANEW,
     enabled: form.term !== undefined,
   });
   const error = useHeldError(entries, form.term);

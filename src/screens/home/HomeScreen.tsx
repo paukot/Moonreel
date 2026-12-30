@@ -17,7 +17,8 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
 import { WideCardSkeleton } from '../../components/WideCard';
-import { ContinueItem, ShowItem } from '../../features/home/cards';
+import { CardMenu } from '../../features/home/CardMenu';
+import { ContinueItem, ContinueMenu, ShowItem } from '../../features/home/cards';
 import { DayFilter } from '../../features/home/DayFilter';
 import { airingOn, ALL_DAYS, weekday } from '../../features/home/days';
 import { FeaturedContinuing, FeaturedShow, FeaturedSkeleton, SpotlightSwitcher } from '../../features/home/Featured';
@@ -156,6 +157,7 @@ export function HomeScreen() {
               items={others}
               keyOf={(card) => String(card.show.anilist_id)}
               card={WIDE_CARD}
+              menu={(card) => <ContinueMenu card={card} />}
             >
               {(card) => <ContinueItem card={card} />}
             </Rail>
@@ -172,6 +174,7 @@ export function HomeScreen() {
           to="/library"
           items={localLibrary.data ?? []}
           keyOf={(entry) => String(entry.anilist_id)}
+          menu={(entry) => <CardMenu show={entry.anilist_id} />}
         >
           {(entry) => <ShowItem id={entry.anilist_id} info={entry.info} />}
         </Rail>
@@ -193,6 +196,7 @@ export function HomeScreen() {
               {row}
             </DayFilter>
           )}
+          menu={(info) => <CardMenu show={info.anilist_id} />}
         >
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.season(info)} />}
         </Rail>,
@@ -202,25 +206,52 @@ export function HomeScreen() {
         t('trending'),
         'trending',
         trending,
-        <Rail id="trending" title={t('trending')} to="/browse?list=trending" items={trending} keyOf={byId}>
+        <Rail
+          id="trending"
+          title={t('trending')}
+          to="/browse?list=trending"
+          items={trending}
+          keyOf={byId}
+          menu={(info) => <CardMenu show={info.anilist_id} />}
+        >
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
         </Rail>,
       )}
 
       {(popular.data?.shows.length ?? 0) > 0 && (
-        <Rail id="popular" title={t('popular')} to="/discover" items={popular.data?.shows ?? []} keyOf={byId}>
+        <Rail
+          id="popular"
+          title={t('popular')}
+          to="/discover"
+          items={popular.data?.shows ?? []}
+          keyOf={byId}
+          menu={(info) => <CardMenu show={info.anilist_id} />}
+        >
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
         </Rail>
       )}
 
       {(upcoming.data?.shows.length ?? 0) > 0 && (
-        <Rail id="upcoming" title={t('upcoming')} to="/discover" items={upcoming.data?.shows ?? []} keyOf={byId}>
+        <Rail
+          id="upcoming"
+          title={t('upcoming')}
+          to="/discover"
+          items={upcoming.data?.shows ?? []}
+          keyOf={byId}
+          menu={(info) => <CardMenu show={info.anilist_id} />}
+        >
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
         </Rail>
       )}
 
       {planned.length > 0 && (
-        <Rail id="watchlist" title={t('watchlist')} items={planned} keyOf={(show) => String(show.anilist_id)}>
+        <Rail
+          id="watchlist"
+          title={t('watchlist')}
+          items={planned}
+          keyOf={(show) => String(show.anilist_id)}
+          menu={(show) => <CardMenu show={show.anilist_id} />}
+        >
           {(show) => <ShowItem id={show.anilist_id} info={show.info} stored={show.title} />}
         </Rail>
       )}

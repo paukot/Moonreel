@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createPortal } from 'react-dom';
 import { expect, it, vi } from 'vitest';
 import { expectAccessible } from '../../test/axe';
-import { ContextMenu } from './ContextMenu';
+import { ContextMenu, ListContextMenu } from './ContextMenu';
 import { Menu, MenuItem } from './Menu';
 
 it.each(['{Shift>}{F10}{/Shift}', '{ContextMenu}'])(
@@ -91,4 +91,63 @@ it('does not take a long press in the menu of something within for its own', asy
   press(screen.getByRole('button', { name: 'A show' }));
   expect(screen.getByRole('menu')).toBeTruthy();
   vi.useRealTimers();
+});
+
+/** A key pressed earlier goes to the item instead. */
+const menuHasFocus = () => waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
+
+const shows = (...names: string[]) => (
+  <ListContextMenu items={names} keyOf={(name) => name} menu={(name) => <MenuItem>Remove {name}</MenuItem>}>
+    <p>Continue watching</p>
+    <ul>
+      {names.map((name, at) => (
+        <li key={name} aria-posinset={at + 1} aria-setsize={names.length}>
+          <button type="button">{name}</button>
+        </li>
+      ))}
+    </ul>
+  </ListContextMenu>
+);
+
+it('is one menu for a list, which opens for the item it is asked on and for nothing beside them', async () => {
+  const user = userEvent.setup();
+  render(shows('Frieren', 'Mushishi'));
+
+  fireEvent.contextMenu(screen.getByText('Continue watching'));
+  expect(screen.queryByRole('menu')).toBeNull();
+
+  for (const name of ['Mushishi', 'Frieren']) {
+    act(() => screen.getByRole('button', { name }).focus());
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    expect(await screen.findByRole('menuitem', { name: `Remove ${name}` })).toBeTruthy();
+    await menuHasFocus();
+    await expectAccessible();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name })));
+  }
+});
+
+it('gives the focus to the item its menu was last asked on', async () => {
+  const user = userEvent.setup();
+  render(shows('Frieren', 'Mushishi'));
+  act(() => screen.getByRole('button', { name: 'Frieren' }).focus());
+
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Mushishi' }));
+  await menuHasFocus();
+  await user.keyboard('{Escape}');
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mushishi' })));
+});
+
+it('closes the menu of an item that goes, and gives the focus to what stands in its place', async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(shows('Frieren', 'Mushishi', 'Pluto'));
+  act(() => screen.getByRole('button', { name: 'Mushishi' }).focus());
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  await menuHasFocus();
+
+  rerender(shows('Frieren', 'Pluto'));
+
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pluto' })));
 });

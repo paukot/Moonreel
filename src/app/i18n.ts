@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Translations (docs/14-i18n-and-accessibility.md). One namespace per file of src/locales/,
-// all of them loaded before anything is drawn.
-import i18next, { type BackendModule, type ResourceKey } from 'i18next';
+// Translations (docs/14-i18n-and-accessibility.md). One namespace per file of src/locales/.
+import i18next, { type BackendModule, type FlatNamespace, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type a11y from '../locales/en/a11y.json';
 import type common from '../locales/en/common.json';
@@ -51,11 +50,22 @@ const files: Files = {
   ...import.meta.glob<Messages>(['../locales/*/*.json', '!../locales/en/_notes.json', '!../locales/en-XA/*.json']),
   ...pseudo,
 };
-// All of them, from the start: a part that waits for its words after its screen is drawn takes
-// the whole screen away for a moment, and the focus with it.
-const NAMESPACES = Object.keys(files)
-  .filter((file) => file.startsWith('../locales/en/'))
-  .map((file) => file.slice('../locales/en/'.length, -'.json'.length));
+/**
+ * What the code the app starts with says: the bar, toasts, errors, what plays. Each screen loads the
+ * others it needs before it is drawn (`screens.ts`). A part that waited for its words later would take
+ * the whole screen away for a moment, and the focus with it.
+ */
+export const START_WORDS: readonly FlatNamespace[] = [
+  'common',
+  'a11y',
+  'errors',
+  'local',
+  'nav',
+  'notices',
+  'player',
+  'search',
+  'show',
+];
 
 // A development build always offers the pseudo-locale. Until its files are written, it is
 // English, key by key.
@@ -92,12 +102,15 @@ export async function startI18n(language: string): Promise<void> {
     .init({
       lng: language,
       fallbackLng: 'en',
-      ns: NAMESPACES,
+      ns: [...START_WORDS],
       defaultNS: 'common',
       // React escapes what it draws.
       interpolation: { escapeValue: false },
     });
 }
+
+/** Words that are loaded already are not loaded again. */
+export const loadWords = (namespaces: readonly FlatNamespace[]): Promise<void> => i18next.loadNamespaces(namespaces);
 
 function leaves(node: object, prefix: string): [string, string][] {
   return Object.entries(node).flatMap(([key, value]) =>

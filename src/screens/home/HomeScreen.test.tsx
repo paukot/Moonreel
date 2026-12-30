@@ -157,6 +157,7 @@ it('does not play an episode the source was not seen to have, and opens the page
 
   fireEvent.contextMenu(shown);
   await screen.findByRole('menuitem', { name: 'Mark episode 4 as watched' });
+  await waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
   expect(screen.queryByRole('menuitem', { name: 'Play episode 4' })).toBeNull();
   await user.keyboard('{Escape}');
 
@@ -507,6 +508,8 @@ it('says that AniList is waited for, and not the source', async () => {
   vi.useFakeTimers();
   open('slow');
 
+  // The screen is there first, and waits from then on.
+  await act(() => vi.advanceTimersByTimeAsync(0));
   await act(() => vi.advanceTimersByTimeAsync(8000));
 
   expect(screen.getAllByText('Asking AniList…').length).toBeGreaterThan(0);

@@ -16,6 +16,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
+import { CardMenu } from '../../features/home/CardMenu';
 import { ShowItem } from '../../features/home/cards';
 import { discoverQuery } from '../../features/local/queries';
 import { cardFacts } from '../../features/show/facts';
@@ -166,6 +167,7 @@ export function DiscoverScreen() {
             rowHeight={CARD.height}
             gap={CARD.gap}
             cardWidth={CARD.width}
+            menu={(info) => <CardMenu show={info.anilist_id} />}
           >
             {(info) => (
               <ShowItem

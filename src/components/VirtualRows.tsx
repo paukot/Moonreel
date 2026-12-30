@@ -4,6 +4,7 @@
 import { defaultRangeExtractor, useVirtualizer, type Range, type Rect } from '@tanstack/react-virtual';
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ListSize } from './listSize';
+import { ListParts } from './ListParts';
 import { useHeldFocus } from './useHeldFocus';
 import { bringIntoView, CARD_MARGIN } from './intoView';
 import { cn } from './ui/cn';
@@ -21,6 +22,7 @@ export function VirtualRows<T>({
   items,
   keyOf,
   children,
+  menu,
   rowHeight,
   gap = 0,
   cardWidth,
@@ -31,6 +33,8 @@ export function VirtualRows<T>({
   items: readonly T[];
   keyOf: (item: T) => string;
   children: (item: T) => ReactNode;
+  /** The context menu of an item. */
+  menu?: (item: T) => ReactNode;
   /**
    * A first guess, for each item where rows differ, and so one for each kind of row. Once rows
    * are drawn, they have the say for the others of their kind.
@@ -116,11 +120,14 @@ export function VirtualRows<T>({
     if (same && layout.rows.size === next.rows.size) return;
     setLayout(next);
   });
-  // What is above the list can grow, such as a header that has loaded.
-  useLayoutEffect(() => measure());
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => measure());
-    if (list.current) observer.observe(list.current);
+    // What the list stands in too: that grows with what is above the list, such as a header that
+    // has loaded, which moves the list and leaves its size alone.
+    for (let element: HTMLElement | null = list.current; element; element = element.parentElement) {
+      observer.observe(element);
+      if (element.tagName === 'MAIN') break;
+    }
     return () => observer.disconnect();
   }, []);
 
@@ -154,6 +161,10 @@ export function VirtualRows<T>({
 
   // Working out what to draw brings the range in view up to date.
   const drawn = virtualizer.getVirtualItems();
+  // At once, for a list that comes or changes, until it has said all there is to learn. From then on
+  // a size that changes is what asks for it: a scroll would have the layout worked out each time.
+  const isDrawn = drawn.length > 0;
+  useLayoutEffect(() => measure(), [items, cardWidth, size, layout, isDrawn]);
   // Asked of the range in view, not of what is drawn: a focused row far down is drawn too.
   const nearEnd = (virtualizer.range?.endIndex ?? -1) >= Math.ceil(items.length / columns) - 1 - OVERSCAN;
   const reachedEnd = useEffectEvent(() => onNearEnd?.());
@@ -162,47 +173,49 @@ export function VirtualRows<T>({
   });
 
   return (
-    <div
-      ref={list}
-      role="list"
-      aria-label={label}
-      className="relative w-full"
-      style={{ height: virtualizer.getTotalSize() }}
-      {...holding}
-    >
-      {drawn.map((row) => (
-        <div
-          key={row.key}
-          // Only its items are told to a screen reader.
-          role="presentation"
-          ref={size ? undefined : virtualizer.measureElement}
-          data-index={row.index}
-          className="absolute inset-x-0 top-0 grid"
-          style={{
-            transform: `translateY(${row.start - layout.top}px)`,
-            gridTemplateColumns: cardWidth ? `repeat(${columns}, ${layout.card}px)` : 'minmax(0, 1fr)',
-            columnGap: gap,
-            justifyContent: cardWidth ? 'space-between' : undefined,
-          }}
-        >
-          {items.slice(row.index * columns, (row.index + 1) * columns).map((item, column) => (
-            <div
-              key={keyOf(item)}
-              role="listitem"
-              aria-setsize={items.length}
-              aria-posinset={row.index * columns + column + 1}
-              // As wide as its card and not as its place, or the measured card would be the guess.
-              className={cn(cardWidth && ['w-fit', CARD_MARGIN])}
-              onFocus={(event) => {
-                setFocused(keyOf(item));
-                if (cardWidth) bringIntoView(event);
-              }}
-            >
-              {children(item)}
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
+    <ListParts items={items} keyOf={keyOf} menu={menu}>
+      <div
+        ref={list}
+        role="list"
+        aria-label={label}
+        className="relative w-full"
+        style={{ height: virtualizer.getTotalSize() }}
+        {...holding}
+      >
+        {drawn.map((row) => (
+          <div
+            key={row.key}
+            // Only its items are told to a screen reader.
+            role="presentation"
+            ref={size ? undefined : virtualizer.measureElement}
+            data-index={row.index}
+            className="absolute inset-x-0 top-0 grid"
+            style={{
+              transform: `translateY(${row.start - layout.top}px)`,
+              gridTemplateColumns: cardWidth ? `repeat(${columns}, ${layout.card}px)` : 'minmax(0, 1fr)',
+              columnGap: gap,
+              justifyContent: cardWidth ? 'space-between' : undefined,
+            }}
+          >
+            {items.slice(row.index * columns, (row.index + 1) * columns).map((item, column) => (
+              <div
+                key={keyOf(item)}
+                role="listitem"
+                aria-setsize={items.length}
+                aria-posinset={row.index * columns + column + 1}
+                // As wide as its card and not as its place, or the measured card would be the guess.
+                className={cn(cardWidth && ['w-fit', CARD_MARGIN])}
+                onFocus={(event) => {
+                  setFocused(keyOf(item));
+                  if (cardWidth) bringIntoView(event);
+                }}
+              >
+                {children(item)}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </ListParts>
   );
 }

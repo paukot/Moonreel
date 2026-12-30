@@ -2,10 +2,15 @@
 // The queries more than one part of the app reads. Keys mirror command names.
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import { commands } from '../api/commands';
+import { UNTIL_TOLD } from './lifetimes';
 
 export const useBootstrap = () => useQuery({ queryKey: ['app_bootstrap'], queryFn: commands.app_bootstrap });
 
-export const settingsQuery = queryOptions({ queryKey: ['settings_get_all'], queryFn: commands.settings_get_all });
+export const settingsQuery = queryOptions({
+  queryKey: ['settings_get_all'],
+  queryFn: commands.settings_get_all,
+  staleTime: UNTIL_TOLD,
+});
 
 export const useSettings = () => useQuery(settingsQuery);
 

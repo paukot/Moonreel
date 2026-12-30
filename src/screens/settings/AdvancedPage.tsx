@@ -22,6 +22,7 @@ export function AdvancedPage() {
   // The host sets `debug` back after a day, and says nothing when it does (docs/09).
   useQuery({
     ...settingsQuery,
+    refetchOnMount: 'always',
     refetchInterval: (query) => (query.state.data?.['advanced.log_level'] === 'debug' ? LOOK_AGAIN_MS : false),
   });
   // A field is drawn anew after all settings were reset, without what was typed or refused.

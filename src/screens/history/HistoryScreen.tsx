@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router';
 import type { HistoryCursor } from '../../api/bindings/HistoryCursor';
 import type { HistoryItem } from '../../api/bindings/HistoryItem';
 import { commands } from '../../api/commands';
+import { UNTIL_TOLD } from '../../app/lifetimes';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useSettings } from '../../app/queries';
@@ -105,6 +106,7 @@ export function HistoryScreen() {
     queryKey: ['history_list'],
     queryFn: ({ pageParam }) => commands.history_list({ before: pageParam ?? undefined, limit: PAGE }),
     initialPageParam: null as HistoryCursor | null,
+    staleTime: UNTIL_TOLD,
     getNextPageParam: (last) => last.next ?? undefined,
   });
   const naming = useNaming();

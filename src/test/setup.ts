@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { cleanup } from '@testing-library/react';
+import type { FlatNamespace } from 'i18next';
 import { afterEach, vi } from 'vitest';
 import { useBannerStore } from '../app/bannerStore';
 import { useConnectionStore } from '../app/connection';
-import { startI18n } from '../app/i18n';
+import { loadWords, startI18n } from '../app/i18n';
 import { useBarStore } from '../components/barStore';
 import { useRailStore } from '../components/railStore';
 import { useHomeStore } from '../features/home/home';
@@ -14,6 +15,9 @@ import { useShowStore } from '../features/show/store';
 // The tests of scripts/ run without a page, and have nothing to translate.
 if (typeof document !== 'undefined') {
   await startI18n('en');
+  // All words, since a component is also drawn without the screen that would load them.
+  const files = Object.keys(import.meta.glob(['../locales/en/*.json', '!../locales/en/_notes.json']));
+  await loadWords(files.map((file) => file.replace(/^.*\/|\.json$/g, '') as FlatNamespace));
 }
 
 // jsdom has no media queries. Nothing matches, as on a system left at its defaults.

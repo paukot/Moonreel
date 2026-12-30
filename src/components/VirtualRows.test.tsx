@@ -132,6 +132,26 @@ it('guesses the rows of a list by those it has drawn, so that a place further do
   expect(drawn().map((item) => item.getAttribute('aria-posinset'))).toContain('45');
 });
 
+it('does not have the layout worked out for a scroll', () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(640);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+  const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+  render(
+    <main>
+      <VirtualRows label="Items" items={items} keyOf={(item) => item} rowHeight={40}>
+        {(item) => <button type="button">{item}</button>}
+      </VirtualRows>
+    </main>,
+  );
+  measured.mockClear();
+
+  fireEvent.scroll(screen.getByRole('main'), { target: { scrollTop: 4000 } });
+
+  expect(drawn().map((item) => item.textContent)).toContain('Item 101');
+  expect(measured).not.toHaveBeenCalled();
+});
+
 it('brings a card of a grid that takes the focus into view, and leaves a row of a list to the browser', () => {
   const scrolled = vi.fn();
   Element.prototype.scrollIntoView = scrolled;

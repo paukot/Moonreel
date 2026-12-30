@@ -81,6 +81,8 @@ it('keeps the shape of a whole list while it is read, and says what is waited fo
   installMocks(answers);
   openApp('/browse');
 
+  // The screen is there first, and waits from then on.
+  await act(() => vi.advanceTimersByTimeAsync(0));
   await act(() => vi.advanceTimersByTimeAsync(8000));
 
   expect(screen.getByRole('heading', { level: 1, name: 'Browse' })).toBeTruthy();

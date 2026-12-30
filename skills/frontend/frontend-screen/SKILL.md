@@ -33,7 +33,8 @@ Each rule cites a decision number, or a document number and a section linked abo
 - Primitives live in `src/components/ui/`. Base UI is wrapped there once, so a screen
   never imports it (D16).
 - One route per screen (03 Frontend). The paths are the table in 02 Routes. A new path
-  goes into that table in the same change (AGENTS.md).
+  goes into that table in the same change (AGENTS.md), and into `src/app/screens.ts` with the
+  translation files it needs. Nothing else imports a screen: it is loaded when it is opened.
 - Use React Router in data mode with `createHashRouter`. Create the router once, outside
   the React tree, and hand it to `<RouterProvider>` (G43, 19 Frontend).
 - Use no route loader or action for data from the host, no framework mode and no server
@@ -117,6 +118,8 @@ When the screen needs a command or event that 03 IPC contract does not list:
 
 ## Tests
 
+- A key pressed right after a menu opens goes to what is behind it: wait until the menu has
+  the focus.
 - A test sits beside its source as `*.test.ts(x)` and never touches AniList, Kitsu, a
   tracker or AniSkip (AGENTS.md, 15 Principles).
 - Render the screen against a mocked `src/api` in each state: loading, loaded, empty,

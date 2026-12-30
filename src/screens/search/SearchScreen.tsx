@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { commands } from '../../api/commands';
+import { ASKED_ANEW } from '../../app/lifetimes';
 import { coverUrl } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { focusSearch } from '../../app/search';
@@ -94,6 +95,7 @@ function Results({
   const results = useQuery({
     queryKey: ['catalog_search_metadata', query],
     queryFn: () => commands.catalog_search_metadata(query),
+    staleTime: ASKED_ANEW,
     enabled: settled,
   });
 

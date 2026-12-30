@@ -138,6 +138,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run build
+      - run: npm run size:check
 
   e2e:
     runs-on: ubuntu-24.04

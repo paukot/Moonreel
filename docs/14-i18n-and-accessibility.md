@@ -21,9 +21,11 @@ src/locales/
   <tag>/…                   same files, same keys
 ```
 
-- Library: i18next with react-i18next. One namespace per file, and all of them loaded before
-  anything is drawn: they are small files of the app's own, and a part that waits for its words
-  later takes the screen it is on away for a moment, with the focus.
+- Library: i18next with react-i18next. One namespace per file. Before anything is drawn, those
+  are loaded that the parts outside every screen need, such as the bar, the errors and the player
+  (`START_WORDS` in `src/app/i18n.ts`). A screen names the others it needs (`src/app/screens.ts`)
+  and is drawn once they are there: a part that waits for its words later takes the screen it is
+  on away for a moment, with the focus. A test compares both lists with what the code asks for.
   A file arrives with the first string it holds.
 - Language tags are BCP 47 (`pl`, `pt-BR`, `zh-CN`).
 - `en` is the source. Every other language falls back to `en` per key.

@@ -8,7 +8,6 @@ import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { coverUrl } from '../../api/images';
 import { useSettings } from '../../app/queries';
 import { PosterCard } from '../../components/PosterCard';
-import { ContextMenu } from '../../components/ui/ContextMenu';
 import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -36,7 +35,7 @@ function usePlayNext({ item }: Pick<EntryProps, 'item'>) {
 }
 
 /** Mounted while the menu is open. */
-function EntryMenu({ item, onScore, onRemove }: EntryProps) {
+export function EntryMenu({ item, onScore, onRemove }: EntryProps) {
   const { t } = useTranslation(['library', 'show', 'common']);
   const navigate = useNavigate();
   const show = { anilist: item.show.anilist_id };
@@ -82,25 +81,22 @@ function useProgress({ entry, show: { info }, new: fresh }: Named) {
   return { count, news: fresh ? t('new_episode') : undefined };
 }
 
-export function EntryCard(props: EntryProps) {
-  const { item } = props;
+export function EntryCard({ item }: Pick<EntryProps, 'item'>) {
   const navigate = useNavigate();
   const { count, news } = useProgress(item);
   const { anilist_id: id, info } = item.show;
   const total = info?.episodes_total;
 
   return (
-    <ContextMenu menu={<EntryMenu {...props} />}>
-      <PosterCard
-        title={item.title}
-        lang={titleLang(item.title)}
-        facts={news ? [count, news] : [count]}
-        image={info?.poster ? coverUrl(id, 'large') : undefined}
-        color={info?.cover_color ?? undefined}
-        progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
-        onClick={() => void navigate(showPath({ anilist: id }))}
-      />
-    </ContextMenu>
+    <PosterCard
+      title={item.title}
+      lang={titleLang(item.title)}
+      facts={news ? [count, news] : [count]}
+      image={info?.poster ? coverUrl(id, 'large') : undefined}
+      color={info?.cover_color ?? undefined}
+      progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
+      onClick={() => void navigate(showPath({ anilist: id }))}
+    />
   );
 }
 
@@ -141,19 +137,14 @@ export function EntryRow(props: EntryProps) {
     score === null ? undefined : new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(score / 10);
   const dates = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
   const date = (day: string | null) => (day === null ? undefined : dates.format(new Date(`${day}T00:00:00Z`)));
-  const menu = <EntryMenu {...props} />;
 
   return (
     <ListRow
       onClick={() => void navigate(showPath({ anilist: item.show.anilist_id }))}
-      wrap={(row) => (
-        <ContextMenu menu={menu}>
-          <Tooltip label={item.title}>{row}</Tooltip>
-        </ContextMenu>
-      )}
+      wrap={(row) => <Tooltip label={item.title}>{row}</Tooltip>}
       actions={
         <Menu trigger={<IconButton label={t('menu.open_menu', { title: item.title })} icon={<Ellipsis />} />}>
-          {menu}
+          <EntryMenu {...props} />
         </Menu>
       }
     >

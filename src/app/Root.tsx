@@ -14,6 +14,7 @@ import { useAppearance } from './useAppearance';
 import { useHeadingFocus } from './useHeadingFocus';
 import { useHostToasts } from './useHostToasts';
 import { useLanguage } from './useLanguage';
+import { useScreenPreload } from './useScreenPreload';
 import { useShortcuts } from './useShortcuts';
 import { useShowWindow } from './useShowWindow';
 import { useStartScreen } from './useStartScreen';
@@ -34,6 +35,7 @@ export function Root() {
   useSessionMirror();
   useShortcuts();
   useHeadingFocus();
+  useScreenPreload();
   useGamepad(
     settings.data?.['ui.controller_mode'],
     bootstrap.data?.steam_gaming_mode,

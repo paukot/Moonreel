@@ -57,7 +57,7 @@ Development packages, its `devDependencies`:
 
 | Package | Version | Role | Status | Note |
 |---|---|---|---|---|
-| `vite`, `@vitejs/plugin-react` | `^8.4`, `^6.4` | Build and dev server | Fixed | |
+| `vite`, `@vitejs/plugin-react` | `^8.4`, `^6.4` | Build and dev server | Fixed | Builds for Safari 16.4, which is what WebKitGTK 2.40 calls itself, the oldest one the packages run on. React, the router, Base UI and the other libraries that load at the start are files of their own |
 | `tailwindcss`, `@tailwindcss/vite` | `~4.3.5` | Styling | Fixed | Tokens come from the generated theme ([18](18-design-workflow.md#the-generated-theme)). No CSS-in-JS |
 | `vitest` | `^5.1` | Unit and component tests | Fixed | |
 | `jsdom` | `^31.3` | Test DOM | Fixed | |
@@ -203,13 +203,29 @@ Each is run once, after the last edit, for the areas the change touched.
 | Rust | `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then the affected tests; the whole workspace with `cargo nextest run --workspace --all-features` |
 | `src-tauri/` | Also `cargo nextest run -p moonreel-desktop`: without features, which `--all-features` cannot test ([15](15-testing.md#end-to-end)). `cargo clippy -p moonreel-desktop --all-targets --no-default-features -- -D warnings` after a change to the app's own update, the one thing that build leaves out |
 | Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
-| `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
+| `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check`, and `npm run build` with `npm run size:check` after it |
 | `scripts/e2e*` | `npm run e2e:build`. `npm run e2e` cannot start today ([15](15-testing.md#the-flows)) |
 | `src/locales/` | `npm run i18n:check` |
 | `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
 | `skills/` or `skills-lock.json` | `npm run skills:check` |
 | A dependency | `cargo deny check`, `npm run licenses:check`, `npm run notices` |
 | A new source file | `npm run spdx:check`: the licence line of [13](13-legal-and-distribution.md#licence) |
+
+### Limits on size
+
+`scripts/size-check.mjs` looks at `dist/` and fails when a file is over its limit
+([G85](17-decisions.md)). Sizes are uncompressed, since the app reads the files from its own
+binary: what counts is how much the web view has to parse.
+
+| File | Limit |
+|---|---|
+| The entry script, the one `index.html` names | 450 kB |
+| Any other script | 250 kB |
+| A style sheet | 100 kB |
+
+It also prints what the start loads in all, the libraries included. That number has no limit. A
+file that outgrows its own is split along what it holds, in `codeSplitting` of `vite.config.ts`
+or with an `import()`; the limit is not raised.
 
 ## Dependencies and the supply chain
 
@@ -310,9 +326,13 @@ Looked at again at the start of each stage of the [roadmap](16-roadmap.md):
 - `tauri-specta` 2.0 leaving release-candidate status (it would replace step 5 above).
 - `keyring` 5 (alpha on 2026-12-24).
 - `oxfmt` reaching 1.0 (it would replace Prettier and keep lint and format in one tool).
-- The React Compiler, once it is proven with this Vite and React plugin line.
+- The React Compiler, once its version without Babel is stable. The one built into
+  `@vitejs/plugin-react` 6.4 (`compiler: true`) is marked experimental; the stable one is a
+  Babel plugin, which would bring Babel and two more packages back into every build. It leaves out
+  components that use `@tanstack/react-virtual`, which are the lists it would help most.
 
-Last looked on 2026-12-26: Tauri 3 is at 3.0.0-alpha.7, `tauri-specta` 2 is still a release
+Last looked at the React Compiler on 2026-12-30, in the documentation only, and at the others
+on 2026-12-26: Tauri 3 is at 3.0.0-alpha.7, `tauri-specta` 2 is still a release
 candidate (rc.30), `keyring` 5 is still an alpha, `oxfmt` is at 0.84 and the React
 Compiler's Babel plugin has a 1.0.0. Nothing here changes a choice.
 

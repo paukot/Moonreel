@@ -31,7 +31,10 @@ const card = async (title: string, name?: string) => within(await list(name)).ge
 const tab = (name: RegExp) => screen.getByRole('tab', { name });
 const menu = async (title: string) => {
   fireEvent.contextMenu(await card(title));
-  return screen.findByRole('menu');
+  const opened = await screen.findByRole('menu');
+  // A key pressed earlier goes to the card.
+  await waitFor(() => expect(opened.contains(document.activeElement)).toBe(true));
+  return opened;
 };
 const sortBy = async (user: ReturnType<typeof userEvent.setup>, order: string) => {
   await user.click(screen.getByRole('button', { name: /^Sort:/ }));

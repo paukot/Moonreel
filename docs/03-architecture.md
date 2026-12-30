@@ -180,13 +180,22 @@ page installs no plugin package ([G44](17-decisions.md)).
 
 ## Frontend
 
-- **One route per screen**, in `src/app/router.tsx`, with a hash router that is created
+- **One route per screen**, listed in `src/app/screens.ts`, with a hash router that is created
   once in `main.tsx` ([G43](17-decisions.md)). The routes are the table in
   [02](02-screens-and-flows.md#routes). Route loaders and actions are not used.
+- **A screen is loaded when it is opened**, with the translation files that only it needs, and
+  the screen before it stays until both are there. Pointing at a link to a screen, or giving it
+  the focus, loads it ahead. Home is part of what loads at the start.
 - **Everything read from the host goes through TanStack Query**, and a query key mirrors
   its command. Nothing is retried by the page and nothing is refetched when the window
-  gets the focus: what changes is told by an event, which invalidates the queries. Nothing
-  is dropped from the cache, so that Back finds its list.
+  gets the focus: what changes is told by an event, which invalidates the queries. An event
+  that names a show invalidates that show and the lists it may be on, not every show. Nothing
+  is dropped from the cache, so that Back finds its list. How long an answer counts as new is
+  in `src/app/lifetimes.ts`, by kind of data, and follows what the host keeps
+  ([07](07-data-and-storage.md#caches-and-their-limits)).
+- **A long list has one tooltip and one context menu** for all its items
+  (`src/components/ListParts.tsx`), and the answer to "what is on this disk" is read once for
+  all cards.
 - **Zustand holds small interface state only**, one store per feature: the input mode,
   the mirror of the playback session, banners, scan progress, the connection state, what
   a rail or a library view was set to. Server data never lives in a store.

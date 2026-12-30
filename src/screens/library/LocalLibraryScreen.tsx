@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import type { LocalGroup } from '../../api/bindings/LocalGroup';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
 import { commands } from '../../api/commands';
+import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
 import { CARD } from '../../components/card';
 import { PosterGridSkeleton } from '../../components/PosterCard';
 import { ScreenHeading } from '../../components/ScreenHeading';
@@ -19,6 +20,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
+import { CardMenu } from '../../features/home/CardMenu';
 import { ShowItem } from '../../features/home/cards';
 import { play } from '../../features/player/play';
 import { cardFacts } from '../../features/show/facts';
@@ -267,13 +269,14 @@ export function LocalLibraryScreen() {
                   </Waiting>
                 ) : items.length > 0 ? (
                   <VirtualRows
-                    key={`${tab}-${sort}-${query}`}
+                    key={`${tab}-${sort}`}
                     label={t('title')}
                     items={items}
                     keyOf={(entry) => String(entry.anilist_id)}
                     rowHeight={CARD.height}
                     gap={CARD.gap}
                     cardWidth={CARD.width}
+                    menu={(entry) => <CardMenu show={entry.anilist_id} />}
                   >
                     {(entry) => (
                       <ShowItem
@@ -339,12 +342,13 @@ function UnmatchedRow({ group }: { group: LocalGroup }) {
   const files = useQuery({
     queryKey: ['local_group_files', group.id],
     queryFn: () => commands.local_group_files(group.id),
-    staleTime: 30_000,
+    staleTime: UNTIL_TOLD,
     enabled: editing,
   });
   const candidates = useQuery({
     queryKey: ['unmatched_search', group.id, debouncedSearch],
     queryFn: () => commands.catalog_search_metadata(debouncedSearch),
+    staleTime: ASKED_ANEW,
     enabled: editing && debouncedSearch.length > 0,
   });
 

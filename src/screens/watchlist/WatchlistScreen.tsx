@@ -32,7 +32,7 @@ import { LIST_STATUSES } from '../../features/show/facts';
 import { useNaming } from '../../features/show/named';
 import { catalogQuery } from '../../features/show/show';
 import { useShowActions } from '../../features/show/useShowActions';
-import { COLUMNS, EntryCard, EntryRow } from './entries';
+import { COLUMNS, EntryCard, EntryMenu, EntryRow } from './entries';
 
 const STATUSES = Object.keys(LIST_STATUSES) as LibraryStatus[];
 
@@ -188,6 +188,7 @@ export function WatchlistScreen() {
   }));
 
   const entryProps = (item: Named) => ({ item, onScore: ask('score', item), onRemove: ask('remove', item) });
+  const menu = (item: Named) => <EntryMenu {...entryProps(item)} />;
   const keyOf = (item: Named) => String(item.show.anilist_id);
 
   let shown;
@@ -242,13 +243,14 @@ export function WatchlistScreen() {
         label={t(LIST_STATUSES[tab])}
         items={entries}
         keyOf={keyOf}
+        menu={menu}
         cardWidth={CARD.width}
         rowHeight={CARD.height}
         gap={CARD.gap}
       >
         {(item) => (
           <div data-show={item.show.anilist_id}>
-            <EntryCard {...entryProps(item)} />
+            <EntryCard item={item} />
           </div>
         )}
       </VirtualRows>
@@ -267,7 +269,14 @@ export function WatchlistScreen() {
           </span>
           <span className="size-9 shrink-0 controller:size-12" />
         </div>
-        <VirtualRows key={`list-${tab}`} label={t(LIST_STATUSES[tab])} items={entries} keyOf={keyOf} rowHeight={44}>
+        <VirtualRows
+          key={`list-${tab}`}
+          label={t(LIST_STATUSES[tab])}
+          items={entries}
+          keyOf={keyOf}
+          menu={menu}
+          rowHeight={44}
+        >
           {(item) => (
             <div data-show={item.show.anilist_id}>
               <EntryRow {...entryProps(item)} />

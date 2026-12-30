@@ -9,6 +9,7 @@ import { Link, useLocation } from 'react-router';
 import { CARD, type CardSize } from './card';
 import { bringIntoView, CARD_MARGIN } from './intoView';
 import { ListSize } from './listSize';
+import { ListParts } from './ListParts';
 import { useRailStore } from './railStore';
 import { cn } from './ui/cn';
 import { IconButton } from './ui/IconButton';
@@ -26,6 +27,7 @@ export function Rail<T>({
   card = CARD,
   empty,
   frame,
+  menu,
   children,
 }: {
   id: string;
@@ -40,6 +42,8 @@ export function Rail<T>({
   empty?: string;
   /** Puts something around the row, such as a filter. */
   frame?: (row: ReactNode) => ReactNode;
+  /** The context menu of a card. */
+  menu?: (item: T) => ReactNode;
   children: (item: T) => ReactNode;
 }) {
   const { t } = useTranslation('a11y');
@@ -90,6 +94,14 @@ export function Rail<T>({
     }),
   });
 
+  const drawsRow = items.length > 0 || !empty;
+  // Asked of the row as it goes, so that nothing has to follow the scroll.
+  useLayoutEffect(() => {
+    const element = drawsRow && scroller.current;
+    if (!element) return;
+    return () => useRailStore.setState(({ left }) => ({ left: { ...left, [place]: element.scrollLeft } }));
+  }, [place, drawsRow]);
+
   const offset = virtualizer.scrollOffset ?? 0;
   const width = virtualizer.scrollRect?.width ?? 0;
   const before = offset > 1;
@@ -109,9 +121,6 @@ export function Rail<T>({
           before && 'mask-l-from-[calc(100%-(--spacing(6)))]',
           after && 'mask-r-from-[calc(100%-(--spacing(6)))]',
         )}
-        onScroll={({ currentTarget }) =>
-          useRailStore.setState(({ left }) => ({ left: { ...left, [place]: currentTarget.scrollLeft } }))
-        }
       >
         <div
           ref={list}
@@ -172,7 +181,13 @@ export function Rail<T>({
       )}
     </div>
   );
-  const body = items.length === 0 && empty ? <p className="text-text-secondary">{empty}</p> : row;
+  const body = !drawsRow ? (
+    <p className="text-text-secondary">{empty}</p>
+  ) : (
+    <ListParts items={items} keyOf={keyOf} menu={menu}>
+      {row}
+    </ListParts>
+  );
 
   return (
     // A title that leads somewhere is as tall as a target, and takes that from the room below it.

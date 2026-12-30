@@ -22,6 +22,8 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 - Chapters inside a file mark its intro, outro and recap on the seek bar without a connection.
   AniSkip is asked only for files that have none.
 - Settings has a page for updates, and the Players page chooses the default player.
+- The app starts with less to load: each page is loaded when you open it, or when you point at
+  its link. Long rows and grids do less work while you scroll.
 
 ### Fixed
 
