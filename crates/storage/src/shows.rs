@@ -643,7 +643,9 @@ impl Database {
                AND anilist_id NOT IN (SELECT anilist_id FROM library_entries)
                AND anilist_id NOT IN (SELECT anilist_id FROM watch_progress)
                AND anilist_id NOT IN (SELECT anilist_id FROM history_events)
-               AND anilist_id NOT IN (SELECT id FROM favourites WHERE kind = 'show')",
+               AND anilist_id NOT IN (SELECT id FROM favourites WHERE kind = 'show')
+               AND anilist_id NOT IN
+                 (SELECT anilist_id FROM local_files WHERE anilist_id IS NOT NULL)",
         )
         .bind(cutoff)
         .execute(self.writer()?)
@@ -651,15 +653,16 @@ impl Database {
         Ok(result.rows_affected())
     }
 
-    /// The shows the library names that AniList has not described yet: an import brings them in
-    /// with a title at most.
+    /// The shows the library or a file names that AniList has not described yet: an import brings
+    /// them in with a title at most.
     pub async fn shows_to_fetch(&self) -> Result<Vec<AnilistId>, StorageError> {
         let ids: Vec<u32> = sqlx::query_scalar(
             "SELECT anilist_id FROM
                (SELECT anilist_id FROM library_entries
                 UNION SELECT anilist_id FROM watch_progress
                 UNION SELECT anilist_id FROM history_events
-                UNION SELECT id FROM favourites WHERE kind = 'show')
+                UNION SELECT id FROM favourites WHERE kind = 'show'
+                UNION SELECT anilist_id FROM local_files WHERE anilist_id IS NOT NULL)
              WHERE anilist_id NOT IN (SELECT anilist_id FROM shows WHERE fetched_at > 0)
              ORDER BY anilist_id",
         )

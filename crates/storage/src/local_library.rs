@@ -429,6 +429,8 @@ impl Database {
                     manual, updated_at
              FROM local_groups
              WHERE match_status IN ('unmatched', 'needs_review')
+               AND EXISTS (SELECT 1 FROM local_files AS f
+                           WHERE f.group_id = local_groups.id AND NOT f.missing)
              ORDER BY updated_at DESC",
         )
         .fetch_all(self.reader())

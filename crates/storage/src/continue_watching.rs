@@ -393,8 +393,9 @@ fn following(last: &Row, rows: &[Row]) -> u32 {
         let number = number.to_string();
         rows.iter().any(|row| row.watched && row.episode == number)
     };
-    let mut number = last.episode_sort as u32 + 1;
-    while is_watched(number) {
+    // One that is no number sorts last, and nothing follows it.
+    let mut number = (last.episode_sort as u32).saturating_add(1);
+    while number < u32::MAX && is_watched(number) {
         number += 1;
     }
     number

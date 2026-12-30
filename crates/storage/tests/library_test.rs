@@ -1071,3 +1071,15 @@ async fn two_changes_within_a_second_can_be_told_apart() {
 
     assert_eq!(times, [50, 51, 51, 52]);
 }
+
+#[tokio::test]
+async fn nothing_follows_an_episode_that_is_no_number() {
+    let fixture = Fixture::new().await;
+    fixture.watch("special", ON, 10).await;
+    fixture
+        .run("INSERT OR IGNORE INTO shows (anilist_id) VALUES (7)")
+        .await;
+    fixture.airs(5, 1_000).await;
+    let shows = fixture.database.continue_watching(20, 100).await.unwrap();
+    assert!(shows.iter().all(|show| show.next.is_none()), "{shows:?}");
+}

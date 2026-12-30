@@ -702,7 +702,7 @@ A stored time that lies in the future counts as old: the clock was changed.
 | Cache | Kept in | Lifetime | Limit and removal |
 |---|---|---|---|
 | Fields of the show page | `shows` | 6 h for a `RELEASING` show, 7 days otherwise | Renewed when the show page is opened after that |
-| Shows nothing refers to | `shows` | 90 days since AniList last answered about the show, on the show page or in a list | At start, rows that the watchlist, positions, history and favourites do not name are deleted, flagged rows among them. Stubs stay |
+| Shows nothing refers to | `shows` | 90 days since AniList last answered about the show, on the show page or in a list | At start, rows that the watchlist, positions, history, favourites and local files do not name are deleted, flagged rows among them. Stubs stay |
 | Rows of Home that come from AniList | `catalog_answers`, `shows` | 1 h (trending, airing today), 6 h (the others). Out of date at once when the question is another one: a new season, a new day, other shows on the lists it is about | Like all of `catalog_answers`: at start, those fetched more than 90 days ago are deleted |
 | Filtered lists, schedules | `catalog_answers`, `shows` | 1 h | |
 | Genres and tags, studios, people, characters, a show's voices | `catalog_answers`, `shows` | 7 days | |
@@ -835,7 +835,7 @@ README.
 | Action | Removes | Stays |
 |---|---|---|
 | Clear image cache (`app_reset`, `image_cache`) | Every `images` row and its file | |
-| Clear metadata cache (`app_reset`, `metadata_cache`) | `shows` rows that the watchlist, positions and history do not name, whatever their age; `catalog_answers`; `skip_times` | Stubs, `episode_metadata`, pictures, recent searches, the local library, the tracker tables, the leftover tables of version 0.1 |
+| Clear metadata cache (`app_reset`, `metadata_cache`) | `shows` rows that the watchlist, positions, history, favourites and local files do not name, whatever their age; `catalog_answers`; `skip_times` | Stubs, `episode_metadata`, pictures, recent searches, the local library, the tracker tables, the leftover tables of version 0.1 |
 | Reset all settings (`settings_reset`) | Every key the page may set, those without a control among them | Internal keys, so the setup does not come back; the two keys only the host sets |
 | Delete all Moonreel data (`app_reset`, `everything`) | The data, cache and log folders, the window-state file and the configuration folder once empty, the players' sockets and their folder once empty | The user's media folders, files the user saved through a dialog, keychain entries, folders of another identifier, the program |
 

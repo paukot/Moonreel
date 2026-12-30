@@ -413,6 +413,15 @@ async fn the_files_on_disk_say_which_episodes_there_are() {
         .unwrap();
     assert_eq!(available.len(), 1);
     assert_eq!(available[&first].episode_count, 2);
+
+    // A file is a reason to keep what is known of its show, and to ask for it.
+    assert_eq!(database.shows_to_fetch().await.unwrap(), [first, film]);
+    for id in [first, film, SHOW] {
+        database.put_show(&show(id), 100).await.unwrap();
+    }
+    assert_eq!(database.prune_shows(500).await.unwrap(), 1);
+    assert!(database.show(first).await.unwrap().is_some());
+    assert_eq!(database.show(SHOW).await.unwrap(), None);
 }
 
 #[tokio::test]
