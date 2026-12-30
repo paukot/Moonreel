@@ -69,5 +69,9 @@
   "search.groups.makers": "Heading over the studios and people that a search found.",
   "search.groups.places": "Heading over pages of Moonreel and things it can do, such as \"Add folder\".",
   "search.all": "Goes to the page with every result.",
-  "search.person": "Under the name of a voice actor or a member of the staff."
+  "search.person": "Under the name of a voice actor or a member of the staff.",
+  "show.favourite": "Name of the heart, which is pressed or not.",
+  "show.recommendation.title": "In the menu of a show under \"More like this\": whether it was a good show to recommend there.",
+  "profile.here": "Below a number of AniList: the same number of this computer.",
+  "nav.notifications.related": "Below the title of a show that is new in AniList's database."
 }

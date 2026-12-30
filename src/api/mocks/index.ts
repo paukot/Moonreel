@@ -6,6 +6,7 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { BackendInfo } from '../bindings/BackendInfo';
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { Page } from '../bindings/Page';
+import type { TrackerAccount } from '../bindings/TrackerAccount';
 import type { CommandName } from '../commands.generated';
 import { metadataFixture } from './catalog';
 import { libraryMock } from './library';
@@ -51,6 +52,11 @@ export function installMocks(
       settings = { ...settings, [key]: value };
     },
   );
+  const accounts = (): TrackerAccount[] => {
+    const listed = all.trackers_status!({});
+    // Not from an answer that a scenario holds back or refuses.
+    return Array.isArray(listed) ? listed : [];
+  };
   const host = {
     app_bootstrap: (): Bootstrap => ({
       version: '0.0.0-mock',
@@ -62,6 +68,7 @@ export function installMocks(
       app_update: updates.update(),
       setup: setup.record(),
       unread_notifications: notifications.unread(),
+      accounts: storageScene.accounts ?? accounts(),
       ...storageScene,
     }),
     app_log: ({ level, message }) => {
@@ -92,7 +99,7 @@ export function installMocks(
     catalog_episode_metadata: () => [],
     ...libraryMock(() => settings),
     ...localLibraryMock(),
-    ...rowsMock(),
+    ...rowsMock(() => accounts().map(({ tracker }) => tracker)),
     ...notifications.commands,
     ...statsMock(),
     ...playerMock(player),

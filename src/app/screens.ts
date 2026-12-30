@@ -35,8 +35,8 @@ export const SHELL_SCREENS: readonly Screen[] = [
     words: ['schedule'],
     load: async () => (await import('../screens/schedule/ScheduleScreen')).ScheduleScreen,
   },
-  { path: '/show/:anilistId', words: [], load: showScreen },
-  { path: '/show/local/:localId', words: [], load: showScreen },
+  { path: '/show/:anilistId', words: ['library'], load: showScreen },
+  { path: '/show/local/:localId', words: ['library'], load: showScreen },
   {
     path: '/studio/:id',
     words: ['people', 'home'],
@@ -66,6 +66,11 @@ export const SHELL_SCREENS: readonly Screen[] = [
     path: '/stats',
     words: ['stats'],
     load: async () => (await import('../screens/stats/StatsScreen')).StatsScreen,
+  },
+  {
+    path: '/profile',
+    words: ['profile', 'home'],
+    load: async () => (await import('../screens/profile/ProfileScreen')).ProfileScreen,
   },
   {
     path: '/settings/:page?',

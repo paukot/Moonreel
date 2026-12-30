@@ -18,7 +18,9 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import { studioPath } from '../../features/catalog/people';
 import { browsePath } from '../../features/browse/filters';
 import { fileTags } from '../../features/local/files';
-import { FORMATS, genreName, SEASONS, SOURCES, STATUSES, titleLang } from '../../features/show/facts';
+import { ANILIST_LISTS, FORMATS, genreName, SEASONS, SOURCES, STATUSES, titleLang } from '../../features/show/facts';
+import { Following } from './Following';
+import { Part } from './Part';
 
 export function Details({ info, files }: { info: ShowInfo; files: readonly LocalMediaFile[] }) {
   const { t, i18n } = useTranslation(['show', 'common']);
@@ -59,7 +61,7 @@ export function Details({ info, files }: { info: ShowInfo; files: readonly Local
               <Part title={t('on_lists')}>
                 <Bars>
                   {statuses.map(({ status, amount }) => {
-                    const name = LISTS[status as keyof typeof LISTS];
+                    const name = ANILIST_LISTS[status as keyof typeof ANILIST_LISTS];
                     return (
                       name && (
                         <StatBar
@@ -77,6 +79,7 @@ export function Details({ info, files }: { info: ShowInfo; files: readonly Local
             )}
           </div>
         )}
+        <Following show={info.anilist_id} />
         {info.tags.length > 0 && <Tags tags={info.tags} />}
         {info.external_links.length > 0 && (
           <Part title={t('links')}>
@@ -94,27 +97,6 @@ export function Details({ info, files }: { info: ShowInfo; files: readonly Local
         )}
       </div>
     </div>
-  );
-}
-
-// AniList's words for its lists, beside ours for the same ones.
-const LISTS = {
-  CURRENT: 'common:list_status.watching',
-  PLANNING: 'common:list_status.planning',
-  COMPLETED: 'common:list_status.completed',
-  PAUSED: 'common:list_status.paused',
-  DROPPED: 'common:list_status.dropped',
-} as const;
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-title">
-        {title}
-      </h2>
-      {children}
-    </section>
   );
 }
 

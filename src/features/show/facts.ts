@@ -32,6 +32,16 @@ export const LIST_STATUSES = {
 } as const satisfies Record<LibraryStatus, string>;
 
 // AniList's words, in the order a choice of them is offered.
+/** AniList's words for the same lists. */
+export const ANILIST_LISTS = {
+  CURRENT: LIST_STATUSES.watching,
+  PLANNING: LIST_STATUSES.planning,
+  COMPLETED: LIST_STATUSES.completed,
+  REPEATING: LIST_STATUSES.rewatching,
+  PAUSED: LIST_STATUSES.paused,
+  DROPPED: LIST_STATUSES.dropped,
+} as const;
+
 export const FORMATS = {
   TV: 'show:format.tv',
   MOVIE: 'show:format.movie',

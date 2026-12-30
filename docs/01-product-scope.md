@@ -83,7 +83,7 @@ the older row goes and its number stays unused.
 | F-DISC-3 | built | Browse: one catalogue of AniList with badges for what is on disk, and filters for genres, tags, year, season, format, status, score, episodes, duration, source, country, what is on disk and what is on the list. Back finds the same results at the same place |
 | F-DISC-4 | built | Search from anywhere, with results while typing: on disk, on the list, on AniList, studios and people, pages of the app |
 | F-DISC-5 | built | A calendar of the week with times, countdowns and marks for what is on the list and on disk |
-| F-DISC-6 | planned | Pages for studios, staff and characters, with their works and what of them is on disk |
+| F-DISC-6 | built | Pages for studios, staff and characters, with their works and what of them is on disk |
 
 ### Cards
 
@@ -118,10 +118,10 @@ the older row goes and its number stays unused.
 | F-SHOW-4 | built | Extras and bonus files that were found on disk |
 | F-SHOW-5 | built | "Wrong show?": another match for a folder that is linked |
 | F-SHOW-6 | built | Characters with their voice actors, staff, and "More like this" |
-| F-SHOW-7 | planned | A title page with tabs: episodes, more like this, details, cast and staff, related, reviews, extras. The open tab is kept when the page is left |
-| F-SHOW-8 | planned | A switcher between the seasons of a franchise, above the episodes and beside the player |
-| F-SHOW-9 | planned | Rankings, how scores and statuses are spread, external links, and the summaries of five reviews that open on AniList |
-| F-SHOW-10 | planned | The trailer, opened in the browser |
+| F-SHOW-7 | built | A title page with tabs: episodes, more like this, details, cast and staff, related, reviews, extras. The open tab is kept when the page is left |
+| F-SHOW-8 | built | A switcher between the seasons of a franchise, above the episodes and beside the player |
+| F-SHOW-9 | built | Rankings, how scores and statuses are spread, external links, and the summaries of five reviews that open on AniList |
+| F-SHOW-10 | built | The trailer, opened in the browser |
 
 ### Playback
 
@@ -173,10 +173,10 @@ settings.
 | F-TRK-4 | built | Sign-in with one click and the browser, an own client ID still possible, and a summary before the first sync |
 | F-TRK-5 | built | The full entry on both sides: dates, rewatches, private flag, priority, tags and custom lists, and notes if turned on |
 | F-TRK-6 | built | Scores in the format of the account: 100 points, 10 with a decimal, 10, stars or faces |
-| F-TRK-7 | planned | A profile page with the avatar, and AniList's statistics beside the local ones |
-| F-TRK-8 | planned | Favourites: shows, characters, staff and studios |
-| F-TRK-9 | planned | "Recommended for you", and a vote on recommendations |
-| F-TRK-10 | planned | What the people the user follows made of a show, and AniList's notifications |
+| F-TRK-7 | built | A profile page with the avatar, and AniList's statistics beside the local ones |
+| F-TRK-8 | built | Favourites: shows, characters, staff and studios |
+| F-TRK-9 | built | "Recommended for you", and a vote on recommendations |
+| F-TRK-10 | built | What the people the user follows made of a show, and AniList's notifications |
 | F-TRK-11 | planned | An activity feed with likes, read when it is opened and never polled |
 | F-TRK-12 | planned | MyAnimeList's statistics, suggestions, score, rank and popularity |
 

@@ -21,6 +21,7 @@ import { useSyncNow } from '../../features/trackers/useSyncNow';
 import { NotOnTracker } from './NotOnTracker';
 import { SelectRow, SliderRow, SwitchRow } from './rows';
 import { SyncConflict } from './SyncConflict';
+import { TitlesOffer } from './TitlesOffer';
 import { SyncState } from './SyncState';
 
 const SERVICES = [
@@ -182,7 +183,10 @@ function TrackerCard({
         {(!connected || ends) && <SignIn tracker={kind} service={serviceName} ownClient />}
         {account &&
           (connected && account.last_synced_at === null ? (
-            <FirstSync tracker={kind} service={serviceName} />
+            <>
+              {account.title_language && <TitlesOffer theirs={account.title_language} service={serviceName} />}
+              <FirstSync tracker={kind} service={serviceName} />
+            </>
           ) : (
             <SyncState account={account} service={serviceName} />
           ))}

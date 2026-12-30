@@ -138,18 +138,20 @@ first: it is meant for rows that are not in view yet.
 
 | Name | Shows | From | Out of date after |
 |---|---|---|---|
-| `continue` | Continue watching | This computer | Never: worked out each time, like the five below |
+| `continue` | Continue watching | This computer | Never: worked out each time, like the six below |
 | `up_next` | On the Watching list, not in `continue`, with the next episode on disk | This computer | |
 | `new_on_disk` | With the file that was added last first, 20 | This computer | |
 | `collection:<name>` | That collection of the user's, the one added last first | This computer | |
 | `ready_to_start` | Planned, nothing watched, and on disk | This computer | |
 | `rewatch` | Completed and not watched for 90 days, the best scored first, 20 | This computer | |
+| `favourites`, `favourites_on_disk` | The favourite shows of the AniList account, all or those on disk | This computer | |
 | `trending`, `top10` | `sort: TRENDING_DESC`, 20; the first ten of these | AniList | 1 h |
 | `season` | `season:`, `seasonYear:`, `sort: POPULARITY_DESC`, 50 | AniList | 6 h, or a new season |
 | `upcoming` | The same of the next season, 20 | AniList | 6 h, or a new season |
 | `popular` | `sort: POPULARITY_DESC`, 20 | AniList | 6 h |
 | `genre:<name>` | `genre:`, `sort: TRENDING_DESC`, 20 | AniList | 6 h |
 | `because:<AniList ID>` | `recommendations` of that show, 20, without those on a list other than Planning | AniList | 6 h |
+| `recommended` | `recommendations` of the finished shows with the highest scores (the best eight), without those on a list. Home has it only with an AniList account | AniList | 6 h, or other shows with the highest scores |
 | `airing_today` | `airingSchedules` of the user's day for the shows on Watching and Planning (`mediaId_in`) | AniList | 1 h, a new day, or another show on these lists |
 | `franchise_next` | The sequels (`relations`, `SEQUEL`) of the 50 completed shows changed last, that are out and on no list other than Planning | AniList | 6 h, or another completed show |
 
@@ -158,7 +160,7 @@ first: it is meant for rows that are not in view yet.
 - `airing_today` and `franchise_next` ask nothing while the lists they are about are empty.
 - `catalog_taste` says which shows `because:` can be of (the two an episode was watched of
   last), which genres `genre:` can be of (the three watched most), and which collections have a
-  show.
+  show, and which trackers have an account.
 
 ### Filters
 
@@ -483,8 +485,8 @@ stores them.
 #### AniList
 
 - `POST https://graphql.anilist.co` with `Authorization: Bearer <token>`.
-- Who: `Viewer { id name mediaListOptions { scoreFormat animeList { customLists } } }`. The options
-  are asked for with every list too.
+- Who: `Viewer { id name avatar { large } options { titleLanguage } unreadNotificationCount
+  mediaListOptions { scoreFormat animeList { customLists } } }`. It is asked for with every list too.
 - List: `MediaListCollection(userId:, type: ANIME) { lists { entries { id mediaId status
   progress score(format: POINT_100) repeat startedAt completedAt notes private
   hiddenFromStatusLists priority customLists advancedScores updatedAt media { idMal } } } }`, in one
@@ -612,6 +614,9 @@ only here, only there, the same and different, and how many entries have no show
   a link yet: what one side lacks it gets, the higher progress counts, and what cannot be told is
   a conflict.
 - **"Not now"** leaves both lists alone. The page keeps the offer.
+
+Where the account shows titles in another language than Moonreel, the page offers to take that over.
+Scores follow the account by themselves.
 
 Until then the account has no `last_synced_at`: no sync runs by itself, and no change here is
 queued for it.
@@ -759,6 +764,30 @@ after the same wait.
 
 The page asks for it with a checkbox that begins empty.
 
+### The AniList account
+
+What an account holds beside its list (`crates/trackers/src/account.rs`). Without one no control of
+these is there and nothing is asked. MyAnimeList's API has none of it.
+
+| Command | Asks AniList for | Asked |
+|---|---|---|
+| `trackers_profile` | `Viewer { bannerImage createdAt siteUrl statistics { anime } }` | When the page opens, at most once an hour |
+| `trackers_favourites` | Nothing: the copy in `favourites`. It is renewed by `Viewer { favourites }` | After a sync, after a sign-in and when the profile opens, at most once an hour |
+| `trackers_set_favourite` | `isFavourite` of the thing, then `ToggleFavourite` if that is not what is wanted | On a press |
+| `trackers_show` | `Page { mediaList(mediaId:, isFollowing: true) }`, and `userRating` of the show's recommendations | When the details or a card's menu under "More like this" open, at most once an hour |
+| `trackers_recommend` | `SaveRecommendation(mediaId:, mediaRecommendationId:, rating:)` | On a press |
+| `trackers_notifications` | `Page(perPage: 30) { notifications(resetNotificationCount: true, type_in:) }` | When the bell opens, and only then |
+
+- **AniList's token has no scopes:** it can do whatever the account can. Beside the list, the two
+  mutations above are all that is ever sent.
+- AniList can only turn a favourite round. What is known here may be old, so it is asked first how it
+  stands there.
+- The picture of the account and the number of unread notifications come with the lists that a sync
+  reads anyway. Nothing is polled for them.
+- What AniList marks as adult is left out here too, and `displayAdultContent` of the account is not
+  read.
+- All of it goes through the one [rate limit](#rate-limit).
+
 ### Tracker errors
 
 A failed command of this section answers with one of these
@@ -784,7 +813,6 @@ should be taken from an older text as a fact.
 | Missing | Today |
 |---|---|
 | Registered clients | The code is there, the IDs are empty ([Client identifiers](#client-identifiers)). Every user enters an ID of their own |
-| Favourites, and what else an account holds beside its list | Not read and not written |
 
 Also missing:
 

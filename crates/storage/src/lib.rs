@@ -11,6 +11,7 @@ mod delete_all;
 mod diagnostics;
 mod error;
 mod export;
+mod favourites;
 mod identity;
 mod images;
 mod import;
@@ -39,6 +40,7 @@ pub use delete_all::DeleteAll;
 pub use diagnostics::PrivateWords;
 pub use error::StorageError;
 pub use export::{FileEntry, FileHidden, FileProgress, FileShow, FileSitting, LibraryFile};
+pub use favourites::{Favourite, FavouriteKind};
 pub use identity::Word;
 pub use images::CachedImage;
 pub use import::ImportSummary;
@@ -67,8 +69,8 @@ pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};
 pub use stats::{DayWatched, ScoreShare, ShowWatched, StatsRange, TimeShare, WatchStats};
 pub use trackers::{
-    EntryDetails, ScoreFormat, SyncConflictKind, SyncConflictRow, TrackerAccount,
-    TrackerAccountStatus, TrackerKind, TrackerLink,
+    AccountLook, EntryDetails, ScoreFormat, SyncConflictKind, SyncConflictRow, TrackerAccount,
+    TrackerAccountStatus, TrackerKind, TrackerLink, account_answers,
 };
 
 #[cfg(test)]

@@ -177,6 +177,9 @@ fn every_change_of_the_library_is_queued_for_a_connected_tracker() {
         created_at: 1,
         signed_in_until: None,
         score_format: None,
+        avatar_url: None,
+        title_language: None,
+        unread: 0,
     };
     let database = state.database().unwrap();
     block_on(database.tracker_account_upsert(&account)).unwrap();

@@ -3,7 +3,9 @@
 //! Optional two-way anime list synchronization with AniList and MyAnimeList
 //! (docs/08-metadata-and-trackers.md, Trackers).
 
+pub mod account;
 pub mod anilist;
+mod anilist_account;
 pub mod identifiers;
 mod line;
 pub mod loopback;
@@ -22,7 +24,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, MalId};
-use moonreel_storage::{EntryDetails, LibraryStatus, ScoreFormat, TrackerAccount, TrackerKind};
+use moonreel_storage::{AccountLook, EntryDetails, LibraryStatus, TrackerAccount, TrackerKind};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -162,7 +164,7 @@ pub struct RemoteList {
 /// How the user has set up their list on a tracker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListOptions {
-    pub score_format: Option<ScoreFormat>,
+    pub look: AccountLook,
     pub custom_lists: Vec<String>,
 }
 

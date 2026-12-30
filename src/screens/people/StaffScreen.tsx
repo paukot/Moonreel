@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Tabs } from '../../components/ui/Tabs';
 import { ON_ANILIST, useWorks, worksOf } from '../../features/catalog/people';
+import { FavouriteButton } from '../../features/trackers/FavouriteButton';
 import { PersonHead } from './PersonHead';
 import { SortSwitch, WorksGrid, WorksPage } from './Works';
 import { useChoices } from './useChoices';
@@ -38,7 +39,14 @@ function Staff({ id }: { id: number }) {
 
   return (
     <WorksPage asked={asked} of={`staff-${id}`}>
-      {pages[0] && <PersonHead person={pages[0].person} facts={pages[0].occupations} page={ON_ANILIST.staff(id)} />}
+      {pages[0] && (
+        <PersonHead
+          person={pages[0].person}
+          facts={pages[0].occupations}
+          page={ON_ANILIST.staff(id)}
+          actions={<FavouriteButton kind="staff" id={id} />}
+        />
+      )}
       <div className="flex flex-col gap-4">
         <SortSwitch sort={sort} onSort={setSort} />
         {parts.length > 1 ? (

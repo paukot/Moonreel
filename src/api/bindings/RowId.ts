@@ -4,4 +4,4 @@
  * The name of a row, on the page `trending`, `because:1535`, `genre:Drama` or
  * `collection:Rainy days`.
  */
-export type RowId = "continue" | "up_next" | "new_on_disk" | "ready_to_start" | "rewatch" | "trending" | "top10" | "season" | "popular" | "upcoming" | "airing_today" | "franchise_next" | `because:${number}` | `genre:${string}` | `collection:${string}`;
+export type RowId = "continue" | "up_next" | "new_on_disk" | "ready_to_start" | "rewatch" | "trending" | "top10" | "season" | "popular" | "upcoming" | "airing_today" | "franchise_next" | "recommended" | "favourites" | "favourites_on_disk" | `because:${number}` | `genre:${string}` | `collection:${string}`;

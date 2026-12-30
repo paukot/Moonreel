@@ -84,6 +84,8 @@ pub enum SyncStep {
     },
     /// Something else waits to be sent now, or has failed.
     Queue,
+    /// The favourites of the account were read again.
+    Favourites,
 }
 
 /// A show needs the user.

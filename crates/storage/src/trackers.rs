@@ -11,6 +11,7 @@ use serde_json::json;
 use sqlx::Row;
 use ts_rs::TS;
 
+use crate::settings::TitleLanguage;
 use crate::{Database, StorageError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -128,6 +129,20 @@ pub struct TrackerAccount {
     pub signed_in_until: Option<i64>,
     /// None until it was asked for.
     pub score_format: Option<ScoreFormat>,
+    pub avatar_url: Option<String>,
+    /// The language it shows titles in.
+    pub title_language: Option<TitleLanguage>,
+    /// How many notifications wait there.
+    pub unread: u32,
+}
+
+/// What a list says of the account it is of, beside its entries.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AccountLook {
+    pub score_format: Option<ScoreFormat>,
+    pub avatar_url: Option<String>,
+    pub title_language: Option<TitleLanguage>,
+    pub unread: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -213,8 +228,8 @@ impl Database {
         sqlx::query(
             "INSERT INTO tracker_accounts
                 (tracker, username, user_id, client_id, status, last_synced_at, created_at,
-                 signed_in_until, score_format)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 signed_in_until, score_format, avatar_url, title_language, unread)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(tracker) DO UPDATE SET
                 username = excluded.username,
                 user_id = excluded.user_id,
@@ -222,7 +237,10 @@ impl Database {
                 status = excluded.status,
                 last_synced_at = coalesce(excluded.last_synced_at, last_synced_at),
                 signed_in_until = excluded.signed_in_until,
-                score_format = excluded.score_format",
+                score_format = excluded.score_format,
+                avatar_url = excluded.avatar_url,
+                title_language = excluded.title_language,
+                unread = excluded.unread",
         )
         .bind(account.tracker.as_str())
         .bind(&account.username)
@@ -233,18 +251,39 @@ impl Database {
         .bind(account.created_at)
         .bind(account.signed_in_until)
         .bind(account.score_format)
+        .bind(&account.avatar_url)
+        .bind(account.title_language.map(name_of))
+        .bind(account.unread)
         .execute(self.writer()?)
         .await?;
         Ok(())
     }
 
-    pub async fn tracker_account_set_score_format(
+    /// Keeps what was said of the account. What was not said stays as it is.
+    pub async fn tracker_account_describe(
         &self,
         tracker: TrackerKind,
-        format: ScoreFormat,
+        look: &AccountLook,
     ) -> Result<(), StorageError> {
-        sqlx::query("UPDATE tracker_accounts SET score_format = ? WHERE tracker = ?")
-            .bind(format)
+        sqlx::query(
+            "UPDATE tracker_accounts SET
+               score_format = coalesce(?, score_format), avatar_url = coalesce(?, avatar_url),
+               title_language = coalesce(?, title_language), unread = ?
+             WHERE tracker = ?",
+        )
+        .bind(look.score_format)
+        .bind(&look.avatar_url)
+        .bind(look.title_language.map(name_of))
+        .bind(look.unread)
+        .bind(tracker.as_str())
+        .execute(self.writer()?)
+        .await?;
+        Ok(())
+    }
+
+    /// The notifications there were read.
+    pub async fn tracker_account_has_read(&self, tracker: TrackerKind) -> Result<(), StorageError> {
+        sqlx::query("UPDATE tracker_accounts SET unread = 0 WHERE tracker = ?")
             .bind(tracker.as_str())
             .execute(self.writer()?)
             .await?;
@@ -290,10 +329,17 @@ impl Database {
                 .execute(&mut *transaction)
                 .await?;
         }
+        sqlx::query("DELETE FROM catalog_answers WHERE key GLOB ? || '*'")
+            .bind(account_answers(tracker))
+            .execute(&mut *transaction)
+            .await?;
         if tracker == TrackerKind::Anilist {
-            sqlx::query("UPDATE collections SET on_anilist = 0")
-                .execute(&mut *transaction)
-                .await?;
+            for sql in [
+                "UPDATE collections SET on_anilist = 0",
+                "DELETE FROM favourites",
+            ] {
+                sqlx::query(sql).execute(&mut *transaction).await?;
+            }
         }
         transaction.commit().await?;
         Ok(())
@@ -466,6 +512,25 @@ impl Database {
     }
 }
 
+const LANGUAGES: [TitleLanguage; 3] = [
+    TitleLanguage::English,
+    TitleLanguage::Romaji,
+    TitleLanguage::Native,
+];
+
+fn name_of(language: TitleLanguage) -> &'static str {
+    match language {
+        TitleLanguage::English => "english",
+        TitleLanguage::Romaji => "romaji",
+        TitleLanguage::Native => "native",
+    }
+}
+
+/// What the keys of the answers begin with that are about an account. They go with it.
+pub fn account_answers(tracker: TrackerKind) -> String {
+    format!("account:{}:", tracker.as_str())
+}
+
 fn row_to_account(row: sqlx::sqlite::SqliteRow) -> Result<TrackerAccount, StorageError> {
     Ok(TrackerAccount {
         tracker: TrackerKind::parse(&row.try_get::<String, _>("tracker")?)?,
@@ -477,6 +542,11 @@ fn row_to_account(row: sqlx::sqlite::SqliteRow) -> Result<TrackerAccount, Storag
         created_at: row.try_get("created_at")?,
         signed_in_until: row.try_get("signed_in_until")?,
         score_format: row.try_get("score_format")?,
+        avatar_url: row.try_get("avatar_url")?,
+        title_language: row
+            .try_get::<Option<String>, _>("title_language")?
+            .and_then(|name| LANGUAGES.into_iter().find(|one| name_of(*one) == name)),
+        unread: row.try_get("unread")?,
     })
 }
 

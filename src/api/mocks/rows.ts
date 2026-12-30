@@ -18,6 +18,7 @@ import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { StaffPage } from '../bindings/StaffPage';
 import type { StudioPage } from '../bindings/StudioPage';
+import type { TrackerKind } from '../bindings/TrackerKind';
 import type { Voice } from '../bindings/Voice';
 import type { VoicedCharacter } from '../bindings/VoicedCharacter';
 import { continueFixture, homeShowFixture, listingsFixture } from './catalog';
@@ -105,6 +106,12 @@ function rowOf(id: RowId): { shows: ShowCard[]; asked: boolean } {
       return { shows: listing('season'), asked: true };
     case 'popular':
       return { shows: cards(1, 31, 34, 35, 32, 49, 50), asked: true };
+    case 'recommended':
+      return { shows: cards(36, 37, 47, 48, 49), asked: true };
+    case 'favourites':
+      return { shows: cards(1, 34), asked: true };
+    case 'favourites_on_disk':
+      return { shows: cards(1), asked: false };
     case 'upcoming':
       return { shows: cards(3, 27, 28), asked: true };
     case 'airing_today':
@@ -279,11 +286,12 @@ export const characterFixture = (id: number): CharacterPage => ({
   shows: cards(1, 3),
 });
 
-export const rowsMock = () => ({
+export const rowsMock = (trackers: () => TrackerKind[]) => ({
   catalog_taste: (): CatalogTaste => ({
     because: [homeShowFixture(1)],
     genres: ['Drama', 'Mystery', 'Fantasy'],
     collections: ['Rainy days'],
+    trackers: trackers(),
   }),
   catalog_schedule: ({ from, to }: Record<string, unknown>) => scheduleFixture(Number(from), Number(to)),
   catalog_filters: () => filtersFixture,

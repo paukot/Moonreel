@@ -14,7 +14,9 @@ export const ROW_NAMES = {
   top10: 'home:rows.top10',
   airing_today: 'home:rows.airing_today',
   because: 'home:rows.because_any',
+  recommended: 'home:rows.recommended',
   ready_to_start: 'home:rows.ready_to_start',
+  favourites_on_disk: 'home:rows.favourites_on_disk',
   season: 'home:rows.season',
   genres: 'home:rows.genres',
   franchise_next: 'home:rows.franchise_next',
@@ -35,14 +37,19 @@ export function arranged(places: readonly HomeRowPlace[]): HomeRowPlace[] {
 /** How many rows are asked for with what the billboard needs. */
 const LEADING = 3;
 
-/** Rows of which there are as many as the user's taste and collections make. The host says which there are (`catalog_taste`). */
-const ofTaste = (row: HomeRow) => row === 'because' || row === 'genres' || row === 'collections';
+/** Rows that come from an AniList account. */
+export const NEEDS_ANILIST: readonly HomeRow[] = ['recommended', 'favourites_on_disk'];
+
+/** Rows of which there are as many as the user's taste, collections and account make. The host says which there are (`catalog_taste`). */
+const ofTaste = (row: HomeRow) =>
+  row === 'because' || row === 'genres' || row === 'collections' || NEEDS_ANILIST.includes(row);
 
 /** What the host calls a row. Nothing for one that its taste has to name and has not. */
 export function idsOf(row: HomeRow, taste: CatalogTaste | undefined): RowId[] {
   if (row === 'because') return (taste?.because ?? []).map((show) => `because:${show.anilist_id}` as const);
   if (row === 'genres') return (taste?.genres ?? []).map((genre) => `genre:${genre}` as const);
   if (row === 'collections') return (taste?.collections ?? []).map((name) => `collection:${name}` as const);
+  if (NEEDS_ANILIST.includes(row) && !taste?.trackers.includes('anilist')) return [];
   return [row];
 }
 

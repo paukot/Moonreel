@@ -231,17 +231,9 @@ impl Syncing<'_> {
 
     /// Keeps what a list says about the account beside its entries.
     async fn take_options(&self, list: RemoteList) -> Result<Vec<RemoteEntry>, TrackerError> {
-        if let Some(ListOptions {
-            score_format,
-            custom_lists,
-        }) = list.options
-        {
+        if let Some(ListOptions { look, custom_lists }) = list.options {
             let tracker = self.account.tracker;
-            if let Some(format) = score_format {
-                self.db
-                    .tracker_account_set_score_format(tracker, format)
-                    .await?;
-            }
+            self.db.tracker_account_describe(tracker, &look).await?;
             let now = (self.now)();
             self.db.collections_on_anilist(&custom_lists, now).await?;
         }

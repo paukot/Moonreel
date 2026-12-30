@@ -5,7 +5,9 @@
 
 use moonreel_catalog::HomeShow;
 use moonreel_common::error::CommandError;
-use moonreel_storage::{SyncConflictRow, TrackerAccount, TrackerKind};
+use moonreel_common::ids::AnilistId;
+use moonreel_storage::{Favourite, FavouriteKind, SyncConflictRow, TrackerAccount, TrackerKind};
+use moonreel_trackers::account::{AnilistNotice, AnilistProfile, ShowOnAnilist, Vote};
 use moonreel_trackers::{
     ConflictChoice, ListComparison, LoginStart, SyncReport, anilist, loopback, mal,
 };
@@ -201,4 +203,75 @@ pub async fn trackers_conflict_resolve(
         Ok(service.resolve(conflict_id, choice).await?)
     })
     .await
+}
+
+/// The AniList account with its numbers, as of the last hour.
+#[tauri::command]
+pub async fn trackers_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AnilistProfile, CommandError> {
+    guarded(async {
+        crate::trackers::refresh_favourites(&app);
+        Ok(state.trackers()?.anilist.profile().await?)
+    })
+    .await
+}
+
+/// The copy of the favourites that is kept here. Asks nobody.
+#[tauri::command]
+pub async fn trackers_favourites(
+    state: State<'_, AppState>,
+) -> Result<Vec<Favourite>, CommandError> {
+    guarded(async { Ok(state.database()?.favourites().await?) }).await
+}
+
+#[tauri::command]
+pub async fn trackers_set_favourite(
+    state: State<'_, AppState>,
+    kind: FavouriteKind,
+    id: u32,
+    on: bool,
+) -> Result<(), CommandError> {
+    guarded(async {
+        state
+            .trackers()?
+            .anilist
+            .set_favourite(kind, id, on)
+            .await?;
+        state.catalog()?.shows_added();
+        Ok(())
+    })
+    .await
+}
+
+/// What the account has to do with one show.
+#[tauri::command]
+pub async fn trackers_show(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<ShowOnAnilist, CommandError> {
+    guarded(async { Ok(state.trackers()?.anilist.show(anilist_id).await?) }).await
+}
+
+#[tauri::command]
+pub async fn trackers_recommend(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+    recommended: AnilistId,
+    vote: Vote,
+) -> Result<(), CommandError> {
+    guarded(async {
+        let account = &state.trackers()?.anilist;
+        Ok(account.recommend(anilist_id, recommended, vote).await?)
+    })
+    .await
+}
+
+/// AniList's own notifications, which count as read there from then on.
+#[tauri::command]
+pub async fn trackers_notifications(
+    state: State<'_, AppState>,
+) -> Result<Vec<AnilistNotice>, CommandError> {
+    guarded(async { Ok(state.trackers()?.anilist.notifications().await?) }).await
 }

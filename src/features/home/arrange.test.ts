@@ -8,6 +8,7 @@ const taste: CatalogTaste = {
   because: [homeShowFixture(1), homeShowFixture(2)],
   genres: ['Drama'],
   collections: ['Rainy days'],
+  trackers: [],
 };
 const names = (places: ReturnType<typeof arranged>) => places.map(({ row }) => row);
 
@@ -45,6 +46,13 @@ it('asks first for what the page begins with, whatever the order', () => {
   });
   // The billboard needs the two, also where the page does not have them as rows.
   expect(groups(['popular'], undefined)).toEqual({ first: ['continue', 'season', 'popular'], rest: [] });
+});
+
+it('has the rows of an AniList account only with one', () => {
+  const rows = ['recommended', 'popular', 'favourites_on_disk'] as const;
+
+  expect(groups(rows, { ...taste, trackers: ['mal'] }).rest).toEqual(['popular']);
+  expect(groups(rows, { ...taste, trackers: ['anilist'] }).rest).toEqual(rows);
 });
 
 it('has the same first group before and after it is known what was watched', () => {

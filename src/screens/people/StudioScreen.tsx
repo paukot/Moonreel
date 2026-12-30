@@ -6,6 +6,7 @@ import { useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { browsePath } from '../../features/browse/filters';
 import { ON_ANILIST, useWorks } from '../../features/catalog/people';
+import { FavouriteButton } from '../../features/trackers/FavouriteButton';
 import { Head } from './PersonHead';
 import { SortSwitch, WorksGrid, WorksPage } from './Works';
 import { useChoices } from './useChoices';
@@ -28,12 +29,15 @@ function Studio({ id }: { id: number }) {
           name={studio.name}
           page={ON_ANILIST.studio(id)}
           actions={
-            <Button
-              icon={<ListFilter />}
-              onClick={() => void navigate(browsePath({ studio: { id, name: studio.name } }))}
-            >
-              {t('filter')}
-            </Button>
+            <>
+              <Button
+                icon={<ListFilter />}
+                onClick={() => void navigate(browsePath({ studio: { id, name: studio.name } }))}
+              >
+                {t('filter')}
+              </Button>
+              <FavouriteButton kind="studio" id={id} />
+            </>
           }
         >
           <p className="text-text-secondary">{studio.animation ? t('studio') : t('producer')}</p>

@@ -346,3 +346,40 @@ async fn the_users_taste_names_what_rows_can_be_of() {
     assert_eq!(rows[0].shows[0].show.anilist_id, AnilistId(1));
     assert_eq!(rows[0].fetched_at, None);
 }
+
+#[tokio::test]
+async fn what_is_recommended_beside_the_best_finished_shows_is_new_to_the_user() {
+    let world = World::new().await;
+    for (id, score) in [(1, 90), (2, 70)] {
+        put(&world, id, LibraryStatus::Completed).await;
+        let scored = LibraryPatch {
+            score: Some(Some(score)),
+            ..LibraryPatch::default()
+        };
+        let database = &world.database;
+        let changed = database.change_library_entry(AnilistId(id), &scored, unix_now());
+        changed.await.unwrap();
+    }
+    put(&world, 12, LibraryStatus::Planning).await;
+    let beside = |of: &[(u32, i64)]| {
+        let nodes = of.iter().map(|(id, rating)| {
+            let mut show = media(*id);
+            show["type"] = json!("ANIME");
+            json!({ "rating": rating, "mediaRecommendation": show })
+        });
+        json!({ "recommendations": { "nodes": nodes.collect::<Vec<_>>() } })
+    };
+    world
+        .answers(json!({ "recommended": { "media": [
+            beside(&[(11, 500), (12, 400), (13, 10)]),
+            beside(&[(13, 20), (14, 30)])
+        ] } }))
+        .await;
+
+    refresh(&world, &["recommended"]).await;
+
+    let row = only(&world, "recommended").await;
+    // The one beside both comes first, however few people said so.
+    assert_eq!(shows(&row), [13, 11, 14]);
+    assert!(!row.stale);
+}

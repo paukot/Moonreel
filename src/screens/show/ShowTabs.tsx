@@ -43,7 +43,11 @@ export function ShowTabs({
   ];
   const add = (value: string, label: string, body: ReactNode) => parts.push({ value, label, body });
   if (info && info.recommendations.length > 0) {
-    add('more', t('more_like_this'), <MoreLikeThis shows={info.recommendations} language={language} />);
+    add(
+      'more',
+      t('more_like_this'),
+      <MoreLikeThis of={info.anilist_id} shows={info.recommendations} language={language} />,
+    );
   }
   if (info) add('details', t('meta.title'), <Details info={info} files={files} />);
   if (info && (info.characters.length > 0 || info.staff.length > 0)) {

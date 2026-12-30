@@ -26,6 +26,9 @@ async fn open() -> (TempDir, Database) {
         created_at: 1,
         signed_in_until: None,
         score_format: None,
+        avatar_url: None,
+        title_language: None,
+        unread: 0,
     };
     database.tracker_account_upsert(&account).await.unwrap();
     (folder, database)

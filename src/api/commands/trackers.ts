@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { AnilistNotice } from '../bindings/AnilistNotice';
+import type { AnilistProfile } from '../bindings/AnilistProfile';
 import type { ConflictChoice } from '../bindings/ConflictChoice';
+import type { Favourite } from '../bindings/Favourite';
+import type { FavouriteKind } from '../bindings/FavouriteKind';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
+import type { ShowOnAnilist } from '../bindings/ShowOnAnilist';
 import type { SyncConflictRow } from '../bindings/SyncConflictRow';
 import type { SyncReport } from '../bindings/SyncReport';
 import type { TrackerAccount } from '../bindings/TrackerAccount';
 import type { TrackerClient } from '../bindings/TrackerClient';
 import type { TrackerKind } from '../bindings/TrackerKind';
 import type { TrackerQueue } from '../bindings/TrackerQueue';
+import type { Vote } from '../bindings/Vote';
 import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
 
@@ -28,4 +34,14 @@ export const trackersCommands = {
   trackers_conflicts_list: () => invoke<SyncConflictRow[]>('trackers_conflicts_list'),
   trackers_conflict_resolve: (conflictId: number, choice: ConflictChoice) =>
     invoke<null>('trackers_conflict_resolve', { conflictId, choice }),
+  trackers_profile: () => invoke<AnilistProfile>('trackers_profile'),
+  /** As they were read last: nothing is asked of AniList. */
+  trackers_favourites: () => invoke<Favourite[]>('trackers_favourites'),
+  trackers_set_favourite: (kind: FavouriteKind, id: number, on: boolean) =>
+    invoke<null>('trackers_set_favourite', { kind, id, on }),
+  trackers_show: (anilistId: number) => invoke<ShowOnAnilist>('trackers_show', { anilistId }),
+  trackers_recommend: (anilistId: number, recommended: number, vote: Vote) =>
+    invoke<null>('trackers_recommend', { anilistId, recommended, vote }),
+  /** AniList takes them for read by this. */
+  trackers_notifications: () => invoke<AnilistNotice[]>('trackers_notifications'),
 } satisfies Partial<Record<CommandName, unknown>>;

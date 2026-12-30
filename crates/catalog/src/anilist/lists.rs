@@ -37,6 +37,8 @@ pub enum ListQuery {
     Genre(String),
     /// What is recommended beside a show.
     Because(AnilistId),
+    /// What is recommended beside any of a few shows.
+    Recommended(Vec<AnilistId>),
     /// The sequels of up to [`PAGE`] shows, in the order of those.
     Sequels(Vec<AnilistId>),
     /// Which of up to any number of shows air from one time until before another.
@@ -77,6 +79,7 @@ struct Nodes {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Node {
+    rating: Option<i64>,
     media_recommendation: Option<Media>,
 }
 
@@ -150,6 +153,7 @@ impl ListQuery {
             Self::Upcoming { .. } => "upcoming".into(),
             Self::Genre(_) => format!("genre{at}"),
             Self::Because(_) => format!("because{at}"),
+            Self::Recommended(_) => "recommended".into(),
             Self::Sequels(_) => "sequels".into(),
             Self::Airing { .. } => "airing".into(),
         }
@@ -196,6 +200,11 @@ impl ListQuery {
                 queries::recommended(alias),
                 vec![(alias.to_owned(), json!(id))],
             ),
+            Self::Recommended(ids) => (
+                format!("${alias}: [Int]"),
+                queries::recommended_beside(alias, ids.len()),
+                vec![(alias.to_owned(), json!(ids))],
+            ),
             Self::Sequels(ids) => (
                 format!("${alias}: [Int]"),
                 queries::related(alias),
@@ -224,6 +233,28 @@ impl ListQuery {
                     .filter_map(|node| node.media_recommendation)
                     .filter(Media::is_anime)
                     .collect()
+            }
+            Self::Recommended(_) => {
+                let of = typed::<Recommended>(answer)?.media.into_iter();
+                let nodes = of.filter_map(|show| Some(show.recommendations?.nodes));
+                // What more of the shows have in common comes first, and then what more people
+                // agree on.
+                let mut found: Vec<(Media, u32, i64)> = Vec::new();
+                for node in nodes.flatten() {
+                    let rating = node.rating.unwrap_or(0);
+                    let Some(show) = node.media_recommendation.filter(Media::is_anime) else {
+                        continue;
+                    };
+                    match found.iter_mut().find(|(other, ..)| other.id() == show.id()) {
+                        Some((_, beside, sum)) => {
+                            *beside += 1;
+                            *sum += rating;
+                        }
+                        None => found.push((show, 1, rating)),
+                    }
+                }
+                found.sort_by_key(|(_, beside, sum)| std::cmp::Reverse((*beside, *sum)));
+                found.into_iter().map(|(show, ..)| show).collect()
             }
             Self::Sequels(ids) => {
                 let mut of = typed::<Related>(answer)?.media;

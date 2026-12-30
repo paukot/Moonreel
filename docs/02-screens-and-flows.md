@@ -50,6 +50,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 | `/watchlist` | My List | My List |
 | `/history` | History | History |
 | `/stats` | Statistics | A button on History |
+| `/profile` | Profile | The menu at the end, with an AniList account |
 | `/settings/:page?` | Settings | The menu at the end |
 | `/watch` | The watch screen, outside the shell | |
 | `/setup` | First-run setup, outside the shell | |
@@ -85,7 +86,8 @@ Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 **Top bar.** One bar over the screen, which scrolls under it: the mark and the six pages,
 then a scan indicator, the button of the search, the bell and the menu "Accounts and settings". The
-menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList. While a
+menu leads to Settings, and to its page for the accounts at AniList and MyAnimeList. With an AniList
+account its button carries the picture of the account, and the menu begins with [Profile](#profile). While a
 list is syncing, its button carries a small turning mark.
 
 **The bell** carries the number of unread notifications, "9+" from ten on, and opens the list of them,
@@ -94,6 +96,11 @@ happened and when. A click marks it as read and goes to the show, or to where so
 Settings for a conflict, a sign-in or an update, My Library for files of several shows. "Mark all as
 read" leaves the list open. Opening the list alone marks nothing. Empty: "Nothing new." and what
 comes here.
+
+With an AniList account the number on the bell counts what is unread there too, and the 30 newest
+of AniList's own notifications stand below, under "AniList": an episode, a show that was added to a
+series of the list, a changed entry, a follower, a like. They are asked for when the bell opens, and
+AniList takes them for read by that. A row opens the show, or the page at AniList.
 
 The bar is clear over the picture at the top of Home and of a show, and solid everywhere
 else, and as soon as the page has scrolled. By the
@@ -158,7 +165,9 @@ there is no wide picture, the poster stands beside the words.
 | "Top 10 this week" | Posters with their place as a large numeral | `/browse` |
 | "Airing today from your list" | Posters with "Ep N in 2 hours" or "Ep N aired" | `/schedule` |
 | "Because you watched <show>", up to two | Posters | |
+| "Recommended for you", with an AniList account | Posters | |
 | "Ready to start" | Posters: planned, and on disk | |
+| "Favourites on disk", with an AniList account | Posters | |
 | "This season" | Posters with when the next episode airs | `/browse?year=…&season=…` |
 | The three genres watched most, each by its name | Posters | `/browse?genre=…` |
 | "Finish the franchise" | Posters: sequels of what was completed | |
@@ -315,7 +324,7 @@ Once that folder has one, the address leads to the show.
 
 Data: `catalog_show` (cached, asked again when stale), `local_show_files` and
 `catalog_episode_metadata`, or `local_group_files` for a folder. The tabs ask for nothing more,
-except `catalog_cast` for the voices.
+except `catalog_cast` for the voices, and `trackers_show` with an AniList account.
 
 ```
  ┌ wide picture, to the edges of the window and under the bar ──────────────────┐
@@ -401,13 +410,19 @@ In place of the list: skeleton rows; "Starts on <date>" for a show that has not 
 nothing on disk "No local video files matched to this show yet." with "Manage folders" stands
 above it.
 
-**More like this.** What AniList's users recommend, as cards with the drive badge.
+**The heart**, only with an AniList account, stands beside "Trailer": whether the show is a favourite
+there, and a press turns that round. It is also in the preview of a card, and on the page of a
+studio, a person and a character.
+
+**More like this.** What AniList's users recommend, as cards with the drive badge. With an AniList
+account the menu of a card has "As a recommendation": "Good match", "Bad match" or "No vote".
 
 **Details.** The full synopsis; rankings; how many gave each score and have it on each list; tags,
 with spoilers behind "Show spoiler tags (N)"; the pages AniList names for it, which open in the
 browser (`catalog_open_link`). Beside them the facts (format, dates, season, studios, producers,
 source, genres, the three titles, the first file's quality). Genres and tags lead to
-[Browse](#browse), studios to [their page](#studio-staff-and-character). In a narrow window the facts come first and are folded.
+[Browse](#browse), studios to [their page](#studio-staff-and-character). With an AniList account, "People you follow" says
+on which list each of them has the show and with what score; a press opens their page. In a narrow window the facts come first and are folded.
 
 **Cast and staff.** The characters with their voices, in a language that is chosen, and the staff.
 Each leads to [their page](#studio-staff-and-character).
@@ -688,6 +703,22 @@ A flagged show counts in the time and is named nowhere.
 States: skeleton; error box with "Retry"; "Nothing was watched in this time." below the zeros of a
 time span; without any history and scores, "What you watch here is counted here. It stays on this
 computer." with "Open My Library".
+
+## Profile
+
+`/profile`. The AniList account (`trackers_profile`), asked for at most once an hour.
+
+- **Head:** the wide picture, the picture and the name of the account, since when it is there, and
+  "Open on AniList".
+- **Four numbers** of AniList: shows, episodes, time and mean score, each with the number of this
+  computer below it (`stats_overview`).
+- **Bars** by format, list, score, number of episodes, year, genre and tag, and the studios, voice
+  actors and staff with the most shows, who lead to their pages. Ten of each at most.
+- **Favourites:** a row of shows, then characters, people and studios. They are kept on this computer
+  and stand there without a connection too.
+
+States: skeletons below the head; the error box in the place of the numbers; without an account
+"Connect AniList to see its statistics and your favourites here." with "Open Accounts".
 
 ## Settings
 

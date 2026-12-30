@@ -8,6 +8,7 @@ import type { Voice } from '../../api/bindings/Voice';
 import { PersonLine } from '../../components/PersonLine';
 import { ON_ANILIST, staffPath, useWorks, worksOf } from '../../features/catalog/people';
 import { characterRole } from '../../features/show/facts';
+import { FavouriteButton } from '../../features/trackers/FavouriteButton';
 import { PersonHead } from './PersonHead';
 import { SortSwitch, WorksGrid, WorksPage } from './Works';
 import { useChoices } from './useChoices';
@@ -26,7 +27,13 @@ function Character({ id }: { id: number }) {
   const heading = useId();
   return (
     <WorksPage asked={asked} of={`character-${id}`}>
-      {pages[0] && <PersonHead person={pages[0].character} page={ON_ANILIST.character(id)} />}
+      {pages[0] && (
+        <PersonHead
+          person={pages[0].character}
+          page={ON_ANILIST.character(id)}
+          actions={<FavouriteButton kind="character" id={id} />}
+        />
+      )}
       <Voices roles={roles} />
       <section aria-labelledby={heading} className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

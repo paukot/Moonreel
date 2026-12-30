@@ -424,6 +424,10 @@ impl Tracker for MalTracker {
             created_at: unix_now(),
             signed_in_until: None,
             score_format: Some(ScoreFormat::Ten),
+            // The pictures are on a server that Moonreel does not talk to.
+            avatar_url: None,
+            title_language: None,
+            unread: 0,
         })
     }
 

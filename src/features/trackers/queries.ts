@@ -44,6 +44,11 @@ export const trackerClientsQuery = queryOptions({
   staleTime: UNTIL_TOLD,
 });
 
+/** The profile, the favourites and what an account has to do with a show. */
+export const PROFILE = ['trackers_profile'] as const;
+export const FAVOURITES = ['trackers_favourites'] as const;
+export const ON_ANILIST = ['trackers_show'] as const;
+
 const COMPARE = 'trackers_compare';
 
 /** What the first sync will find. It reads the whole list of the tracker. */
@@ -54,10 +59,23 @@ export const trackerCompareQuery = (tracker: TrackerKind) =>
     staleTime: ASKED_ANEW,
   });
 
+/** The host has copied the favourites. */
+export function favouritesChanged(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: FAVOURITES });
+  void client.invalidateQueries({ queryKey: ['catalog_rows'] });
+}
+
 /** An account came or went, and what was put off for the one before does not hold. */
 export function accountChanged(client: QueryClient, tracker: TrackerKind): void {
   signInOver(tracker);
   putOffFirstSync(tracker, false);
   client.removeQueries({ queryKey: [COMPARE, tracker] });
+  if (tracker === 'anilist') {
+    // Another account has others, and none has none.
+    for (const queryKey of [PROFILE, ON_ANILIST]) client.removeQueries({ queryKey });
+    favouritesChanged(client);
+  }
+  // Which rows there are depends on the account.
+  void client.invalidateQueries({ queryKey: ['catalog_taste'] });
   void client.invalidateQueries({ queryKey: TRACKERS });
 }

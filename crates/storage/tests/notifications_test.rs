@@ -188,6 +188,9 @@ async fn a_sign_in_that_runs_out_is_told_of_two_weeks_before() {
         created_at: 1,
         signed_in_until: Some(365 * DAY),
         score_format: None,
+        avatar_url: None,
+        title_language: None,
+        unread: 0,
     };
     database.tracker_account_upsert(&account).await.unwrap();
 

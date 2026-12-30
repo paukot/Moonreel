@@ -153,6 +153,16 @@ pub fn recommended(alias: &str) -> String {
     )
 }
 
+/// The same beside a few shows. Fewer beside each: the good ones come more than once.
+pub fn recommended_beside(alias: &str, shows: usize) -> String {
+    format!(
+        "{alias}: Page(perPage: {shows}) {{ media(id_in: ${alias}, type: ANIME) {{ \
+         recommendations(page: 1, perPage: 8, sort: RATING_DESC) {{ nodes {{ \
+         rating mediaRecommendation {{ type {} }} }} }} }} }}",
+        *LIST_FIELDS
+    )
+}
+
 pub fn related(alias: &str) -> String {
     format!(
         "{alias}: Page(perPage: {PAGE}) {{ media(id_in: ${alias}, type: ANIME) {{ id \

@@ -380,6 +380,20 @@ impl Database {
         Ok(ids.into_iter().map(AnilistId).collect())
     }
 
+    /// The finished shows that were scored highest, those finished last before others of that
+    /// score.
+    pub async fn best_finished_shows(&self, count: u32) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(concat!(
+            "SELECT anilist_id FROM library_entries WHERE status = 'completed' AND ",
+            not_flagged!("anilist_id"),
+            " ORDER BY coalesce(score, 0) DESC, coalesce(finished_on, '') DESC, anilist_id LIMIT ?"
+        ))
+        .bind(count)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
     /// Puts a show on a list, or on another one. A new entry counts the episodes that were
     /// watched before it.
     pub async fn set_library_status(

@@ -566,3 +566,23 @@ async fn an_entry_gains_what_the_trackers_know_beside_what_it_says() {
         assert_eq!(db.number(sql).await, 1, "{sql}");
     }
 }
+
+#[tokio::test]
+async fn an_account_stays_signed_in_when_there_is_more_to_know_of_it() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..21]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO tracker_accounts (tracker, username, user_id, status, created_at, score_format)
+           VALUES ('anilist', 'm', '1', 'connected', 5, 'stars')",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..22]).await.unwrap();
+
+    let sql =
+        "SELECT count(*) FROM tracker_accounts WHERE username = 'm' AND score_format = 'stars'
+       AND avatar_url IS NULL AND title_language IS NULL AND unread = 0";
+    assert_eq!(db.number(sql).await, 1);
+}

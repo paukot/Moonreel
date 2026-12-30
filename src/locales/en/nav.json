@@ -27,8 +27,15 @@
     "sign_in_ends": "Your sign-in to {{tracker}} ends on {{date}}",
     "app_update": "Moonreel {{version}} is available",
     "anilist": "AniList",
-    "mal": "MyAnimeList"
+    "mal": "MyAnimeList",
+    "none_there": "Nothing new on AniList.",
+    "all_there": "Open on AniList",
+    "related": "Was added. It belongs to a show on your list",
+    "changed": "Its entry on AniList has changed",
+    "followed": "Follows you now",
+    "liked": "Likes something you wrote"
   },
   "show": "Show",
-  "player": "Player"
+  "player": "Player",
+  "own_page": "Profile"
 }

@@ -1,0 +1,33 @@
+{
+  "title": "Profile",
+  "no_account": "Connect AniList to see its statistics and your favourites here.",
+  "to_accounts": "Open Accounts",
+  "since": "On AniList since {{date}}",
+  "open": "Open on AniList",
+  "here": "Here: {{value}}",
+  "shows": "Shows",
+  "episodes": "Episodes",
+  "time": "Time watched",
+  "mean": "Mean score",
+  "no_mean": "None yet",
+  "of_shows_one": "{{count, number}} show",
+  "of_shows_other": "{{count, number}} shows",
+  "by": {
+    "format": "Formats",
+    "status": "Lists",
+    "score": "Your scores",
+    "length": "Number of episodes",
+    "year": "Release years",
+    "genre": "Genres",
+    "tag": "Tags",
+    "studio": "Studios",
+    "voice": "Voice actors",
+    "staff": "Staff"
+  },
+  "favourites": {
+    "shows": "Favourite shows",
+    "characters": "Favourite characters",
+    "staff": "Favourite people",
+    "studios": "Favourite studios"
+  }
+}

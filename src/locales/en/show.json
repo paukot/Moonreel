@@ -234,5 +234,13 @@
       "year": "Most popular of {{year}}",
       "season": "Most popular of {{season}} {{year}}"
     }
+  },
+  "favourite": "Favourite on AniList",
+  "following": "People you follow",
+  "recommendation": {
+    "title": "As a recommendation",
+    "up": "Good match",
+    "down": "Bad match",
+    "none": "No vote"
   }
 }

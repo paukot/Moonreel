@@ -7,7 +7,9 @@ use moonreel_common::error::CommandError;
 use moonreel_common::http::browser_link;
 use moonreel_common::install_kind::InstallKind;
 use moonreel_storage::settings::{LogLevel, Settings};
-use moonreel_storage::{newest_backup, restore_backup, start_fresh, write_replacing};
+use moonreel_storage::{
+    TrackerAccount, newest_backup, restore_backup, start_fresh, write_replacing,
+};
 use moonreel_updates::AppUpdate;
 use serde::Serialize;
 use serde_json::json;
@@ -48,6 +50,8 @@ pub struct Bootstrap {
     setup: SetupRecord,
     /// For the bell, whose list is asked for when it opens.
     unread_notifications: u32,
+    /// The accounts of the trackers, for the bar.
+    accounts: Vec<TrackerAccount>,
     /// Set when the data cannot be read, or can be read but not changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -71,6 +75,10 @@ pub async fn bootstrap(state: &AppState) -> Bootstrap {
         unread_notifications: match state.database() {
             Ok(database) => database.unread_notifications().await.unwrap_or_default(),
             Err(_) => 0,
+        },
+        accounts: match state.database() {
+            Ok(database) => database.tracker_accounts_list().await.unwrap_or_default(),
+            Err(_) => Vec::new(),
         },
         storage_error: state.storage_error(),
         backup_date: state

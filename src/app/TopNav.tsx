@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { ChevronDown, RefreshCw, Search, Settings, UserRound } from 'lucide-react';
+import { ChartNoAxesColumn, ChevronDown, RefreshCw, Search, Settings, UserRound } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
+import { anilistPicture } from '../api/images';
 import { useBarStore } from '../components/barStore';
 import { Avatar } from '../components/ui/Avatar';
 import { cn } from '../components/ui/cn';
@@ -10,6 +11,7 @@ import { IconButton } from '../components/ui/IconButton';
 import { Mark } from '../components/ui/Mark';
 import { Menu, MenuLink } from '../components/ui/Menu';
 import { Tooltip } from '../components/ui/Tooltip';
+import { useAnilistAccount } from '../features/trackers/anilist';
 import { useIsSyncing } from '../features/trackers/syncStore';
 import { useScanStore } from '../features/local/scanStore';
 import { NotificationBell } from '../features/notifications/NotificationBell';
@@ -128,12 +130,16 @@ function PagesMenu() {
   );
 }
 
+const PROFILE_PAGE = '/profile';
 const ACCOUNTS = '/settings/trackers';
 
 function ProfileMenu() {
   const { t } = useTranslation('nav');
   const { pathname } = useLocation();
-  const current = inSettings(pathname);
+  const account = useAnilistAccount();
+  const atProfile = pathname === PROFILE_PAGE;
+  const inside = inSettings(pathname);
+  const current = inside || atProfile;
   const atAccounts = pathname === ACCOUNTS;
   const syncing = useIsSyncing();
 
@@ -144,7 +150,11 @@ function ProfileMenu() {
           label={syncing ? t('profile_syncing') : t('profile')}
           icon={
             <span className="relative flex">
-              <Avatar className="group-aria-[current]/profile:bg-accent-subtle group-aria-[current]/profile:text-accent" />
+              <Avatar
+                name={account?.username}
+                image={anilistPicture(account?.avatar_url)?.src}
+                className="group-aria-[current]/profile:bg-accent-subtle group-aria-[current]/profile:text-accent"
+              />
               {syncing && (
                 <span className="absolute -end-1 -bottom-1 rounded-full bg-surface-1 p-0.5 text-accent">
                   <RefreshCw className="size-3 animate-spin" aria-hidden="true" />
@@ -157,15 +167,20 @@ function ProfileMenu() {
         />
       }
     >
+      {account && (
+        <MenuLink render={<Link to={PROFILE_PAGE} />} icon={<ChartNoAxesColumn />} current={atProfile}>
+          {t('own_page')}
+        </MenuLink>
+      )}
       <MenuLink render={<Link to={ACCOUNTS} />} icon={<UserRound />} current={atAccounts}>
         {t('accounts')}
       </MenuLink>
       <MenuLink
         // On one of its pages it is open already: going to it would add to the history, and Back
         // would seem dead.
-        render={<Link to="/settings" onClick={(event) => current && !atAccounts && event.preventDefault()} />}
+        render={<Link to="/settings" onClick={(event) => inside && !atAccounts && event.preventDefault()} />}
         icon={<Settings />}
-        current={current && !atAccounts}
+        current={inside && !atAccounts}
       >
         {t('settings')}
       </MenuLink>

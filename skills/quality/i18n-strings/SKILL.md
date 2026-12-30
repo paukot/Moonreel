@@ -30,7 +30,7 @@ one. The set-up is `src/app/i18n.ts`, the words for an error code come from
 | Path | Holds |
 |---|---|
 | `src/locales/languages.json` | The registry: tag, own name, English name, completeness |
-| `src/locales/en/<namespace>.json` | The source, one namespace per file: `common` (buttons, units, generic words), `nav`, `home`, `browse`, `search`, `show`, `people`, `schedule`, `player`, `library`, `local`, `history`, `stats`, `settings`, `setup`, `notices`, `a11y`, `errors`. What code outside every screen says is in `START_WORDS` (`src/app/i18n.ts`); a screen names the others it needs in `src/app/screens.ts` |
+| `src/locales/en/<namespace>.json` | The source, one namespace per file: `common` (buttons, units, generic words), `nav`, `home`, `browse`, `search`, `show`, `people`, `schedule`, `player`, `library`, `local`, `history`, `stats`, `profile`, `settings`, `setup`, `notices`, `a11y`, `errors`. What code outside every screen says is in `START_WORDS` (`src/app/i18n.ts`); a screen names the others it needs in `src/app/screens.ts` |
 | `src/locales/<tag>/` | The same files with the same keys. Tags are BCP 47 (`pl`, `pt-BR`, `zh-CN`). A missing key falls back to `en`, key by key |
 
 Source: [14](../../../docs/14-i18n-and-accessibility.md#where-strings-live). Its key

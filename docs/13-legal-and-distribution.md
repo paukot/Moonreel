@@ -223,7 +223,7 @@ reporting.
 
 | Data | Where it lives | Leaves the machine? |
 |---|---|---|
-| Watch history, progress, watchlist, notes | Local database | Only to a tracker the user connected: status, progress, score and rewatch count ([08](08-metadata-and-trackers.md#sync)). Notes, dates and positions inside an episode never leave |
+| Watch history, progress, watchlist, notes | Local database | Only to a tracker the user connected: the entry of the show ([08](08-metadata-and-trackers.md#sync)); notes only when the user turns that on. Positions inside an episode never leave |
 | The library: folders, file names, what was matched | Local database | The titles read from names are sent to AniList to find the show ([04](04-local-library.md#4-match)). Paths are not |
 | Tracker tokens | OS keychain, or a 0600 file where there is none ([07](07-data-and-storage.md#secrets)) | Sent only to their own service |
 | Search queries | Recent-search list (local; `search.remember` turns it off) | Sent to AniList |
@@ -239,7 +239,7 @@ other host, also as the target of a redirect, and a test holds this table to its
 
 | Host | Contacted by | When | Learns |
 |---|---|---|---|
-| `graphql.anilist.co` | Moonreel | Home, Browse, Schedule, show pages, search, matching local folders, shows of the library with no details yet (by itself, once the first-run notice is accepted), Retry of the offline banner; with an AniList account, sign-in and sync | Titles and IDs looked up; with an account, the user's list and the changes to it |
+| `graphql.anilist.co` | Moonreel | Home, Browse, Schedule, show pages, search, matching local folders, shows of the library with no details yet (by itself, once the first-run notice is accepted), Retry of the offline banner; with an AniList account, sign-in, sync and [what the account holds beside its list](08-metadata-and-trackers.md#the-anilist-account) | Titles and IDs looked up; with an account, the user's list, favourites and votes on recommendations, and the changes to them |
 | `s4.anilist.co` (AniList's image host) | Moonreel | Posters, banners and portraits, cached afterwards | Which pictures |
 | `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | The show's MyAnimeList ID, the episode number and the length of the file |
 | `kitsu.app` | Moonreel | When a show's page or the player lists its episodes, at most once in 7 days for a show that Kitsu knows. No account | The show's AniList ID |

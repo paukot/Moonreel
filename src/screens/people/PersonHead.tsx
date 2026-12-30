@@ -15,13 +15,24 @@ import { titleLang } from '../../features/show/facts';
 const LONG = 400;
 
 /** Who somebody is, at the top of their page. */
-export function PersonHead({ person, facts, page }: { person: Person; facts?: readonly string[]; page: string }) {
+export function PersonHead({
+  person,
+  facts,
+  page,
+  actions,
+}: {
+  person: Person;
+  facts?: readonly string[];
+  page: string;
+  actions?: ReactNode;
+}) {
   const { name, native_name, image_url, description } = person;
   return (
     <Head
       picture={<Avatar name={name} image={anilistPicture(image_url)?.src} size="lg" className="size-32 @md:size-40" />}
       name={name}
       page={page}
+      actions={actions}
     >
       {native_name && native_name !== name && (
         <p lang={titleLang(native_name)} className="text-text-secondary">
@@ -63,10 +74,10 @@ export function Head({
         </ScreenHeading>
         {children}
         <div className="flex flex-wrap items-center gap-2">
-          {actions}
           <Button icon={<ExternalLink />} onClick={() => openPage(page)}>
             {t('open_anilist')}
           </Button>
+          {actions}
         </div>
       </div>
     </header>

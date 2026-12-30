@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Bookmark, HardDrive, Info, Play, Plus } from 'lucide-react';
-import { use, useState } from 'react';
+import { use, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../api/bindings/LibraryStatus';
 import type { PictureSource } from '../api/images';
@@ -36,6 +36,8 @@ export interface PreviewCardProps {
   /** The list the show is on. */
   status: LibraryStatus | null;
   onStatus: (status: LibraryStatus) => void;
+  /** The heart, for an account that has some. */
+  favourite?: ReactNode;
   /** Opens the quick view. */
   onMore: () => void;
   /** What a press on the card does. */
@@ -56,6 +58,7 @@ export function PreviewCard({
   play,
   status,
   onStatus,
+  favourite,
   onMore,
   onOpen,
 }: PreviewCardProps) {
@@ -109,6 +112,7 @@ export function PreviewCard({
           >
             <ListStatuses status={status} onStatus={onStatus} />
           </Menu>
+          {favourite}
           <IconButton label={t('more_info')} icon={<Info />} variant="on-video" onClick={leavingFor(onMore)} />
         </div>
       </div>

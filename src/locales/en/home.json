@@ -15,7 +15,9 @@
     "popular": "Popular",
     "upcoming": "Coming next season",
     "rewatch": "Watch again",
-    "collections": "Your collections"
+    "collections": "Your collections",
+    "recommended": "Recommended for you",
+    "favourites_on_disk": "Favourites on disk"
   },
   "season": "Airing this season",
   "episode": "Episode {{episode}}",

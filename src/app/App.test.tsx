@@ -70,6 +70,7 @@ const SCREENS = [
   ['/watchlist', 'My List'],
   ['/history', 'History'],
   ['/stats', 'Statistics'],
+  ['/profile', 'Profile'],
   ['/settings/general', 'Settings'],
   ['/settings/playback', 'Settings'],
   ['/settings/players', 'Settings'],

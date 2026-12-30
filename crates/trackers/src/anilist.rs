@@ -12,9 +12,10 @@ use moonreel_common::http::{Response, StatusCode};
 use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
+use moonreel_storage::settings::TitleLanguage;
 use moonreel_storage::{
-    EntryDetails, HIGHEST_PRIORITY, ScoreFormat, TrackerAccount, TrackerAccountStatus, TrackerKind,
-    sorted,
+    AccountLook, EntryDetails, HIGHEST_PRIORITY, ScoreFormat, TrackerAccount, TrackerAccountStatus,
+    TrackerKind, sorted,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -32,9 +33,17 @@ const DEFAULT_ENDPOINT: &str = "https://graphql.anilist.co";
 const AUTHORIZE_BASE: &str = "https://anilist.co/api/v2/oauth/authorize";
 pub const REDIRECT_URI: &str = "moonreel://auth/anilist";
 
-const VIEWER_QUERY: &str = "query {
-  Viewer { id name mediaListOptions { scoreFormat animeList { customLists } } }
-}";
+/// What a query for the list says of the account as well, so that nothing else has to ask.
+macro_rules! user {
+    () => {
+        "avatar { large }
+    options { titleLanguage }
+    unreadNotificationCount
+    mediaListOptions { scoreFormat animeList { customLists } }"
+    };
+}
+
+const VIEWER_QUERY: &str = concat!("query { Viewer { id name ", user!(), " } }");
 
 /// What the entries below are asked for, wherever they are.
 macro_rules! entry_fragment {
@@ -61,7 +70,9 @@ macro_rules! entry_fragment {
 
 const LIST_QUERY: &str = concat!(
     "query ($userId: Int!) {
-  Viewer { mediaListOptions { scoreFormat animeList { customLists } } }
+  Viewer { ",
+    user!(),
+    " }
   MediaListCollection(userId: $userId, type: ANIME) {
     lists {
       entries {
@@ -77,7 +88,9 @@ const LIST_QUERY: &str = concat!(
 // The one just changed first, so that a reader can stop where it was the last time.
 const CHANGES_QUERY: &str = concat!(
     "query ($userId: Int!, $page: Int!) {
-  Viewer { mediaListOptions { scoreFormat animeList { customLists } } }
+  Viewer { ",
+    user!(),
+    " }
   Page(page: $page, perPage: 50) {
     pageInfo { hasNextPage }
     mediaList(userId: $userId, type: ANIME, sort: UPDATED_TIME_DESC) {
@@ -152,7 +165,21 @@ const DELETE_LIST_MUTATION: &str = "mutation ($name: String) {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct User {
+    avatar: Option<Avatar>,
+    options: Option<UserOptions>,
+    unread_notification_count: Option<u32>,
     media_list_options: Option<MediaListOptions>,
+}
+
+#[derive(Deserialize)]
+struct Avatar {
+    large: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UserOptions {
+    title_language: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -170,7 +197,7 @@ struct AnimeListOptions {
 
 impl User {
     /// None when AniList did not say: then nothing is known of the lists either.
-    fn options(self) -> Option<ListOptions> {
+    fn list_options(self) -> Option<ListOptions> {
         let options = self.media_list_options?;
         let score_format = options.score_format.as_deref().and_then(|name| match name {
             "POINT_100" => Some(ScoreFormat::Hundred),
@@ -181,8 +208,20 @@ impl User {
             _ => None,
         });
         let lists = options.anime_list?.custom_lists.unwrap_or_default();
+        let title_language = self.options.and_then(|options| options.title_language);
+        let title_language = title_language.and_then(|name| match name.as_str() {
+            "ENGLISH" | "ENGLISH_STYLISED" => Some(TitleLanguage::English),
+            "ROMAJI" | "ROMAJI_STYLISED" => Some(TitleLanguage::Romaji),
+            "NATIVE" | "NATIVE_STYLISED" => Some(TitleLanguage::Native),
+            _ => None,
+        });
         Some(ListOptions {
-            score_format,
+            look: AccountLook {
+                score_format,
+                avatar_url: self.avatar.and_then(|avatar| avatar.large),
+                title_language,
+                unread: self.unread_notification_count.unwrap_or(0),
+            },
             custom_lists: lists.into_iter().flatten().collect(),
         })
     }
@@ -320,6 +359,34 @@ impl AnilistTracker {
         self.graphql_optional(token, query, variables)
             .await?
             .ok_or_else(found_nothing)
+    }
+
+    /// What a user waits for.
+    pub(crate) async fn ask_now<T: for<'de> Deserialize<'de>>(
+        &self,
+        query: &str,
+        variables: serde_json::Value,
+    ) -> Result<T, TrackerError> {
+        let token = self.bearer().await?;
+        let body = json!({ "query": query, "variables": variables });
+        let resp = self
+            .line
+            .send_now(|http| {
+                let request = http.post(&self.endpoint)?;
+                Ok(request.bearer_auth(&token).json(&body))
+            })
+            .await?;
+        read(resp).await?.ok_or_else(found_nothing)
+    }
+
+    /// The same without anybody waiting.
+    pub(crate) async fn ask_later<T: for<'de> Deserialize<'de>>(
+        &self,
+        query: &str,
+        variables: serde_json::Value,
+    ) -> Result<T, TrackerError> {
+        let token = self.bearer().await?;
+        self.graphql(&token, query, variables).await
     }
 
     /// None when AniList says "Not Found": what was asked for does not exist.
@@ -511,6 +578,8 @@ impl Tracker for AnilistTracker {
         )
         .await?;
 
+        let look = data.viewer.user.list_options();
+        let look = look.map(|options| options.look).unwrap_or_default();
         Ok(TrackerAccount {
             tracker: TrackerKind::Anilist,
             username: data.viewer.name,
@@ -520,11 +589,10 @@ impl Tracker for AnilistTracker {
             last_synced_at: None,
             created_at: unix_now(),
             signed_in_until: ends_at,
-            score_format: data
-                .viewer
-                .user
-                .options()
-                .and_then(|options| options.score_format),
+            score_format: look.score_format,
+            avatar_url: look.avatar_url,
+            title_language: look.title_language,
+            unread: look.unread,
         })
     }
 
@@ -560,7 +628,7 @@ impl Tracker for AnilistTracker {
         }
         Ok(RemoteList {
             entries: out,
-            options: data.viewer.and_then(User::options),
+            options: data.viewer.and_then(User::list_options),
         })
     }
 
@@ -596,7 +664,7 @@ impl Tracker for AnilistTracker {
         for page in 1.. {
             let variables = json!({ "userId": user_id, "page": page });
             let data: PageData = self.graphql(&token, CHANGES_QUERY, variables).await?;
-            options = options.or(data.viewer.and_then(User::options));
+            options = options.or(data.viewer.and_then(User::list_options));
             let more = data.page.page_info.has_next_page == Some(true);
             let entries = data.page.media_list.into_iter().map(ListEntry::into_remote);
             if !take_changes(&mut out, entries, since) || !more {
@@ -715,7 +783,7 @@ impl Tracker for AnilistTracker {
         }
         let lists_of = |user: User| {
             let unsaid = || TrackerError::Rejected("AniList did not name the custom lists".into());
-            Ok::<_, TrackerError>(user.options().ok_or_else(unsaid)?.custom_lists)
+            Ok::<_, TrackerError>(user.list_options().ok_or_else(unsaid)?.custom_lists)
         };
 
         let token = self.bearer().await?;

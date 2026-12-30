@@ -624,7 +624,8 @@ impl Database {
             "DELETE FROM shows WHERE (fetched_at > 0 OR is_adult) AND seen_at < ?
                AND anilist_id NOT IN (SELECT anilist_id FROM library_entries)
                AND anilist_id NOT IN (SELECT anilist_id FROM watch_progress)
-               AND anilist_id NOT IN (SELECT anilist_id FROM history_events)",
+               AND anilist_id NOT IN (SELECT anilist_id FROM history_events)
+               AND anilist_id NOT IN (SELECT id FROM favourites WHERE kind = 'show')",
         )
         .bind(cutoff)
         .execute(self.writer()?)
@@ -639,7 +640,8 @@ impl Database {
             "SELECT anilist_id FROM
                (SELECT anilist_id FROM library_entries
                 UNION SELECT anilist_id FROM watch_progress
-                UNION SELECT anilist_id FROM history_events)
+                UNION SELECT anilist_id FROM history_events
+                UNION SELECT id FROM favourites WHERE kind = 'show')
              WHERE anilist_id NOT IN (SELECT anilist_id FROM shows WHERE fetched_at > 0)
              ORDER BY anilist_id",
         )

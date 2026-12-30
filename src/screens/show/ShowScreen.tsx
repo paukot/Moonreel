@@ -36,6 +36,7 @@ import { catalogQuery, episodeMetadataQuery, showKey, showPath } from '../../fea
 import { useShowStore } from '../../features/show/store';
 import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
+import { FavouriteButton } from '../../features/trackers/FavouriteButton';
 import { EpisodesSection, Seasons } from './EpisodesSection';
 import { Header } from './Header';
 import { PlayButton } from './PlayButton';
@@ -232,6 +233,7 @@ function Show({ show }: { show: WantedShow }) {
                 onRemove={actions.remove}
               />
               <TrailerButton trailer={info?.trailer} />
+              {known?.anilist_id && <FavouriteButton kind="show" id={known.anilist_id} variant="on-video" />}
               <ShowMenu
                 trigger={more}
                 onPicture={onPicture}

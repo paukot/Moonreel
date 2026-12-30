@@ -15,7 +15,7 @@ src/locales/
     nav.json  home.json  browse.json  search.json  show.json  people.json  schedule.json  player.json
     library.json            My List
     local.json              My Library: folders, scans, matching
-    history.json  stats.json  settings.json  setup.json  notices.json  a11y.json
+    history.json  stats.json  profile.json  settings.json  setup.json  notices.json  a11y.json
     errors.json             one entry per error code in 10-errors-and-recovery.md
     _notes.json             translator notes; no text of the app
   <tag>/…                   same files, same keys

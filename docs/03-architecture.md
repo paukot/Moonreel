@@ -234,7 +234,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 
 ### Commands
 
-89 commands. The names below are those of `src/api/commands.generated.ts`.
+95 commands. The names below are those of `src/api/commands.generated.ts`.
 
 | Area | Commands | What they are for |
 |---|---|---|
@@ -249,7 +249,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 | `stats` | `stats_overview` | Sums over the history ([02](02-screens-and-flows.md#statistics)) |
 | `notifications` | `notifications_list`, `notifications_mark_read` | What the bell lists |
 | `player` | `player_play`, `player_command`, `player_state`, `player_list_backends`, `player_pick_subtitle`, `player_show_playback`, `player_forget_playback` | Playback ([05](05-player.md#commands-and-events)) |
-| `trackers` | `trackers_status`, `trackers_queue`, `trackers_clients`, `trackers_begin_login`, `trackers_finish_login`, `trackers_compare`, `trackers_missing`, `trackers_disconnect`, `trackers_sync_now`, `trackers_retry`, `trackers_conflicts_list`, `trackers_conflict_resolve` | Accounts and sync |
+| `trackers` | `trackers_status`, `trackers_queue`, `trackers_clients`, `trackers_begin_login`, `trackers_finish_login`, `trackers_compare`, `trackers_missing`, `trackers_disconnect`, `trackers_sync_now`, `trackers_retry`, `trackers_conflicts_list`, `trackers_conflict_resolve`, `trackers_profile`, `trackers_favourites`, `trackers_set_favourite`, `trackers_show`, `trackers_recommend`, `trackers_notifications` | Accounts and sync; what an AniList account holds beside its list ([08](08-metadata-and-trackers.md#the-anilist-account)) |
 | `updates` | `updates_check_app`, `updates_install_app`, `updates_restart_app`, `updates_cancel_app`, `updates_skip_app` | The app's own updates |
 
 The area `local` is the library of files; `library` is My List. The names are older
@@ -269,7 +269,7 @@ The host sends thirteen events. The page listens through `src/api/events.ts` and
 | `moonreel://app/connection` | `{ service, online }` | A request to a service failed for want of a connection, or worked again |
 | `moonreel://notify/toast` | `{ code, params, level }` | The host has something to say that no command answered. A code, never text |
 | `moonreel://notifications/changed` | `{ unread }` | A notification came, went or was read |
-| `moonreel://trackers/sync` | `{ tracker, step }` | A sync started, moved on by a show or finished with its report or error; something else waits for the tracker |
+| `moonreel://trackers/sync` | `{ tracker, step }` | A sync started, moved on by a show or finished with its report or error; something else waits for the tracker; the favourites were read |
 | `moonreel://trackers/conflict` | `{ tracker, anilist_id }` | A show was found that the user has to decide about |
 | `moonreel://updates/app` | `AppUpdate` | The state of the app's update changes |
 | `moonreel://input/gamepad` | `{ action, pressed, repeat }` | A gamepad button or direction, while Moonreel's window has the focus ([14](14-i18n-and-accessibility.md#input-modes)) |
@@ -314,7 +314,7 @@ else, and an address with a query is refused.
   `moonreel-img:`, connections to `ipc:` only, inline styles allowed. No remote script,
   style, font, frame or request.
 - **Capabilities:** the window may listen to events, read and set full screen, and call
-  the 89 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
+  the 95 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
 - **HTTP allow-list:** `graphql.anilist.co`, `s4.anilist.co`, `api.aniskip.com`,
   `kitsu.app`, `myanimelist.net`, `api.myanimelist.net`, and for updates `github.com`,
   `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com` and

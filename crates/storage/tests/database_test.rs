@@ -57,6 +57,7 @@ async fn a_new_database_has_every_table() {
             "collections",
             "continue_hidden",
             "episode_metadata",
+            "favourites",
             "history_events",
             "images",
             "library_entries",

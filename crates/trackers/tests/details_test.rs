@@ -7,8 +7,10 @@
 mod common;
 
 use moonreel_common::ids::AnilistId;
+use moonreel_storage::settings::TitleLanguage;
 use moonreel_storage::{
-    Database, EntryDetails, LibraryEntry, LibraryPatch, LibraryStatus, ScoreFormat, TrackerKind,
+    AccountLook, Database, EntryDetails, LibraryEntry, LibraryPatch, LibraryStatus, ScoreFormat,
+    TrackerKind,
 };
 use moonreel_trackers::orchestrator::Pull;
 use moonreel_trackers::{ConflictChoice, ListOptions, RemoteEntry};
@@ -208,7 +210,12 @@ async fn here(db: &Database) -> LibraryEntry {
 
 fn with_lists(client: &FakeTracker, names: &[&str]) {
     *client.options.lock().unwrap() = Some(ListOptions {
-        score_format: Some(ScoreFormat::Stars),
+        look: AccountLook {
+            score_format: Some(ScoreFormat::Stars),
+            title_language: Some(TitleLanguage::Native),
+            unread: 3,
+            ..AccountLook::default()
+        },
         custom_lists: names.iter().map(|name| (*name).to_owned()).collect(),
     });
 }
@@ -350,6 +357,8 @@ async fn names_that_were_added_and_taken_away_on_both_sides_come_together() {
     assert!(all.iter().all(|one| one.on_anilist));
     let account = db.tracker_account_get(ANILIST).await.unwrap().unwrap();
     assert_eq!(account.score_format, Some(ScoreFormat::Stars));
+    assert_eq!(account.title_language, Some(TitleLanguage::Native));
+    assert_eq!(account.unread, 3);
 }
 
 #[tokio::test]

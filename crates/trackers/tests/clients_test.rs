@@ -801,7 +801,7 @@ async fn anilist_is_sent_and_read_every_field_it_has() {
     assert_eq!((said.notes.as_deref(), said.priority), (Some(""), Some(0)));
     assert_eq!(said.collections, Some(Vec::new()));
     let options = list.options.unwrap();
-    assert_eq!(options.score_format, Some(ScoreFormat::Stars));
+    assert_eq!(options.look.score_format, Some(ScoreFormat::Stars));
     assert_eq!(options.custom_lists, ["Summer", "Winter"]);
 }
 

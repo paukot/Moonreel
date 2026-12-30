@@ -21,8 +21,10 @@ import { titleLang } from '../show/facts';
 import { useNaming } from '../show/named';
 import { showPath } from '../show/show';
 import { longDate, timeAgo } from '../time';
+import { useAnilistAccount } from '../trackers/anilist';
 import { TRACKER_NAMES } from '../trackers/names';
 import { count } from '../units';
+import { AnilistNotices } from './AnilistNotices';
 import { notificationsQuery } from './queries';
 
 /** More are only said to be more. */
@@ -51,7 +53,9 @@ const markRead = (id?: number) => void commands.notifications_mark_read(id).catc
 export function NotificationBell() {
   const { t } = useTranslation('nav');
   const [open, setOpen] = useState(false);
-  const unread = useBootstrap().data?.unread_notifications ?? 0;
+  const here = useBootstrap().data?.unread_notifications ?? 0;
+  const account = useAnilistAccount();
+  const unread = here + (account?.unread ?? 0);
 
   return (
     <Popover
@@ -79,7 +83,8 @@ export function NotificationBell() {
         />
       }
     >
-      <List unread={unread} onLeave={() => setOpen(false)} />
+      <List unread={here} onLeave={() => setOpen(false)} />
+      {account && <AnilistNotices onLeave={() => setOpen(false)} />}
     </Popover>
   );
 }

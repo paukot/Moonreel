@@ -54,7 +54,7 @@ interface Scenario {
 
 /** What the start says about data that cannot be used. */
 export type StorageScene = Partial<
-  Pick<Bootstrap, 'storage_error' | 'backup_date' | 'app_update' | 'unread_notifications'>
+  Pick<Bootstrap, 'storage_error' | 'backup_date' | 'app_update' | 'unread_notifications' | 'accounts'>
 >;
 
 const withoutTools: SetupScene['system'] = {};
@@ -220,7 +220,7 @@ const home = (row: (id: RowId) => CatalogRow = rowFixture, ask?: () => unknown):
 const unknown = (id: RowId): CatalogRow =>
   isOwn(id) ? rowFixture(id) : { id, shows: [], fetched_at: null, stale: true };
 
-const noTaste = (): CatalogTaste => ({ because: [], genres: [], collections: [] });
+const noTaste = (): CatalogTaste => ({ because: [], genres: [], collections: [], trackers: [] });
 
 /** The list a filter names. The shows of these scenarios are in no collection. */
 const statusIn = (filter: unknown) => {
@@ -292,6 +292,7 @@ const longHome: Answers = {
     because: TITLES.slice(0, 2).map((title, at) => ({ anilist_id: at + 1, title, info: titled(at + 1, title) })),
     genres: ['Psychological', TITLES[1]!],
     collections: [TITLES[2]!],
+    trackers: ['anilist'],
   }),
 };
 
@@ -616,6 +617,7 @@ function large(): Answers {
       because: on('completed').slice(0, 2).map(named),
       genres: ['Drama', 'Mystery', 'Fantasy'],
       collections: [],
+      trackers: [],
     }),
     catalog_discover: ({ filter }) => discoverFixture(filter as DiscoverQuery, all),
     catalog_search_own: ({ text }) => ownFixture(all, String(text)),

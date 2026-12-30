@@ -441,7 +441,9 @@
     "missing": {
       "title": "Not on {{service}}",
       "note": "These shows are on your lists here and have no entry on {{service}}: it does not know them, or they were not sent yet."
-    }
+    },
+    "titles_offer": "Titles are in {{theirs}} on {{service}}, and in {{ours}} here.",
+    "take_titles": "Use {{theirs}} here too"
   },
   "privacy": {
     "title": "Privacy",

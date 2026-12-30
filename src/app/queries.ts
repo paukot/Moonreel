@@ -3,11 +3,21 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { Bootstrap } from '../api/bindings/Bootstrap';
 import { commands } from '../api/commands';
+import { trackerAccountsQuery } from '../features/trackers/queries';
 import { UNTIL_TOLD } from './lifetimes';
 
 const BOOTSTRAP = ['app_bootstrap'];
 
-export const useBootstrap = () => useQuery({ queryKey: BOOTSTRAP, queryFn: commands.app_bootstrap });
+export const useBootstrap = () =>
+  useQuery({
+    queryKey: BOOTSTRAP,
+    queryFn: async ({ client }) => {
+      const start = await commands.app_bootstrap();
+      // The bar and the hearts need them, and nothing more is to be asked for at the start.
+      client.setQueryData(trackerAccountsQuery.queryKey, start.accounts);
+      return start;
+    },
+  });
 
 /** Something the start said is another way now, as the host has told. */
 export function keepInBootstrap(client: QueryClient, change: Partial<Bootstrap>): void {

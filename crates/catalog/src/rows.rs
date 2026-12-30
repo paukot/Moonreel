@@ -10,7 +10,7 @@ use std::time::Duration;
 use jiff::ZonedDateTime;
 use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
-use moonreel_storage::{ContinueShow, LibraryStatus};
+use moonreel_storage::{ContinueShow, LibraryStatus, TrackerKind};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::json;
@@ -32,13 +32,15 @@ const REWATCH_AFTER: i64 = 90 * 24 * 3600;
 /// How many shows and genres stand for what the user likes.
 const LAST_WATCHED: u32 = 2;
 const LIKED_GENRES: u32 = 3;
+/// How many of the best finished shows stand for what the user would like next.
+const BEST_FINISHED: u32 = 8;
 
 /// The name of a row, on the page `trending`, `because:1535`, `genre:Drama` or
 /// `collection:Rainy days`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, TS)]
 #[ts(export)]
 #[ts(
-    type = "\"continue\" | \"up_next\" | \"new_on_disk\" | \"ready_to_start\" | \"rewatch\" | \"trending\" | \"top10\" | \"season\" | \"popular\" | \"upcoming\" | \"airing_today\" | \"franchise_next\" | `because:${number}` | `genre:${string}` | `collection:${string}`"
+    type = "\"continue\" | \"up_next\" | \"new_on_disk\" | \"ready_to_start\" | \"rewatch\" | \"trending\" | \"top10\" | \"season\" | \"popular\" | \"upcoming\" | \"airing_today\" | \"franchise_next\" | \"recommended\" | \"favourites\" | \"favourites_on_disk\" | `because:${number}` | `genre:${string}` | `collection:${string}`"
 )]
 pub enum RowId {
     /// Shows in the middle of being watched.
@@ -62,6 +64,13 @@ pub enum RowId {
     AiringToday,
     /// Sequels of completed shows that are on no list but Planning.
     FranchiseNext,
+    /// What is recommended beside the finished shows that were scored highest, of what is on no
+    /// list.
+    Recommended,
+    /// The favourite shows of the AniList account.
+    Favourites,
+    /// Those that are on this computer.
+    FavouritesOnDisk,
     /// What is recommended beside a show, of what is on no list but Planning.
     Because(AnilistId),
     Genre(String),
@@ -84,6 +93,9 @@ impl fmt::Display for RowId {
             Self::Upcoming => "upcoming",
             Self::AiringToday => "airing_today",
             Self::FranchiseNext => "franchise_next",
+            Self::Recommended => "recommended",
+            Self::Favourites => "favourites",
+            Self::FavouritesOnDisk => "favourites_on_disk",
             Self::Because(id) => return write!(f, "because:{}", id.0),
             Self::Genre(genre) => return write!(f, "genre:{genre}"),
             Self::Collection(name) => return write!(f, "collection:{name}"),
@@ -120,6 +132,9 @@ impl TryFrom<String> for RowId {
             Self::Upcoming,
             Self::AiringToday,
             Self::FranchiseNext,
+            Self::Recommended,
+            Self::Favourites,
+            Self::FavouritesOnDisk,
         ];
         if let Some(id) = named.into_iter().find(|id| id.to_string() == name) {
             return Ok(id);
@@ -155,6 +170,8 @@ pub struct CatalogTaste {
     pub genres: Vec<String>,
     /// The user's own lists that have a show in them, by name.
     pub collections: Vec<String>,
+    /// The trackers with an account, which some rows need.
+    pub trackers: Vec<TrackerKind>,
 }
 
 /// Winter is January to March, spring April to June, summer July to September, fall October
@@ -203,7 +220,7 @@ fn question(of: &ListQuery) -> String {
         ListQuery::Season { name, year } | ListQuery::Upcoming { name, year } => {
             format!("{name} {year}")
         }
-        ListQuery::Sequels(ids) => fingerprint(&sorted(ids)),
+        ListQuery::Sequels(ids) | ListQuery::Recommended(ids) => fingerprint(&sorted(ids)),
         ListQuery::Airing { from, to, ids } => fingerprint(&json!([from, to, sorted(ids)])),
         // The key of the row says it.
         ListQuery::Trending | ListQuery::Popular | ListQuery::Genre(_) | ListQuery::Because(_) => {
@@ -300,6 +317,13 @@ impl Catalog {
                 .filter(|one| one.shows > 0)
                 .map(|one| one.name)
                 .collect(),
+            trackers: self
+                .database
+                .tracker_accounts_list()
+                .await?
+                .into_iter()
+                .map(|account| account.tracker)
+                .collect(),
         })
     }
 
@@ -325,6 +349,17 @@ impl Catalog {
                 let mut planned = self.database.planned_shows().await?;
                 planned.retain(|id| on_disk.contains(id));
                 Standing::local(planned)
+            }
+            RowId::Favourites => {
+                let shows = self.database.favourite_shows().await?;
+                return Ok(Standing::local(shows));
+            }
+            RowId::FavouritesOnDisk => {
+                let on_disk = self.database.shows_on_disk().await?;
+                let on_disk: HashSet<AnilistId> = on_disk.into_iter().collect();
+                let mut shows = self.database.favourite_shows().await?;
+                shows.retain(|id| on_disk.contains(id));
+                Standing::local(shows)
             }
             RowId::Rewatch => {
                 let before = unix_now() - REWATCH_AFTER;
@@ -404,6 +439,13 @@ impl Catalog {
                 }
                 ListQuery::Sequels(ids)
             }
+            RowId::Recommended => {
+                let ids = self.database.best_finished_shows(BEST_FINISHED).await?;
+                if ids.is_empty() {
+                    return Ok(None);
+                }
+                ListQuery::Recommended(ids)
+            }
             RowId::AiringToday => {
                 let lists = [LibraryStatus::Watching, LibraryStatus::Planning];
                 let ids = self.database.shows_on(&lists).await?;
@@ -417,6 +459,8 @@ impl Catalog {
             | RowId::NewOnDisk
             | RowId::ReadyToStart
             | RowId::Rewatch
+            | RowId::Favourites
+            | RowId::FavouritesOnDisk
             | RowId::Collection(_) => return Ok(None),
         }))
     }
@@ -451,7 +495,9 @@ fn belongs(id: &RowId, card: &ShowCard) -> bool {
         | RowId::UpNext
         | RowId::NewOnDisk
         | RowId::ReadyToStart
-        | RowId::Rewatch => true,
+        | RowId::Rewatch
+        | RowId::FavouritesOnDisk => true,
+        RowId::Recommended => card.status.is_none() && info.is_some(),
         RowId::Because(_) => is_new && info.is_some(),
         // Before it is out there is nothing to go on with.
         RowId::FranchiseNext => {

@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 21 migrations leave it: 26 tables. Columns that a later migration
+The schema as the 22 migrations leave it: 27 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only three foreign keys
 exist, two in the local library and one of the collections; no table refers to `shows`.
@@ -212,7 +212,8 @@ CREATE TABLE skip_times (
   the number was asked for is its name alone, and is still read.
 - **`catalog_answers`** keeps answers of AniList that are not about one show, under a key such
   as `row:trending` or `discover:<hash of the filters>`: the IDs of the shows in them, and
-  what else they said. A search text is part of the hash only.
+  what else they said. A search text is part of the hash only. What AniList says of the account
+  itself is under `account:anilist:…`, and goes with the account when it is disconnected.
 - **A stub** is a row with `fetched_at = 0`: an import has named the show and AniList has
   not described it yet. The show page and the rows of Home pass over it.
 - **A flagged show.** When AniList marks a show as adult, its row is replaced by one that
@@ -409,8 +410,21 @@ CREATE TABLE tracker_accounts (
   pulled_through  INTEGER,                         -- the newest change read, in the tracker's own time
   full_pull_at    INTEGER,                         -- when the whole list was read last
   signed_in_until INTEGER,                         -- when the sign-in ends for good, where the service says so
-  score_format    TEXT                             -- hundred | ten_decimal | ten | stars | faces, NULL = not asked yet
+  score_format    TEXT,                            -- hundred | ten_decimal | ten | stars | faces, NULL = not asked yet
+  avatar_url      TEXT,
+  title_language  TEXT,                            -- 'english' | 'romaji' | 'native', NULL = not known
+  unread          INTEGER NOT NULL DEFAULT 0       -- notifications that wait there
 );
+
+-- A copy of the favourites of the AniList account.
+CREATE TABLE favourites (
+  kind       TEXT    NOT NULL,                     -- 'show' | 'character' | 'staff' | 'studio'
+  id         INTEGER NOT NULL,                     -- AniList's
+  name       TEXT    NOT NULL,
+  image_url  TEXT,
+  place      INTEGER NOT NULL,                     -- in the order the user gave them there
+  PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
 
 -- What a tracker held when the show was last brought in step with it.
 CREATE TABLE tracker_links (
@@ -687,10 +701,12 @@ A stored time that lies in the future counts as old: the clock was changed.
 | Cache | Kept in | Lifetime | Limit and removal |
 |---|---|---|---|
 | Fields of the show page | `shows` | 6 h for a `RELEASING` show, 7 days otherwise | Renewed when the show page is opened after that |
-| Shows nothing refers to | `shows` | 90 days since AniList last answered about the show, on the show page or in a list | At start, rows that the watchlist, positions and history do not name are deleted, flagged rows among them. Stubs stay |
+| Shows nothing refers to | `shows` | 90 days since AniList last answered about the show, on the show page or in a list | At start, rows that the watchlist, positions, history and favourites do not name are deleted, flagged rows among them. Stubs stay |
 | Rows of Home that come from AniList | `catalog_answers`, `shows` | 1 h (trending, airing today), 6 h (the others). Out of date at once when the question is another one: a new season, a new day, other shows on the lists it is about | Like all of `catalog_answers`: at start, those fetched more than 90 days ago are deleted |
 | Filtered lists, schedules | `catalog_answers`, `shows` | 1 h | |
 | Genres and tags, studios, people, characters, a show's voices | `catalog_answers`, `shows` | 7 days | |
+| The profile at AniList, what an account has to do with a show | `catalog_answers` | 1 h | Deleted with the account. While AniList cannot be asked, the old answer stands |
+| The favourites | `favourites` | 1 h | Replaced together; deleted with the account |
 | Episode titles, synopses, air dates | `episode_metadata` | 7 days, by the oldest row of the show | All rows of a show are replaced together |
 | Skip times | `skip_times` | 30 days when segments were found, 1 day when none | |
 | Pictures: covers, banners, portraits, frames of local videos, and the narrower ones made of them | `images` and `<cache>/images/` | No expiry; a cover or banner is used while its address is the show's current one, a frame while the file has its size and time of change | `storage.image_cache_mb` (in MiB, default 500): when a new picture goes over it, the least recently used go. No single picture over 8 MiB. At start, files that no row names are deleted |

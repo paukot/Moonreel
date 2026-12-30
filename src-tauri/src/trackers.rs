@@ -19,12 +19,15 @@ use moonreel_common::time::unix_now;
 use moonreel_storage::Database;
 use moonreel_storage::TrackerKind;
 use moonreel_storage::settings::SettingsStore;
+use moonreel_trackers::account::AnilistAccount;
 use moonreel_trackers::anilist::AnilistTracker;
 use moonreel_trackers::identifiers::Identifiers;
 use moonreel_trackers::loopback::{self, Loopback, Words};
 use moonreel_trackers::mal::MalTracker;
 use moonreel_trackers::secrets::{KeychainTokenStore, TokenStore};
-use moonreel_trackers::service::{ServiceEvent, ServiceParts, TrackerService};
+use moonreel_trackers::service::{
+    ServiceEvent, ServiceParts, SyncStep, TrackerService, TrackerSync,
+};
 use moonreel_trackers::sign_in::{LIFETIME_S, tracker_of_link};
 use moonreel_trackers::{Line, LoginStart, MalIdLookup, TrackerError};
 use tauri::async_runtime::JoinHandle;
@@ -45,6 +48,8 @@ const MAL_REQUEST_EVERY: Duration = Duration::from_secs(1);
 
 pub struct Trackers {
     pub service: TrackerService,
+    /// What the AniList account holds beside its list.
+    pub anilist: AnilistAccount,
     /// Waits for the browser at an address of this computer.
     listening: tokio::sync::Mutex<Option<JoinHandle<()>>>,
     connection: Connection,
@@ -68,10 +73,12 @@ impl Trackers {
         // AniList counts the requests for the lists and those for the account together.
         let anilist = Line::new(connection.clone(), listings.limiter.clone());
         let mal = Line::new(connection.clone(), Limiter::one_every(MAL_REQUEST_EVERY));
+        let anilist = Arc::new(AnilistTracker::new(anilist, tokens.clone()));
+        let account = AnilistAccount::new(anilist.clone(), database.clone(), Box::new(unix_now));
         let (service, events) = TrackerService::new(ServiceParts {
             database,
             settings,
-            anilist: Arc::new(AnilistTracker::new(anilist, tokens.clone())),
+            anilist,
             mal: Arc::new(MalTracker::new(mal, tokens.clone())),
             tokens,
             lookup: Arc::new(CatalogLookup(listings.catalog.clone())),
@@ -80,6 +87,7 @@ impl Trackers {
         });
         let trackers = Self {
             service,
+            anilist: account,
             listening: tokio::sync::Mutex::default(),
             connection,
         };
@@ -225,6 +233,33 @@ async fn finish_by_link(app: &AppHandle, tracker: TrackerKind, link: &str) {
     let _ = app.emit(AUTH_CALLBACK_EVENT, AuthCallback { tracker, error });
 }
 
+/// Copies the favourites of the AniList account in the background, where that was not done for a
+/// while.
+pub fn refresh_favourites(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let Ok(trackers) = state.trackers() else {
+            return;
+        };
+        match trackers.anilist.refresh_favourites().await {
+            Ok(false) => {}
+            Ok(true) => {
+                if let Ok(catalog) = state.catalog() {
+                    catalog.shows_added();
+                }
+                let told = TrackerSync {
+                    tracker: TrackerKind::Anilist,
+                    step: SyncStep::Favourites,
+                };
+                // An event that cannot be sent has no page to reach.
+                let _ = app.emit(TRACKER_SYNC_EVENT, told);
+            }
+            Err(error) => tracing::info!(%error, "the favourites were not read"),
+        }
+    });
+}
+
 /// The events of the trackers (docs/03-architecture.md, Events).
 pub fn forward_events(app: &AppHandle, mut events: Events) {
     let app = app.clone();
@@ -232,7 +267,12 @@ pub fn forward_events(app: &AppHandle, mut events: Events) {
         while let Some(event) = events.recv().await {
             // An event that cannot be sent has no page to reach.
             let _ = match event {
-                ServiceEvent::Sync(sync) => app.emit(TRACKER_SYNC_EVENT, sync),
+                ServiceEvent::Sync(sync) => {
+                    if matches!(sync.step, SyncStep::Finished { .. }) {
+                        refresh_favourites(&app);
+                    }
+                    app.emit(TRACKER_SYNC_EVENT, sync)
+                }
                 ServiceEvent::Conflict(conflict) => {
                     notifications::follow_trackers(&app).await;
                     app.emit(TRACKER_CONFLICT_EVENT, conflict)
@@ -246,6 +286,7 @@ pub fn forward_events(app: &AppHandle, mut events: Events) {
                     Ok(())
                 }
                 ServiceEvent::AccountsChanged => {
+                    refresh_favourites(&app);
                     notifications::follow_trackers(&app).await;
                     Ok(())
                 }

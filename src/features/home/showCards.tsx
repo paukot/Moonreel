@@ -14,6 +14,7 @@ import { useNextEpisode } from '../show/playing';
 import { showPath } from '../show/show';
 import { ShowQuickView } from '../show/ShowQuickView';
 import { useShowActions } from '../show/useShowActions';
+import { FavouriteButton } from '../trackers/FavouriteButton';
 import { CardMenu } from './CardMenu';
 import { useDiskBadge } from './cards';
 import { useListFacts } from './facts';
@@ -98,6 +99,7 @@ export function ShowPreview(props: ShowCardProps) {
       play={play}
       status={card.status}
       onStatus={actions.setStatus}
+      favourite={<FavouriteButton kind="show" id={id} variant="on-video" />}
       onMore={() => onMore(card)}
       onOpen={onOpen}
     />

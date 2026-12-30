@@ -429,6 +429,9 @@ pub fn account(tracker: TrackerKind) -> TrackerAccount {
         created_at: 100,
         signed_in_until: None,
         score_format: None,
+        avatar_url: None,
+        title_language: None,
+        unread: 0,
     }
 }
 

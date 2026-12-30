@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
+import type { AnilistNotice } from '../bindings/AnilistNotice';
+import type { AnilistProfile } from '../bindings/AnilistProfile';
+import type { Favourite } from '../bindings/Favourite';
+import type { FavouriteKind } from '../bindings/FavouriteKind';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
+import type { ProfilePart } from '../bindings/ProfilePart';
+import type { ShowOnAnilist } from '../bindings/ShowOnAnilist';
 import type { SyncConflictRow } from '../bindings/SyncConflictRow';
 import type { SyncReport } from '../bindings/SyncReport';
 import type { SyncStep } from '../bindings/SyncStep';
@@ -10,6 +16,8 @@ import type { TrackerAccount } from '../bindings/TrackerAccount';
 import type { TrackerClient } from '../bindings/TrackerClient';
 import type { TrackerKind } from '../bindings/TrackerKind';
 import type { TrackerQueue } from '../bindings/TrackerQueue';
+import type { Vote } from '../bindings/Vote';
+import { homeShowFixture } from './catalog';
 
 const unixNow = () => Math.floor(Date.now() / 1000);
 
@@ -24,6 +32,9 @@ export const accountFixture = (tracker: TrackerKind): TrackerAccount => ({
   score_format: tracker === 'anilist' ? 'ten_decimal' : 'ten',
   signed_in_until: null,
   created_at: unixNow(),
+  avatar_url: tracker === 'anilist' ? 'https://s4.anilist.co/file/avatar/large/1001.png' : null,
+  title_language: tracker === 'anilist' ? 'english' : null,
+  unread: tracker === 'anilist' ? 3 : 0,
 });
 
 export const queueFixture = (tracker: TrackerKind): TrackerQueue => ({
@@ -42,6 +53,91 @@ export const comparisonFixture: ListComparison = {
   unmatched: 0,
 };
 
+const part = (name: string, shows: number, id: number | null = null, mean_score = 74): ProfilePart => ({
+  name,
+  id,
+  shows,
+  minutes: shows * 290,
+  mean_score,
+});
+
+export const profileFixture = (): AnilistProfile => ({
+  name: 'LanternWatcher',
+  page: 'https://anilist.co/user/LanternWatcher',
+  avatar_url: 'https://s4.anilist.co/file/avatar/large/1001.png',
+  banner_url: 'https://s4.anilist.co/file/banner/1001.jpg',
+  since: unixNow() - 6 * 365 * 24 * 3600,
+  shows: 212,
+  episodes: 2840,
+  minutes: 66_400,
+  mean_score: 73.4,
+  formats: [part('TV', 160), part('MOVIE', 34, null, 81), part('OVA', 18)],
+  statuses: [part('COMPLETED', 170), part('CURRENT', 9), part('PLANNING', 33)],
+  scores: [part('60', 20), part('70', 61), part('80', 48), part('90', 12)],
+  lengths: [part('1', 34), part('2-6', 12), part('7-16', 120), part('17-28', 40), part('101+', 6)],
+  years: [part('2025', 31), part('2024', 44), part('2019', 28)],
+  genres: [part('Drama', 120), part('Mystery', 74), part('Fantasy', 60)],
+  tags: [part('Coming of Age', 41), part('Ensemble Cast', 38)],
+  studios: [part('Studio Breakwater', 14, 44), part('Tidewater Pictures', 9, 45)],
+  voices: [part('Hana Mori', 22, 12)],
+  staff: [part('Ren Aoki', 8, 13)],
+});
+
+export const favouritesFixture: Favourite[] = [
+  { kind: 'show', id: 1, name: 'The Lantern Keeper', image_url: null },
+  { kind: 'show', id: 34, name: 'Paper Boats', image_url: null },
+  { kind: 'character', id: 11, name: 'The Keeper', image_url: null },
+  { kind: 'staff', id: 12, name: 'Hana Mori', image_url: null },
+  { kind: 'studio', id: 44, name: 'Studio Breakwater', image_url: null },
+];
+
+export const onAnilistFixture: ShowOnAnilist = {
+  following: [
+    {
+      name: 'TideReader',
+      page: 'https://anilist.co/user/TideReader',
+      avatar_url: 'https://s4.anilist.co/file/avatar/large/1002.png',
+      status: 'watching',
+      progress: 4,
+      score: null,
+    },
+    {
+      name: 'Saltmarsh',
+      page: 'https://anilist.co/user/Saltmarsh',
+      avatar_url: null,
+      status: 'completed',
+      progress: 12,
+      score: 85,
+    },
+  ],
+  votes: [],
+};
+
+export const noticesFixture = (): AnilistNotice[] => {
+  const named = (anilist_id: number) => ({
+    anilist_id,
+    title_romaji: null,
+    title_english: homeShowFixture(anilist_id).title,
+    title_native: null,
+  });
+  const ago = (hours: number) => unixNow() - hours * 3600;
+  return [
+    { id: 5, created_at: ago(1), what: { kind: 'aired', show: named(2), episode: 5 } },
+    {
+      id: 4,
+      created_at: ago(5),
+      what: { kind: 'followed', user: 'TideReader', page: 'https://anilist.co/user/TideReader' },
+    },
+    { id: 3, created_at: ago(30), what: { kind: 'related', show: named(3) } },
+    {
+      id: 2,
+      created_at: ago(50),
+      what: { kind: 'liked', user: 'Saltmarsh', page: 'https://anilist.co/activity/2' },
+    },
+    { id: 1, created_at: ago(90), what: { kind: 'changed', show: named(4), reason: null } },
+  ];
+};
+
 export interface TrackersScene {
   /** Whether Moonreel is registered with the trackers itself. */
   builtIn?: boolean;
@@ -51,13 +147,24 @@ export interface TrackersScene {
   conflicts?: SyncConflictRow[];
   /** The shows without an entry on a tracker. */
   missing?: Partial<Record<TrackerKind, HomeShow[]>>;
+  profile?: AnilistProfile;
+  favourites?: Favourite[];
+  onAnilist?: ShowOnAnilist;
+  notices?: AnilistNotice[];
 }
 
 const tell = (tracker: TrackerKind, step: SyncStep) => void emit('moonreel://trackers/sync', { tracker, step });
 
 export function trackersMock(scene: TrackersScene = {}) {
   const { builtIn = true, comparison = comparisonFixture, missing = {} } = scene;
-  let { accounts = [], queues = [], conflicts = [] } = scene;
+  const { profile = profileFixture(), notices = noticesFixture() } = scene;
+  let {
+    accounts = [],
+    queues = [],
+    conflicts = [],
+    favourites = favouritesFixture,
+    onAnilist = onAnilistFixture,
+  } = scene;
 
   return {
     trackers_status: (): TrackerAccount[] => accounts,
@@ -112,6 +219,25 @@ export function trackersMock(scene: TrackersScene = {}) {
     trackers_conflict_resolve: ({ conflictId }: Record<string, unknown>) => {
       conflicts = conflicts.filter((c) => c.id !== Number(conflictId));
       return null;
+    },
+    trackers_profile: (): AnilistProfile => profile,
+    trackers_favourites: (): Favourite[] => (accounts.some((a) => a.tracker === 'anilist') ? favourites : []),
+    trackers_set_favourite: ({ kind, id, on }: Record<string, unknown>) => {
+      const one = { kind: kind as FavouriteKind, id: Number(id) };
+      favourites = favourites.filter((other) => other.kind !== one.kind || other.id !== one.id);
+      if (on) favourites = [...favourites, { ...one, name: `${one.kind} ${one.id}`, image_url: null }];
+      return null;
+    },
+    trackers_show: (): ShowOnAnilist => onAnilist,
+    trackers_recommend: ({ recommended, vote }: Record<string, unknown>) => {
+      const anilist_id = Number(recommended);
+      const others = onAnilist.votes.filter((one) => one.anilist_id !== anilist_id);
+      onAnilist = { ...onAnilist, votes: [...others, { anilist_id, vote: vote as Vote }] };
+      return null;
+    },
+    trackers_notifications: (): AnilistNotice[] => {
+      accounts = accounts.map((a) => ({ ...a, unread: 0 }));
+      return notices;
     },
   };
 }

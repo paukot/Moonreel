@@ -8,14 +8,18 @@ import type { HomeRow } from '../../api/bindings/HomeRow';
 import { SettingGroup } from '../../components/SettingGroup';
 import { IconButton } from '../../components/ui/IconButton';
 import { Switch } from '../../components/ui/Switch';
-import { arranged, ROW_NAMES } from '../../features/home/arrange';
+import { arranged, NEEDS_ANILIST, ROW_NAMES } from '../../features/home/arrange';
+import { useAnilistAccount } from '../../features/trackers/anilist';
 import { useSetting } from './useSetting';
 
 export function HomeRows() {
   const { t } = useTranslation(['settings', 'home']);
   const id = useId();
   const { value, write, error } = useSetting('home.rows');
-  const places = arranged(value);
+  const account = useAnilistAccount();
+  const all = arranged(value);
+  // The others keep their places, for an account to come.
+  const places = all.filter(({ row }) => account || !NEEDS_ANILIST.includes(row));
   const [said, setSaid] = useState('');
   const list = useRef<HTMLUListElement>(null);
   /** The row whose button was pressed, where it goes, and by which button. The focus goes along. */
@@ -34,13 +38,14 @@ export function HomeRows() {
   });
 
   function move(at: number, by: -1 | 1) {
-    const next = [...places];
-    const [place] = next.splice(at, 1);
-    if (!place) return;
-    next.splice(at + by, 0, place);
+    const place = places[at];
+    const other = places[at + by];
+    if (!place || !other) return;
+    const next = all.filter((one) => one !== place);
+    next.splice(all.indexOf(other), 0, place);
     moved.current = { row: place.row, to: at + by, by };
     write(next);
-    setSaid(t('general.home_rows.moved', { row: t(ROW_NAMES[place.row]), place: at + by + 1, count: next.length }));
+    setSaid(t('general.home_rows.moved', { row: t(ROW_NAMES[place.row]), place: at + by + 1, count: places.length }));
   }
 
   return (
@@ -68,7 +73,7 @@ export function HomeRows() {
               <Switch
                 aria-labelledby={`${id}${row}`}
                 checked={shown}
-                onChange={(next) => write(places.map((place) => (place.row === row ? { row, shown: next } : place)))}
+                onChange={(next) => write(all.map((place) => (place.row === row ? { row, shown: next } : place)))}
               />
             </li>
           );
