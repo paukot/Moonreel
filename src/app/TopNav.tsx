@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, RefreshCw, Settings, UserRound } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { ChevronDown, RefreshCw, Search, Settings, UserRound } from 'lucide-react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useBarStore } from '../components/barStore';
 import { Avatar } from '../components/ui/Avatar';
 import { cn } from '../components/ui/cn';
 import { IconButton } from '../components/ui/IconButton';
 import { Mark } from '../components/ui/Mark';
 import { Menu, MenuLink } from '../components/ui/Menu';
-import { SearchField } from '../components/ui/SearchField';
 import { Tooltip } from '../components/ui/Tooltip';
 import { useScanStore } from '../features/local/scanStore';
-import { recentSearchesQuery, searchFor, useKeepSearch } from '../features/search/recent';
 import { inSettings, isCurrent, MAIN_BAR, PAGES, type Page } from './pages';
-import { SEARCH_FIELD } from './search';
+import { openSearch } from './search';
 
 /**
  * The one bar over every screen: the mark and the pages, then search and the menu with the
@@ -49,10 +46,10 @@ export function TopNav() {
             </li>
           ))}
         </ul>
-        <BrowseMenu />
+        <PagesMenu />
         <div className="flex flex-1 items-center justify-end gap-2">
           <ScanIndicator />
-          <Search />
+          <SearchButton />
           <ProfileMenu />
         </div>
       </nav>
@@ -96,7 +93,7 @@ function Item({ page }: { page: Page }) {
 }
 
 /** All pages, where there is no room for an item each. */
-function BrowseMenu() {
+function PagesMenu() {
   const { t } = useTranslation('nav');
   const { pathname } = useLocation();
   const current = PAGES.some((page) => isCurrent(page, pathname));
@@ -109,7 +106,7 @@ function BrowseMenu() {
           aria-current={current || undefined}
           className={cn(ITEM, 'shrink-0 px-3 @sm:hidden', current ? CURRENT : REST)}
         >
-          {t('browse')}
+          {t('menu')}
           <ChevronDown aria-hidden="true" />
         </button>
       }
@@ -187,49 +184,19 @@ function ScanIndicator() {
   );
 }
 
-function Search() {
-  const { t } = useTranslation(['a11y', 'common', 'search']);
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const [params] = useSearchParams();
-  // What the address searches for. The field follows it, on Back as well.
-  const query = pathname === '/search' ? (params.get('q') ?? '') : '';
-  const [text, setText] = useState(query);
-  const [followed, setFollowed] = useState(query);
-  if (query !== followed) {
-    setFollowed(query);
-    setText(query);
-  }
-  const recent = useQuery(recentSearchesQuery);
-  const keep = useKeepSearch();
-  const search = (q: string) => {
-    keep(q);
-    void navigate(
-      q ? searchFor(q) : '/search',
-      // The same search again takes its own place in the history, or Back would seem dead.
-      { replace: pathname === '/search' && q === query },
-    );
-  };
-
+/** Looks like the field it opens, which lies over the page. */
+function SearchButton() {
+  const { t } = useTranslation();
   return (
-    <form
-      role="search"
-      className="max-w-96 min-w-32 flex-1"
-      onSubmit={(event) => {
-        event.preventDefault();
-        search(text.trim());
-      }}
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Control+K /"
+      onClick={() => openSearch()}
+      className="flex h-9 max-w-96 min-w-9 flex-1 items-center gap-2 rounded-full border border-control-border bg-surface-1 px-3 text-body text-text-muted hover:border-text-muted controller:h-12"
     >
-      <SearchField
-        id={SEARCH_FIELD}
-        label={t('search')}
-        placeholder={t('common:search_placeholder')}
-        value={text}
-        onValueChange={setText}
-        suggestions={recent.data ?? []}
-        suggestionsLabel={t('search:recent')}
-        onPick={search}
-      />
-    </form>
+      <Search aria-hidden="true" className="shrink-0" />
+      <span className="truncate">{t('search_placeholder')}</span>
+    </button>
   );
 }

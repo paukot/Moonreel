@@ -15,8 +15,8 @@ pub use discover::{DiscoverQuery, DiscoverShows, Filters, ShowSet, TagFilter};
 pub use limiter::{Limiter, Priority};
 pub use lists::{LISTS_AT_ONCE, ListQuery, ListedShow};
 pub use people::{
-    CharacterInfo, CharacterRole, Person, PersonRef, StaffInfo, StaffWork, StudioInfo, Voice,
-    VoiceRole, VoicedCharacter, WorksSort,
+    CharacterInfo, CharacterRole, Person, PersonRef, StaffInfo, StaffWork, StudioInfo, StudioRef,
+    Voice, VoiceRole, VoicedCharacter, WorksSort,
 };
 pub(crate) use queries::PAGE;
 

@@ -15,6 +15,7 @@ mod kitsu;
 mod lists;
 mod results;
 mod rows;
+mod search;
 mod shows;
 mod shrink;
 
@@ -36,7 +37,7 @@ use crate::results::Missing;
 
 pub use anilist::{
     CharacterInfo, CharacterRole, DiscoverQuery, Filters, Person, PersonRef, StaffInfo, StaffWork,
-    StudioInfo, TagFilter, Voice, VoiceRole, VoicedCharacter, WorksSort,
+    StudioInfo, StudioRef, TagFilter, Voice, VoiceRole, VoicedCharacter, WorksSort,
 };
 pub use answers::{CatalogSchedule, CharacterPage, DiscoverPage, StaffPage, StudioPage};
 pub use cards::{NextEpisode, ShowCard};
@@ -46,6 +47,7 @@ pub use identity::{Moves, Rematch};
 pub use images::{FrameRoute, Image, ImageRoute};
 pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState};
 pub use rows::{CatalogRow, CatalogTaste, RowId};
+pub use search::{OwnResults, SearchResults};
 pub use shows::{CachedShow, ShowInfo, display_title};
 
 /// What the catalog is made of.
@@ -72,6 +74,8 @@ pub struct Catalog {
     images: Arc<ImageCache>,
     connection: Connection,
     missing: Missing,
+    /// Told of every search of everything, so that the one before is given up.
+    searches: watch::Sender<()>,
     /// Told that the library names more shows.
     added: Notify,
     /// Held while a show gets another ID or address.
@@ -105,6 +109,7 @@ impl Catalog {
             settings: parts.settings,
             connection,
             missing: Missing::default(),
+            searches: watch::Sender::new(()),
             added: Notify::new(),
             moving: Mutex::default(),
         }

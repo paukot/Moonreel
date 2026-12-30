@@ -16,7 +16,10 @@ const TITLED = [
   'catalog_rows',
   'catalog_taste',
   'catalog_show',
+  'catalog_discover',
+  'catalog_search',
   'catalog_search_metadata',
+  'catalog_search_own',
   'library_list',
   'history_list',
 ];

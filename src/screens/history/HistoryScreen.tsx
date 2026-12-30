@@ -12,7 +12,7 @@ import { UNTIL_TOLD } from '../../app/lifetimes';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useSettings } from '../../app/queries';
-import { focusSearch } from '../../app/search';
+import { openSearch } from '../../app/search';
 import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
@@ -175,7 +175,7 @@ export function HistoryScreen() {
       <EmptyState
         message={t('empty')}
         action={
-          <Button variant="primary" onClick={() => focusSearch()}>
+          <Button variant="primary" onClick={() => openSearch()}>
             {t('nav:search')}
           </Button>
         }

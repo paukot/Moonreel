@@ -10,7 +10,7 @@ import { commands } from '../api/commands';
 import { toggleFullscreen } from '../api/window';
 import { settingsWritten } from './queries';
 import { focusCurrentItem, inSettings, onPage, PAGES } from './pages';
-import { focusSearch } from './search';
+import { openSearch } from './search';
 import { SETUP_PAGE } from './setupState';
 
 const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit']);
@@ -114,7 +114,7 @@ export function useShortcuts(): void {
         event.preventDefault();
         if (!inSettings(pathname)) void navigate('/settings');
       } else if (searchKey) {
-        if (focusSearch()) event.preventDefault();
+        if (openSearch()) event.preventDefault();
       } else if (screen !== undefined) {
         event.preventDefault();
         // The screen that is open already takes its own place, or Back would seem dead.

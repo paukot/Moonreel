@@ -19,8 +19,8 @@ function open(path: string, names: ScenarioName[] = [], more: Answers = {}) {
 }
 
 it('leads from a missing player error in the player bar to the Players settings page', async () => {
-  const user = open('/search');
-  await screen.findByRole('heading', { level: 1, name: 'Search' });
+  const user = open('/schedule');
+  await screen.findByRole('heading', { level: 1, name: 'Schedule' });
 
   await act(() =>
     emit('moonreel://player/state', {

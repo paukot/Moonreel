@@ -132,8 +132,7 @@ export function PreviewCard({
           <Skeleton className="h-4 w-3/4" />
         )}
         {genres && genres.length > 0 && (
-          // AniList's words, which are English.
-          <p lang="en" className="flex h-4 flex-wrap overflow-hidden text-caption text-text-muted">
+          <p className="flex h-4 flex-wrap overflow-hidden text-caption text-text-muted">
             <Facts facts={genres} />
           </p>
         )}

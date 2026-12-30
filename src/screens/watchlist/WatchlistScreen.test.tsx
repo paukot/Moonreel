@@ -404,7 +404,7 @@ it('can be left while a save is under way, which then leaves the next opening al
   expect(screen.getByRole('dialog')).toBe(second);
 });
 
-it('says of an empty list that nothing is there, and leads to Search', async () => {
+it('says of an empty list that nothing is there, and leads to the search', async () => {
   open('empty');
   const user = userEvent.setup();
 
@@ -412,7 +412,7 @@ it('says of an empty list that nothing is there, and leads to Search', async () 
   expect(tab(/^Watching/).textContent).toBe('Watching 0');
   await expectAccessible();
   await user.click(screen.getByRole('button', { name: 'Search' }));
-  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search' }));
+  expect(await screen.findByRole('dialog', { name: 'Search' })).toBeTruthy();
 });
 
 it('gives the heading the focus when the last show of a list leaves it', async () => {

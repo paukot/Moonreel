@@ -397,7 +397,7 @@ issue.
 
 **Catalogue, list and trackers**
 
-- [ ] Home, Discover and a show page with and without a connection
+- [ ] Home, Browse, the search and a show page with and without a connection
 - [ ] Watchlist statuses, score, history, the scopes of clearing the history
 - [ ] Export, wipe, import restores
 - [ ] Connect each tracker on a test account, with a client ID of one's own, by pasting; a

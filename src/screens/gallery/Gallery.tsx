@@ -2,7 +2,7 @@
 // Every primitive and composed component in its states, for review against DESIGN.md.
 // Development builds only. Hover, press and focus are seen by using them.
 import i18next from 'i18next';
-import { EllipsisVertical, Info, Play, Plus, Trash2 } from 'lucide-react';
+import { EllipsisVertical, Info, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -30,8 +30,8 @@ import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { RadioGroup } from '../../components/ui/RadioGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { Slider } from '../../components/ui/Slider';
-import { SearchField } from '../../components/ui/SearchField';
+import { RangeSlider, Slider } from '../../components/ui/Slider';
+import { Palette } from '../../components/ui/Palette';
 import { Segmented } from '../../components/ui/Segmented';
 import { Select } from '../../components/ui/Select';
 import { StatBar } from '../../components/ui/StatBar';
@@ -51,6 +51,7 @@ import art from './art.svg';
 import { Cards } from './Cards';
 import { DATA } from './data';
 import { PlayerBars } from './PlayerBars';
+import { RESULT } from '../../features/search/result';
 import { useRootAttribute } from './useRootAttribute';
 
 /** A show that no data is kept of, so that saving in the real app changes nothing. */
@@ -177,6 +178,8 @@ export function Gallery() {
   const [status, setStatus] = useState<LibraryStatus | undefined>('watching');
   const [tab, setTab] = useState('one');
   const [typed, setTyped] = useState('');
+  const [palette, setPalette] = useState(false);
+  const [stretch, setStretch] = useState<[number, number]>([20, 60]);
   const [chips, setChips] = useState(['one', 'three']);
   const [chip, setChip] = useState<string[]>([]);
   const data = DATA[set];
@@ -420,6 +423,17 @@ export function Gallery() {
           onChange={setTab}
         />
         <Slider label={data.short} value={volume} max={100} buffered={70} onCommit={setVolume} className="w-60" />
+        <div className="w-60">
+          <RangeSlider
+            label={data.short}
+            thumbs={[data.badge, data.title]}
+            value={stretch}
+            min={0}
+            max={100}
+            text={(from, to) => `${from}–${to}`}
+            onCommit={(from, to) => setStretch([from, to])}
+          />
+        </div>
         <Popover label={data.short} trigger={<Button>{data.short}</Button>}>
           <Checkbox label={data.title} checked={ticked} onChange={setTicked} />
           <p>{data.sentence}</p>
@@ -620,19 +634,29 @@ export function Gallery() {
         />
       </Section>
 
-      <Section name="Search field">
-        <div className="w-full max-w-112">
-          <SearchField
-            id="gallery-search"
-            label={data.short}
-            placeholder={data.short}
-            value={typed}
-            onValueChange={setTyped}
-            suggestions={[data.title, data.episodeTitle, data.short]}
-            suggestionsLabel={data.badge}
-            onPick={setTyped}
-          />
-        </div>
+      <Section name="Palette">
+        <Button onClick={() => setPalette(true)}>{data.short}</Button>
+        <Palette
+          open={palette}
+          onOpenChange={setPalette}
+          title={data.short}
+          field={
+            <Input
+              label={data.short}
+              hideLabel
+              icon={<Search />}
+              placeholder={data.short}
+              value={typed}
+              onValueChange={setTyped}
+            />
+          }
+        >
+          {[data.title, data.episodeTitle, data.short].map((words) => (
+            <button key={words} type="button" data-result="" onClick={() => setPalette(false)} className={RESULT}>
+              {words}
+            </button>
+          ))}
+        </Palette>
       </Section>
     </div>
   );

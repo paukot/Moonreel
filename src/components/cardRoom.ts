@@ -82,8 +82,11 @@ export function roomFor(element: Element, kind: CardKind, cut: boolean, named?: 
   return { ...fit, room, gap: rules.gap, picture: fit.width * rules.picture };
 }
 
-/** The room of the element the ref is on, followed as it changes. Nothing before it is laid out. */
-export function useCardRoom<E extends HTMLElement>(kind: CardKind) {
+/**
+ * The room of the element the ref is on, followed as it changes. Nothing before it is laid out. A
+ * row cuts its last card, and a grid does not.
+ */
+export function useCardRoom<E extends HTMLElement>(kind: CardKind, cut = true) {
   const ref = useRef<E>(null);
   const named = use(ListSize);
   const [room, setRoom] = useState<CardRoom>();
@@ -91,7 +94,7 @@ export function useCardRoom<E extends HTMLElement>(kind: CardKind) {
     const element = ref.current;
     if (!element) return;
     const look = () => {
-      const next = roomFor(element, kind, true, named);
+      const next = roomFor(element, kind, cut, named);
       setRoom((before) =>
         before?.room === next.room && before.width === next.width && before.gap === next.gap ? before : next,
       );
@@ -100,7 +103,7 @@ export function useCardRoom<E extends HTMLElement>(kind: CardKind) {
     const observer = new ResizeObserver(look);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [kind, named]);
+  }, [kind, cut, named]);
   return [ref, room] as const;
 }
 

@@ -12,7 +12,7 @@ src/locales/
   languages.json            registry: tag, own name, English name, completeness
   en/
     common.json             buttons, units, generic words, and the host's texts (host.*)
-    nav.json  home.json  search.json  show.json  player.json
+    nav.json  home.json  browse.json  search.json  show.json  player.json
     library.json            the watchlist
     local.json              My Library: folders, scans, matching
     history.json  settings.json  setup.json  notices.json  a11y.json
@@ -220,7 +220,7 @@ bar writes the Xbox names.
 | A | Activate what has the focus; on a text field, open the on-screen keyboard | Play or pause |
 | B | Close the on-screen keyboard; else close the topmost layer; else back | Leave full screen; else back |
 | X | Nothing | Skip the offered segment; else subtitles on or off |
-| Y | Focus the search field | Nothing: the watch screen has no search field |
+| Y | Open the search. Nothing while a dialog or a menu is open | Nothing: the watch screen has no search |
 | LB, RB | Previous, next page of the top bar, around the ends. Only on one of those pages | As when browsing, which does nothing there |
 | LT, RT | Scroll up, down by 360 px | Seek ∓`playback.seek_large` |
 | Right stick | Scroll by 180 px, without moving focus | As when browsing |
@@ -274,8 +274,9 @@ is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 | `Tab`, `Shift+Tab` | Next, previous control |
 | `Enter`, `Space` | Activate |
 | `Escape` | Back (rules above) |
-| `Ctrl+K`, or `/` outside a text field | Focus search |
-| `Ctrl+1` … `Ctrl+6` | Home, My Library, Discover, Schedule, Watchlist, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
+| `Ctrl+K`, or `/` outside a text field | Open the search |
+| `Up`, `Down` in the search | The result before or after, and back into the field |
+| `Ctrl+1` … `Ctrl+6` | Home, My Library, Browse, Schedule, Watchlist, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list on the Watchlist |
 | `Ctrl+,` | Settings |
 | `Alt+Left`, `Alt+Right`, the mouse's back and forward buttons | History back, forward. The keys not while a text field has focus: there, Alt and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |

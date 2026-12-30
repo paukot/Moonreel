@@ -3,71 +3,51 @@
 // nears the window; until then skeletons hold its height, so that nothing below it moves.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import type { To } from 'react-router';
 import type { CatalogTaste } from '../../api/bindings/CatalogTaste';
 import type { HomeRow as HomeRowName } from '../../api/bindings/HomeRow';
 import type { RowId } from '../../api/bindings/RowId';
 import type { ShowCard } from '../../api/bindings/ShowCard';
-import { bannerOf, coverOf, frameOf } from '../../api/images';
+import { frameOf } from '../../api/images';
 import type { CardKind } from '../../components/cardRoom';
 import { LandscapeCard } from '../../components/LandscapeCard';
 import { PagedRail } from '../../components/PagedRail';
 import { PosterCard } from '../../components/PosterCard';
-import { PreviewCard } from '../../components/PreviewCard';
 import { RankCard } from '../../components/RankCard';
-import { hasPreviews } from '../../components/ui/previewStore';
-import { useDiskCount } from '../local/useDiskCount';
-import { cardFacts, startsOn, titleLang } from '../show/facts';
+import { browsePath } from '../browse/filters';
+import { genreName, startsOn } from '../show/facts';
 import { useNaming } from '../show/named';
-import { useNextEpisode } from '../show/playing';
-import { showPath } from '../show/show';
-import { useShowActions } from '../show/useShowActions';
 import { ROW_NAMES } from './arrange';
-import { CardMenu } from './CardMenu';
-import { useDiskBadge } from './cards';
 import { ahead, minutesLeft, useListFacts } from './facts';
+import { keyOfCard, ShowMenu, ShowPreview, usePoster } from './showCards';
 
 const GENRE = 'genre:';
 
 /** Where a row leads: the whole of the same list, for one that a screen shows whole. */
-function wholeList(row: HomeRowName, id: RowId): string | undefined {
+function wholeList(row: HomeRowName, id: RowId, shows: readonly ShowCard[] = []): To | undefined {
   switch (row) {
     case 'new_on_disk':
       return '/library';
     case 'top10':
-      return '/browse?list=trending';
+      return browsePath();
     case 'airing_today':
       return '/schedule';
     case 'season':
-      return '/browse';
+    case 'upcoming': {
+      // The host knows which season it is, and its shows say so.
+      const info = shows.map(({ show }) => show.info).find((one) => one?.season && one.season_year);
+      return info ? browsePath({ season: info.season, year: info.season_year }) : undefined;
+    }
     case 'genres':
-      return id.startsWith(GENRE) ? `/discover?${new URLSearchParams({ genre: id.slice(GENRE.length) })}` : undefined;
+      return id.startsWith(GENRE) ? browsePath({ genres: [id.slice(GENRE.length)] }) : undefined;
     case 'popular':
-      return '/discover?sort=popularity';
+      return browsePath({ sort: 'popularity' });
     default:
       return undefined;
   }
 }
 
 const KINDS: Partial<Record<HomeRowName, CardKind>> = { continue: 'landscape', top10: 'rank' };
-const keyOf = ({ show }: ShowCard) => String(show.anilist_id);
-
-/** What can be done with the show of a card. */
-function useCard(card: ShowCard, row: HomeRowName, onMore: (card: ShowCard) => void) {
-  const navigate = useNavigate();
-  const { title, play } = useNextEpisode(card);
-  const id = card.show.anilist_id;
-  const openPage = () => void navigate(showPath({ anilist: id }));
-  const goesOn = row === 'continue' ? play?.onClick : undefined;
-  return {
-    id,
-    title,
-    lang: titleLang(title),
-    play,
-    /** A press on the card. Where there are no previews, the quick view is the way to look at a show first. */
-    onOpen: goesOn ?? (() => (hasPreviews() ? openPage() : onMore(card))),
-  };
-}
 
 function Card({
   card,
@@ -82,8 +62,7 @@ function Card({
 }) {
   const { t } = useTranslation('home');
   const said = useListFacts();
-  const badge = useDiskBadge();
-  const { id, title, lang, onOpen } = useCard(card, row, onMore);
+  const poster = usePoster({ card, onMore, playsOnPress: row === 'continue' });
   const { show, next, airing } = card;
   const { info } = show;
 
@@ -92,81 +71,32 @@ function Card({
     const waits = ahead(airing);
     return (
       <LandscapeCard
-        title={title}
-        lang={lang}
+        title={poster.title}
+        lang={poster.lang}
         number={next?.episode ?? String(waits?.episode ?? '')}
         episode={next ? said.next(next) : waits ? said.waits(waits) : t('waiting')}
         left={left === undefined ? undefined : t('minutes_left', { count: left })}
         image={next?.file_id != null ? frameOf(next.file_id) : undefined}
         progress={next && left !== undefined ? next.position / next.duration! : undefined}
-        onClick={onOpen}
+        onClick={poster.onClick}
       />
     );
   }
 
-  const about = info ? cardFacts(info) : [];
   const facts =
     row === 'up_next' && next
       ? said.next(next)
       : row === 'airing_today' && airing
         ? said.airs(airing)
         : row === 'season' && info
-          ? (said.season(info) ?? about)
+          ? (said.season(info) ?? poster.facts)
           : row === 'upcoming' && info
             ? startsOn(info)
-            : about;
-  const poster = {
-    title,
-    lang,
-    facts,
-    score: info ? said.trending(info) : undefined,
-    status: card.status,
-    badge: badge(card.availability),
-    image: info?.poster ? coverOf(id) : undefined,
-    color: info?.cover_color ?? undefined,
-    onClick: onOpen,
-  };
-  return row === 'top10' ? <RankCard {...poster} rank={rank} /> : <PosterCard {...poster} />;
-}
-
-function CardPreview({ card, row, onMore }: { card: ShowCard; row: HomeRowName; onMore: (card: ShowCard) => void }) {
-  const said = useListFacts();
-  const diskCount = useDiskCount();
-  const { id, title, lang, play, onOpen } = useCard(card, row, onMore);
-  const actions = useShowActions({ anilist: id });
-  const { info } = card.show;
-  const score = info ? said.trending(info) : undefined;
-  return (
-    <PreviewCard
-      title={title}
-      lang={lang}
-      banner={info?.banner ? bannerOf(id) : undefined}
-      poster={info?.poster ? coverOf(id) : undefined}
-      color={info?.cover_color ?? undefined}
-      facts={[...(info ? cardFacts(info) : []), ...(score ? [score] : [])]}
-      genres={info?.genres}
-      onDisk={diskCount(card.availability)}
-      synopsis={info?.synopsis ?? null}
-      play={play}
-      status={card.status}
-      onStatus={actions.setStatus}
-      onMore={() => onMore(card)}
-      onOpen={onOpen}
-    />
-  );
-}
-
-function RowMenu({ card, row, onMore }: { card: ShowCard; row: HomeRowName; onMore: (card: ShowCard) => void }) {
-  const { play } = useNextEpisode(card);
-  const goesOn = row === 'continue' || row === 'up_next';
-  return (
-    <CardMenu
-      show={card.show.anilist_id}
-      episode={goesOn || play ? card.next?.episode : undefined}
-      onPlay={play?.onClick}
-      onMore={() => onMore(card)}
-      continuing={row === 'continue'}
-    />
+            : poster.facts;
+  return row === 'top10' ? (
+    <RankCard {...poster} facts={facts} rank={rank} />
+  ) : (
+    <PosterCard {...poster} facts={facts} />
   );
 }
 
@@ -212,8 +142,7 @@ export function HomeRow({
   const [ref, near] = useNear<HTMLDivElement>(atOnce);
   const watched = taste?.because.find((show) => id === `because:${show.anilist_id}`);
   const title = id.startsWith(GENRE)
-    ? // AniList's word.
-      id.slice(GENRE.length)
+    ? genreName(id.slice(GENRE.length))
     : watched
       ? t('rows.because', { title: naming(watched.info, watched.title) })
       : t(ROW_NAMES[row]);
@@ -227,12 +156,19 @@ export function HomeRow({
       <PagedRail
         id={id}
         title={title}
-        to={wholeList(row, id)}
+        to={wholeList(row, id, shows)}
         kind={KINDS[row]}
         items={near ? shows : undefined}
-        keyOf={keyOf}
-        menu={(card) => <RowMenu card={card} row={row} onMore={onMore} />}
-        preview={(card) => <CardPreview card={card} row={row} onMore={onMore} />}
+        keyOf={keyOfCard}
+        menu={(card) => (
+          <ShowMenu
+            card={card}
+            onMore={onMore}
+            goesOn={row === 'continue' || row === 'up_next'}
+            continuing={row === 'continue'}
+          />
+        )}
+        preview={(card) => <ShowPreview card={card} onMore={onMore} playsOnPress={row === 'continue'} />}
         onQuickView={onMore}
       >
         {(card) => <Card card={card} row={row} rank={(shows?.indexOf(card) ?? 0) + 1} onMore={onMore} />}

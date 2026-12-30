@@ -108,7 +108,7 @@ in the keychain ([07](07-data-and-storage.md#secrets)).
 | `ui.title_language` | `english`, `romaji`, `native` | `english` | Which title a show is listed under ([G22](17-decisions.md), [08](08-metadata-and-trackers.md#titles)). |
 | `ui.text_scale` | 90–150 (percent, steps of 10) | 100 | Scales the root font size. |
 | `ui.reduce_motion` | `system`, `on`, `off` | `system` | [14](14-i18n-and-accessibility.md#accessibility) |
-| `ui.start_screen` | `home`, `library`, `discover`, `watchlist` | `home` | The screen Moonreel opens with. Read once, at the start. |
+| `ui.start_screen` | `home`, `library`, `discover`, `watchlist` | `home` | The screen Moonreel opens with. `discover` is Browse. Read once, at the start. |
 | `home.rows` | list of `{ row, shown }` | `[]` | The rows of [Home](02-screens-and-flows.md#home) as the user has arranged them, each at most once. A hidden row keeps its place. A row that is not in the list is shown, after those that are, in the order of 02: empty is that order with every row. |
 | `search.remember` | bool | true | Keep recent searches. Off: none is stored; those stored stay until they are cleared. |
 | `ui.controller_mode` | `auto`, `on`, `off` | `auto` | [14](14-i18n-and-accessibility.md#input-modes) |
@@ -141,7 +141,7 @@ In the registry, and on no settings page. Each is put back by the reset of the p
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `search.exact` | bool | false | General. Whether "Exact match" on the Search screen starts ticked. Ticking it there changes the address of that search, not this setting. |
+| `search.exact` | bool | false | General. Whether "Exact match" on Browse starts ticked for a text. Ticking it there changes the address, not this setting. |
 | `playback.mode` | `sub`, `dub` | `sub` | Playback. Sent along when playback starts and written beside each stored position and history row; no file is chosen by it ([05](05-player.md#fields-without-an-effect)). |
 | `playback.quality` | `best`, `worst`, `1080`, `720`, `480`, `360` | `best` | Playback. Sent along when playback starts and kept; a file on disk has one resolution. |
 | `trackers.anilist_client_id` | string or empty | empty | Trackers. One word. Read by nothing: the client ID typed on the Trackers page goes straight to the sign-in and is not stored. |

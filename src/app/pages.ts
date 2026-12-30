@@ -8,7 +8,7 @@ import { Bookmark, Calendar, Compass, HardDrive, History, House } from 'lucide-r
 export const PAGES = [
   { path: '/', label: 'home', Icon: House },
   { path: '/library', label: 'library', Icon: HardDrive },
-  { path: '/discover', label: 'discover', Icon: Compass },
+  { path: '/browse', label: 'browse', Icon: Compass },
   { path: '/schedule', label: 'schedule', Icon: Calendar },
   { path: '/watchlist', label: 'watchlist', Icon: Bookmark },
   { path: '/history', label: 'history', Icon: History },
@@ -16,11 +16,7 @@ export const PAGES = [
 
 export type Page = (typeof PAGES)[number];
 
-/** Whether the address is that of a page, or of something that belongs to it. */
-export const isCurrent = ({ path }: Page, pathname: string) =>
-  pathname === path ||
-  // What was searched for is a part of discovering: it has no item of its own.
-  (path === '/discover' && (pathname === '/search' || pathname === '/browse'));
+export const isCurrent = ({ path }: Page, pathname: string) => pathname === path;
 
 /** The settings, whose address goes on with a page of theirs. They are in the menu at the end of the bar. */
 export const inSettings = (pathname: string) => pathname === '/settings' || pathname.startsWith('/settings/');

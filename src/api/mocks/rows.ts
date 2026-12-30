@@ -9,16 +9,18 @@ import type { DiscoverPage } from '../bindings/DiscoverPage';
 import type { DiscoverQuery } from '../bindings/DiscoverQuery';
 import type { Filters } from '../bindings/Filters';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
+import type { OwnResults } from '../bindings/OwnResults';
 import type { Person } from '../bindings/Person';
 import type { PersonRef } from '../bindings/PersonRef';
 import type { RowId } from '../bindings/RowId';
+import type { SearchResults } from '../bindings/SearchResults';
 import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { StaffPage } from '../bindings/StaffPage';
 import type { StudioPage } from '../bindings/StudioPage';
 import type { Voice } from '../bindings/Voice';
 import type { VoicedCharacter } from '../bindings/VoicedCharacter';
-import { continueFixture, homeShowFixture, listingsFixture, metadataFixture } from './catalog';
+import { continueFixture, homeShowFixture, listingsFixture } from './catalog';
 
 const HOUR_S = 60 * 60;
 const DAY_S = 24 * HOUR_S;
@@ -61,6 +63,9 @@ export const infoCard = (info: ShowInfo): ShowCard =>
 
 export const showCardFixture = (anilist: number, more?: Partial<ShowCard>): ShowCard =>
   cardOf(homeShowFixture(anilist), more);
+
+/** What the catalog of AniList holds here. */
+const LISTED: readonly ShowInfo[] = Array.from({ length: 50 }, (_, at) => homeShowFixture(at + 1).info!);
 
 const cards = (...ids: number[]) => ids.map((id) => showCardFixture(id));
 
@@ -125,7 +130,26 @@ export function scheduleFixture(from: number, to: number): CatalogSchedule {
 }
 
 export const filtersFixture: Filters = {
-  genres: ['Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy', 'Mystery', 'Romance', 'Sci-Fi', 'Slice of Life'],
+  genres: [
+    'Action',
+    'Adventure',
+    'Comedy',
+    'Drama',
+    'Ecchi',
+    'Fantasy',
+    'Horror',
+    'Mahou Shoujo',
+    'Mecha',
+    'Music',
+    'Mystery',
+    'Psychological',
+    'Romance',
+    'Sci-Fi',
+    'Slice of Life',
+    'Sports',
+    'Supernatural',
+    'Thriller',
+  ],
   tags: [
     { name: 'Found Family', category: 'Theme-Slice of Life', description: 'People who choose each other as kin.' },
     { name: 'Lighthouse', category: 'Setting-Scene', description: 'Set at a light by the sea.' },
@@ -133,19 +157,73 @@ export const filtersFixture: Filters = {
   ],
 };
 
-export function discoverFixture(filter: DiscoverQuery): DiscoverPage {
-  const search = filter.search?.trim().toLowerCase() ?? '';
-  const shows = metadataFixture
-    .filter((show) => {
-      const titles = [show.title_english, show.title_romaji, show.title_native].filter(Boolean).join(' ');
-      return (
-        titles.toLowerCase().includes(search) &&
-        (!filter.formats?.length || filter.formats.includes(show.format ?? '')) &&
-        (filter.genres ?? []).every((genre) => show.genres.includes(genre))
-      );
-    })
-    .map(infoCard);
-  return { shows, current_page: filter.page ?? 1, has_next_page: false, total: shows.length };
+/** Whether some words are in one of the titles of a show. */
+export function named(show: ShowInfo, text: string): boolean {
+  const titles = [show.title_english, show.title_romaji, show.title_native].filter(Boolean).join(' ');
+  return titles.toLowerCase().includes(text.trim().toLowerCase());
+}
+
+/** What `search` finds in these shows, as the host groups it. */
+export const ownFixture = (shows: readonly ShowCard[], text: string): OwnResults => {
+  const found = shows.filter(({ show }) => show.info && named(show.info, text));
+  return {
+    on_disk: found.filter(({ availability }) => availability?.has_files).slice(0, 6),
+    on_list: found.filter(({ availability, status }) => status && !availability?.has_files).slice(0, 6),
+  };
+};
+
+export const foundFixture = (text: string): SearchResults => {
+  const has = ({ name }: { name: string }) => name.toLowerCase().includes(text.trim().toLowerCase());
+  return {
+    shows: LISTED.filter((show) => named(show, text))
+      .slice(0, 8)
+      .map(infoCard),
+    studios: [
+      { id: 44, name: 'Studio Breakwater' },
+      { id: 45, name: 'Lantern Works' },
+    ].filter(has),
+    people: [
+      { id: 12, name: 'Hana Mori', image_url: null },
+      { id: 16, name: 'Ada Lanternfield', image_url: null },
+    ].filter(has),
+  };
+};
+
+const within = (value: number | null, from?: number | null, to?: number | null) =>
+  (from == null && to == null) || (value !== null && value >= (from ?? 0) && value <= (to ?? Infinity));
+const among = (value: string | null, some?: readonly string[]) => !some?.length || some.includes(value ?? '');
+
+/** Fewer than the host asks AniList for at once, so that the made shows fill more than one page. */
+export const DISCOVERED = 24;
+
+/** The shows that pass, in their own order whatever the sort. */
+export function discoverFixture(filter: DiscoverQuery, all: readonly ShowCard[] = LISTED.map(infoCard)): DiscoverPage {
+  const shows = all.filter(({ show: { info }, availability, status }) => {
+    if (!info) return false;
+    return (
+      named(info, filter.search ?? '') &&
+      (filter.genres ?? []).every((genre) => info.genres.includes(genre)) &&
+      (filter.tags ?? []).every((tag) => info.tags.some(({ name }) => name === tag)) &&
+      among(info.format, filter.formats) &&
+      among(info.status, filter.statuses) &&
+      among(info.source, filter.sources) &&
+      (!filter.season || info.season === filter.season) &&
+      (!filter.year || info.season_year === filter.year) &&
+      within(info.score, filter.score_from, filter.score_to) &&
+      within(info.episodes_total, filter.episodes_from, filter.episodes_to) &&
+      within(info.duration_min, filter.minutes_from, filter.minutes_to) &&
+      (!filter.on_disk || availability?.has_files) &&
+      (filter.in_list == null || (status !== null) === filter.in_list)
+    );
+  });
+  const page = filter.page ?? 1;
+  const end = page * DISCOVERED;
+  return {
+    shows: shows.slice(end - DISCOVERED, end),
+    current_page: page,
+    has_next_page: end < shows.length,
+    total: shows.length,
+  };
 }
 
 const keeper: PersonRef = { id: 11, name: 'The Keeper', image_url: null };
@@ -206,6 +284,9 @@ export const rowsMock = () => ({
   catalog_schedule: ({ from, to }: Record<string, unknown>) => scheduleFixture(Number(from), Number(to)),
   catalog_filters: () => filtersFixture,
   catalog_discover: ({ filter }: Record<string, unknown>) => discoverFixture(filter as DiscoverQuery),
+  catalog_search_own: ({ text }: Record<string, unknown>) =>
+    ownFixture(cards(...Object.keys({ ...ON_DISK, ...ON_LIST }).map(Number)), String(text)),
+  catalog_search: ({ text }: Record<string, unknown>): SearchResults | null => foundFixture(String(text)),
   catalog_studio: ({ id }: Record<string, unknown>) => studioFixture(Number(id)),
   catalog_staff: ({ id }: Record<string, unknown>) => staffFixture(Number(id)),
   catalog_character: ({ id }: Record<string, unknown>) => characterFixture(Number(id)),

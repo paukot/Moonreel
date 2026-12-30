@@ -1,9 +1,9 @@
 {
   "home": "Home",
   "library": "My Library",
-  "discover": "Discover",
   "schedule": "Schedule",
   "browse": "Browse",
+  "menu": "Menu",
   "search": "Search",
   "watchlist": "Watchlist",
   "history": "History",

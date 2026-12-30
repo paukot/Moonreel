@@ -63,7 +63,7 @@ moonreel/
     main.tsx                    creates the router and the query client
     app/                        routes, providers, the shell, the top bar, app-wide shortcuts
     screens/<name>/             one folder per screen of 02, and the development gallery
-    features/<name>/            what several screens share: catalog, diagnostics, home,
+    features/<name>/            what several screens share: browse, catalog, diagnostics, home,
                                 library, local, player, search, setup, show, updates
     components/ui/              primitives: Base UI parts, styled once
     components/                 composed components (PosterCard, Rail, EpisodeRow, …)
@@ -132,7 +132,7 @@ matching to AniList and the folder watcher. Detail: [04](04-local-library.md).
 
 ### catalog (`crates/catalog`)
 
-Metadata. The AniList client (shows, search, the lists of Home and Discover, the
+Metadata. The AniList client (shows, search, the lists of Home and Browse, the
 schedule), per-episode titles from Kitsu, skip times from AniSkip, the cache of shows and
 the cache of pictures on disk. It joins what AniList says with what is on the disk, so
 that a card can say that a show is in the library. Detail:
@@ -240,7 +240,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 | `settings` | `settings_get_all`, `settings_set`, `settings_reset`, `settings_choose_path` | Reading and writing settings; resetting a page or all; picking a player's program in a dialog |
 | `setup` | `setup_status`, `setup_accept_notice`, `setup_finish`, `setup_choose_path`, `setup_clear_path` | The first-run setup and what was found of the player programs |
 | `local` | `local_roots_list`, `local_root_add`, `local_root_remove`, `local_root_set_enabled`, `local_scan`, `local_availability`, `local_show_files`, `local_show_groups`, `local_group_files`, `local_unmatched_list`, `local_group_match`, `local_reveal_file`, `local_purge_missing` | The library folders and what was found in them ([04](04-local-library.md#what-the-rest-of-the-app-reads)) |
-| `catalog` | `catalog_home`, `catalog_rows`, `catalog_taste`, `catalog_show`, `catalog_cast`, `catalog_discover`, `catalog_filters`, `catalog_schedule`, `catalog_studio`, `catalog_staff`, `catalog_character`, `catalog_search_metadata`, `catalog_episode_metadata`, `catalog_rematch`, `catalog_check_connection` | The lists of Browse and the named rows of Home, and what these can be of; one show, and its voices in every language; a filtered AniList search and its filters; what airs in a week; a studio, a person, a character; AniList's entries for a title; per-episode titles; "Wrong show?"; one small request to see whether AniList answers |
+| `catalog` | `catalog_home`, `catalog_rows`, `catalog_taste`, `catalog_show`, `catalog_cast`, `catalog_discover`, `catalog_filters`, `catalog_schedule`, `catalog_studio`, `catalog_staff`, `catalog_character`, `catalog_search`, `catalog_search_own`, `catalog_search_metadata`, `catalog_episode_metadata`, `catalog_rematch`, `catalog_check_connection` | The lists of the Schedule and the named rows of Home, and what these can be of; one show, and its voices in every language; a filtered AniList search and its filters; what airs in a week; a studio, a person, a character; the search over the page, at AniList and among the user's own shows; AniList's entries for a title; per-episode titles; "Wrong show?"; one small request to see whether AniList answers |
 | `library` | `library_list`, `library_set_entry`, `library_remove`, `library_export`, `library_import` | The watchlist, and its export and import |
 | `progress` | `progress_set` | Marking episodes watched or not |
 | `history` | `history_list`, `history_remove`, `history_clear`, `history_hide_continue`, `history_record_search`, `history_recent_searches`, `history_forget_search` | What was watched and when; recent searches |

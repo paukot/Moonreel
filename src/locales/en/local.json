@@ -52,19 +52,8 @@
     "cancel": "Cancel"
   },
   "discover": {
-    "search_placeholder": "Search AniList catalog…",
-    "all_genres": "All genres",
-    "all_formats": "All formats",
     "in_library_only": "In my library only",
-    "sort_trending": "Trending",
-    "sort_popularity": "Most popular",
-    "sort_score": "Highest rated",
-    "sort_newest": "Newest",
-    "prev_page": "Previous",
-    "next_page": "Next",
-    "page": "Page {{page}}",
-    "empty": "No anime found for these filters.",
-    "reset_filters": "Reset filters"
+    "empty": "No anime found for these filters."
   },
   "roots": {
     "title": "Library folders",

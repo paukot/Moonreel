@@ -10,8 +10,10 @@ import type { DiscoverPage } from '../bindings/DiscoverPage';
 import type { DiscoverQuery } from '../bindings/DiscoverQuery';
 import type { EpisodeMetadata } from '../bindings/EpisodeMetadata';
 import type { Filters } from '../bindings/Filters';
+import type { OwnResults } from '../bindings/OwnResults';
 import type { Rematch } from '../bindings/Rematch';
 import type { RowId } from '../bindings/RowId';
+import type { SearchResults } from '../bindings/SearchResults';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { StaffPage } from '../bindings/StaffPage';
 import type { StudioPage } from '../bindings/StudioPage';
@@ -56,6 +58,10 @@ export const catalogCommands = {
     invoke<CharacterPage>('catalog_character', { id, page, sort }),
   /** The characters of a show, each with its voices in every language. The show itself names the Japanese ones. */
   catalog_cast: (anilistId: AnilistId) => invoke<VoicedCharacter[]>('catalog_cast', { anilistId }),
+  /** The user's own shows under some words, without asking anybody. */
+  catalog_search_own: (text: string) => invoke<OwnResults>('catalog_search_own', { text }),
+  /** What AniList has under some words. None when a later search took the place of this one. */
+  catalog_search: (text: string) => invoke<SearchResults | null>('catalog_search', { text }),
   /** AniList's entries for a title. */
   catalog_search_metadata: (title: string) => invoke<ShowInfo[]>('catalog_search_metadata', { title }),
   /**

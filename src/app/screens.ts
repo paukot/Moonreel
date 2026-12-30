@@ -26,21 +26,15 @@ export const SHELL_SCREENS: readonly Screen[] = [
     load: async () => (await import('../screens/library/LocalLibraryScreen')).LocalLibraryScreen,
   },
   {
-    path: '/discover',
-    words: ['home'],
-    load: async () => (await import('../screens/discover/DiscoverScreen')).DiscoverScreen,
+    path: '/browse',
+    words: ['browse', 'home', 'library'],
+    load: async () => (await import('../screens/browse/BrowseScreen')).BrowseScreen,
   },
   {
     path: '/schedule',
     words: ['home'],
     load: async () => (await import('../screens/schedule/ScheduleScreen')).ScheduleScreen,
   },
-  {
-    path: '/browse',
-    words: ['home'],
-    load: async () => (await import('../screens/browse/BrowseScreen')).BrowseScreen,
-  },
-  { path: '/search', words: [], load: async () => (await import('../screens/search/SearchScreen')).SearchScreen },
   { path: '/show/:anilistId', words: ['library'], load: showScreen },
   { path: '/show/local/:localId', words: ['library'], load: showScreen },
   {

@@ -276,6 +276,16 @@ pub struct StoredShow {
     pub detail: bool,
 }
 
+/// A show of the user's, for a search by title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnShow {
+    pub id: AnilistId,
+    /// In every language, and the other names it goes by.
+    pub titles: Vec<String>,
+    /// Else it is only on a list.
+    pub on_disk: bool,
+}
+
 /// What a list says of a show.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct KnownShow {
@@ -485,6 +495,39 @@ impl Database {
             known.insert(id, show);
         }
         Ok(known)
+    }
+
+    /// Every show on this computer or on a list that AniList has described, with all its titles.
+    /// The one that was changed last on a list comes first.
+    pub async fn own_shows(&self) -> Result<Vec<OwnShow>, StorageError> {
+        let rows = sqlx::query(
+            "SELECT s.anilist_id, s.title_romaji, s.title_english, s.title_native, s.synonyms,
+                    f.anilist_id IS NOT NULL AS on_disk
+             FROM shows AS s
+             LEFT JOIN (SELECT DISTINCT anilist_id FROM local_files
+                        WHERE anilist_id IS NOT NULL AND NOT missing) AS f
+                    ON f.anilist_id = s.anilist_id
+             LEFT JOIN library_entries AS l ON l.anilist_id = s.anilist_id
+             WHERE (f.anilist_id IS NOT NULL OR l.anilist_id IS NOT NULL)
+               AND s.fetched_at > 0 AND NOT s.is_adult
+             ORDER BY l.updated_at DESC, s.anilist_id",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let shows = rows.iter().map(|row| {
+            let named = ["title_romaji", "title_english", "title_native"];
+            let named: Result<Vec<Option<String>>, _> =
+                named.into_iter().map(|name| row.try_get(name)).collect();
+            let mut titles: Vec<String> = named?.into_iter().flatten().collect();
+            let synonyms: String = row.try_get("synonyms")?;
+            titles.extend(serde_json::from_str::<Vec<String>>(&synonyms).unwrap_or_default());
+            Ok(OwnShow {
+                id: AnilistId(row.try_get("anilist_id")?),
+                titles,
+                on_disk: row.try_get("on_disk")?,
+            })
+        });
+        Ok(shows.collect::<Result<_, sqlx::Error>>()?)
     }
 
     /// The AniList ID of every show whose MyAnimeList ID is known. Where AniList gives one

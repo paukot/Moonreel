@@ -16,7 +16,7 @@ import { WatchlistButton } from '../../components/WatchlistButton';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
 import { localShowFilesQuery } from '../local/queries';
 import { play } from '../player/play';
-import { pageFacts, titleLang } from './facts';
+import { genreName, pageFacts, titleLang } from './facts';
 import { nextUp } from './nextUp';
 import { useNextEpisode } from './playing';
 import { catalogQuery, showKey, showPath } from './show';
@@ -94,7 +94,7 @@ export function ShowQuickView({ card, open, onClose }: { card: ShowCard; open: b
       poster={info?.poster ? coverOf(id) : undefined}
       color={info?.cover_color ?? undefined}
       facts={info ? pageFacts(info) : undefined}
-      genres={info?.genres}
+      genres={info?.genres.map(genreName)}
       synopsis={info ? info.synopsis : asking ? undefined : null}
       failed={
         !info && error

@@ -10,13 +10,18 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 ### New
 
 - The window can be made as small as 640 by 480, and every screen fits it. With little room the
-  pages are in one Browse menu, and the settings are chosen from a list above the page.
+  pages are in one menu, and the settings are chosen from a list above the page.
 - A new Home. At the top stands the show you are watching if it is on your computer, and next to it
   a few of this season, which change only when you ask. Below are rows for what is next on your
   disk, new files, the top ten of this week, what airs today from your list, shows like those
   you watched, your genres, sequels you have not started and shows to watch again.
 - Choose which rows Home has and in what order, under Settings, General.
-- Rest the pointer on a card of Home, or press I, to see what a show is about and play it from there.
+- Browse is now one page for the whole catalogue of AniList, in place of Discover, the lists and the search
+  results. Filter by genre, tag, year, season, format, status, score, episodes, length, country, what is
+  on your disk and what is in your list. Coming back from a show finds the same results at the same place.
+- Search from anywhere with Ctrl+K, the slash key or Y on a controller. It finds the shows on your disk
+  and in your list while you type, then shows, studios and people on AniList, and the pages of Moonreel.
+- Rest the pointer on a card of Home or Browse, or press I, to see what a show is about and play it from there.
   More info opens the show without leaving the page, with its first episodes on your disk.
 
 ### Improved
@@ -35,7 +40,7 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
   library and the watchlist open faster with many shows.
 - Continue watching shows a picture of the episode itself.
 - The show at the top of Home has its story and its picture at once. The rows of Home and the results
-  of Discover are kept for an hour or longer, so opening them again needs no connection.
+  of Browse are kept for an hour or longer, so opening them again needs no connection.
 - Leaving a long page of posters gives back most of the memory its pictures took.
 - The limit on the picture cache also counts portraits and the frames of your episodes. Clearing the
   cache removes them too.

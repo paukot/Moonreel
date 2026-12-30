@@ -68,9 +68,10 @@ Uninstalling never deletes your anime folders or your local library database in
 - **External player integrations.** Prefer an external player? Launch local episodes in `mpv`
   (with full IPC progress tracking, exact resume, range play and OS media keys), VLC, Syncplay
   or a custom command.
-- **AniList overview & Discover.** Browse the AniList Discover catalog with instant **"On disk"**
-  badges for shows in your local library. Each show opens in an AniList-style overview with a
-  banner, metadata sidebar, visual Relations cards, and local episode previews.
+- **Browse & search.** Browse the AniList catalog by genre, tag, season, score and more, with
+  **"On disk"** badges for shows in your local library, and search from anywhere with `Ctrl+K`.
+  Each show opens in an AniList-style overview with a banner, metadata sidebar, visual Relations
+  cards, and local episode previews.
 - **Optional tracker sync.** Keep watch progress and watchlists in sync with AniList or
   MyAnimeList via OAuth, or stay 100% offline with local SQLite storage—no account required,
   no analytics, no crash reports. Signing in needs a client ID that you register with the

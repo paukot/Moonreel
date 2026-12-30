@@ -10,13 +10,13 @@ import type { CommandError } from '../bindings/CommandError';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { DiscoverQuery } from '../bindings/DiscoverQuery';
-import type { DiscoverPage } from '../bindings/DiscoverPage';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
 import type { LibraryStatus } from '../bindings/LibraryStatus';
 import type { LocalShowSummary } from '../bindings/LocalShowSummary';
 import type { LocalAvailability } from '../bindings/LocalAvailability';
 import type { RowId } from '../bindings/RowId';
+import type { SearchResults } from '../bindings/SearchResults';
 import type { ShowCard } from '../bindings/ShowCard';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { WantedShow } from '../bindings/WantedShow';
@@ -26,7 +26,7 @@ import { libraryEntry } from './library';
 import { largeSeason, largeShows, largeTrending, type LargeShow } from './large';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
-import { cardOf, infoCard, rowFixture } from './rows';
+import { cardOf, discoverFixture, filtersFixture, foundFixture, ownFixture, rowFixture } from './rows';
 import { licencesFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
 import { appOfferFixture, type AppUpdateScene } from './updates';
@@ -166,6 +166,32 @@ const diskOf = (episodes: number): LocalAvailability => ({
   missing_count: 0,
 });
 
+const longCards = () =>
+  TITLES.map((title, at): ShowCard => {
+    const info = {
+      ...airingFor(at + 1, title),
+      episodes_total: 100_000,
+      duration_min: 1234,
+      genres: ['Psychological', 'Slice of Life', 'Supernatural', 'Mahou Shoujo'],
+      synopsis: `${'The keeper counts the ships and writes each of them down. '.repeat(30)}\n\n${TITLES[1]}`,
+      banner: at % 2 === 0,
+    };
+    return {
+      show: { anilist_id: at + 1, title, info },
+      availability: diskOf(100_000),
+      status: 'planning',
+      next: {
+        episode: at % 2 ? '1089.5' : '100000',
+        file_id: at % 3 === 2 ? null : at + 1,
+        position: at % 2 ? 0 : 4324,
+        duration: at % 2 ? null : 86_200,
+        mode: 'sub',
+        new: at % 2 === 1,
+      },
+      airing: { episode: 100_001, at: info.next_airing_at },
+    };
+  });
+
 const longHome: Answers = {
   ...home(
     () => {
@@ -176,34 +202,7 @@ const longHome: Answers = {
       };
       return { season: list, trending: list };
     },
-    (id) =>
-      rowOf(
-        id,
-        TITLES.map((title, at): ShowCard => {
-          const info = {
-            ...airingFor(at + 1, title),
-            episodes_total: 100_000,
-            duration_min: 1234,
-            genres: ['Psychological', 'Slice of Life', 'Supernatural', 'Mahou Shoujo'],
-            synopsis: `${'The keeper counts the ships and writes each of them down. '.repeat(30)}\n\n${TITLES[1]}`,
-            banner: at % 2 === 0,
-          };
-          return {
-            show: { anilist_id: at + 1, title, info },
-            availability: diskOf(100_000),
-            status: 'planning',
-            next: {
-              episode: at % 2 ? '1089.5' : '100000',
-              file_id: at % 3 === 2 ? null : at + 1,
-              position: at % 2 ? 0 : 4324,
-              duration: at % 2 ? null : 86_200,
-              mode: 'sub',
-              new: at % 2 === 1,
-            },
-            airing: { episode: 100_001, at: info.next_airing_at },
-          };
-        }),
-      ),
+    (id) => rowOf(id, longCards()),
   ),
   catalog_taste: (): CatalogTaste => ({
     because: TITLES.slice(0, 2).map((title, at) => ({ anilist_id: at + 1, title, info: titled(at + 1, title) })),
@@ -262,6 +261,21 @@ const worst: Answers = {
   ...longHome,
   ...longLists,
   catalog_search_metadata: () => TITLES.map((title, at) => titled(at + 1, title)),
+  catalog_search_own: () => ({ on_disk: longCards(), on_list: longCards() }),
+  catalog_search: (): SearchResults => ({
+    shows: longCards().map((card, at) => ({ ...card, show: { ...card.show, anilist_id: at + 101 } })),
+    studios: TITLES.map((name, at) => ({ id: at + 1, name })),
+    people: TITLES.map((name, at) => ({ id: at + 1, name, image_url: null })),
+  }),
+  catalog_discover: () => ({ shows: longCards(), current_page: 1, has_next_page: false, total: TITLES.length }),
+  catalog_filters: () => ({
+    genres: [...filtersFixture.genres, TITLES[1]],
+    tags: Array.from({ length: 400 }, (_, at) => ({
+      name: at % 9 === 0 ? `${TITLES[at % 2]} ${at}` : `Tag ${at}`,
+      category: at % 40 === 0 ? TITLES[1] : `Theme-${at % 20}`,
+      description: null,
+    })),
+  }),
   history_recent_searches: () => TITLES.filter(Boolean),
   catalog_show: ({ show }) => ({
     ...crowded(show as WantedShow),
@@ -286,6 +300,10 @@ const empty: Answers = {
   }),
   history_list: (): HistoryPage => ({ items: [], next: null }),
   catalog_search_metadata: () => [],
+  catalog_search_own: () => ({ on_disk: [], on_list: [] }),
+  catalog_search: () => ({ shows: [], studios: [], people: [] }),
+  catalog_discover: () => ({ shows: [], current_page: 1, has_next_page: false, total: 0 }),
+  history_recent_searches: () => [],
   ...home(
     () => ({ season: nothing(), trending: nothing() }),
     (id) => rowOf(id, []),
@@ -294,9 +312,6 @@ const empty: Answers = {
   local_availability: () => [],
   local_roots_list: () => [],
 };
-
-/** As many of a filtered list as the host asks AniList for at once. */
-const DISCOVERED = 24;
 
 /** A library of 2,000 shows, all of them on this computer and on a list. */
 function large(): Answers {
@@ -326,6 +341,7 @@ function large(): Answers {
       new: false,
     },
   });
+  const all = shows.map(card);
   /** As many as the host gives of each (`crates/catalog/src/rows.rs`). */
   const inRow = (id: RowId): ShowCard[] => {
     if (id === 'continue') return on('watching').map(card);
@@ -356,16 +372,12 @@ function large(): Answers {
       because: on('completed').slice(0, 2).map(named),
       genres: ['Drama', 'Mystery', 'Fantasy'],
     }),
-    catalog_discover: ({ filter }): DiscoverPage => {
-      const page = (filter as DiscoverQuery).page ?? 1;
-      const end = page * DISCOVERED;
-      return {
-        shows: shows.slice(end - DISCOVERED, end).map((show) => infoCard(info(show))),
-        current_page: page,
-        has_next_page: end < shows.length,
-        total: shows.length,
-      };
-    },
+    catalog_discover: ({ filter }) => discoverFixture(filter as DiscoverQuery, all),
+    catalog_search_own: ({ text }) => ownFixture(all, String(text)),
+    catalog_search: ({ text }): SearchResults => ({
+      ...foundFixture(String(text)),
+      shows: ownFixture(all, String(text)).on_disk,
+    }),
     catalog_show: ({ show }): CatalogShow => {
       const known = catalogFixture(show as WantedShow);
       const found = shows.find(({ anilist_id }) => anilist_id === known.anilist_id);
@@ -409,6 +421,9 @@ const unreached = (service: 'anilist', code: string) => () => {
 
 const offline: Answers = {
   catalog_search_metadata: unreached('anilist', 'catalog.network'),
+  catalog_search: unreached('anilist', 'catalog.network'),
+  catalog_discover: unreached('anilist', 'catalog.network'),
+  catalog_filters: unreached('anilist', 'catalog.network'),
   catalog_check_connection: unreached('anilist', 'catalog.network'),
   ...home(unreached('anilist', 'catalog.network'), unknown, unreached('anilist', 'catalog.network')),
 };
@@ -496,6 +511,9 @@ export const scenarios = {
       catalog_rows: never,
       catalog_taste: never,
       catalog_search_metadata: never,
+      catalog_search: never,
+      catalog_discover: never,
+      catalog_filters: never,
       catalog_rematch: never,
       library_list: never,
       history_list: never,

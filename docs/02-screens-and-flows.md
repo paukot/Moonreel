@@ -41,9 +41,8 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 |---|---|---|
 | `/` | Home | Home |
 | `/library` | My Library | My Library |
-| `/discover` | Discover | Discover |
-| `/browse` | Browse: the season and trending lists as grids | Lights up Discover |
-| `/search` | Search results | Lights up Discover |
+| `/browse` | Browse: AniList's catalogue with its filters | Browse |
+| `/discover`, `/search` | Go to `/browse` with the parameters they have | |
 | `/schedule` | Schedule | Schedule |
 | `/show/:anilistId` | Show page | |
 | `/show/local/:localId` | Show page of a group without an AniList ID | |
@@ -58,7 +57,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 - While the setup is due, every path but `/setup` leads to it; afterwards `/setup` leads
   to `/`.
 - At the first start of a run, `/` is replaced by the screen of `ui.start_screen`
-  (`home`, `library`, `discover` or `watchlist`).
+  (`home`, `library`, `discover`, which opens Browse, or `watchlist`).
 - A screen that throws is replaced, inside the shell, by the error's title and body with
   "Reload".
 - If the database cannot be read (`storage.corrupt`, `storage.migration_failed`), one
@@ -71,7 +70,7 @@ A hash router (`src/app/router.tsx`). Back follows the history.
 Every screen but `/watch` and `/setup` is drawn inside the shell.
 
 ```
-   ◐   Home  My Library  Discover  Schedule  Watchlist  History          ⟳ Scanning…  [ Search anime… ]  (◯)
+   ◐   Home  My Library  Browse  Schedule  Watchlist  History            ⟳ Scanning…  [ Search anime… ]  (◯)
  [ banner, at most one ]
  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
  │  the screen: the only part that scrolls                                              ┌─────────┐ │
@@ -83,7 +82,7 @@ Every screen but `/watch` and `/setup` is drawn inside the shell.
 ```
 
 **Top bar.** One bar over the screen, which scrolls under it: the mark and the six pages,
-then a scan indicator, the search field and the menu "Accounts and settings". The menu leads
+then a scan indicator, the button of the search and the menu "Accounts and settings". The menu leads
 to Settings, and to its page for the accounts at AniList and MyAnimeList.
 
 The bar is clear over the picture at the top of Home and of a show, and solid everywhere
@@ -92,7 +91,7 @@ else, and as soon as the page has scrolled. By the
 
 | Class | Pages | Scan indicator |
 |---|---|---|
-| `xs` | One menu, "Browse", with all six | Icon |
+| `xs` | One menu, "Menu", with all six | Icon |
 | `sm` | Icons, and the label of the current page | Icon |
 | `md` and wider | Icons with labels | Icon and words |
 
@@ -102,10 +101,8 @@ What shows no words has them as a tooltip or as its name. The pages have one ord
 **Scan indicator.** Only while a scan runs: a link to My Library that reads "Scanning
 <folder>…" or "Matching N…" (`moonreel://library/scan-progress`).
 
-**Search field.** "Search anime…". Nothing is searched while typing: Enter goes to
-`/search?q=<text>` and records the search (`history_record_search`). Focus opens the list
-"Recent searches", newest first. `Ctrl+K`, `/` and controller Y focus the field; Escape
-leaves it and keeps its text.
+**Search.** "Search anime…" in the bar, `Ctrl+K`, `/` and controller Y open the
+[search](#search) over the screen that is there.
 
 **Banner.** At most one, under the top bar, in this order:
 
@@ -148,15 +145,15 @@ there is no wide picture, the poster stands beside the words.
 | "Continue watching" | Landscape: a frame of the episode, title, "Episode N", "Episode N, new" or "Episode N in 3 days", "N min left", progress. A press plays from the saved position, or opens the page of a show that waits | |
 | "Up next on disk" | Posters with "Episode N" | |
 | "New on disk" | Posters | `/library` |
-| "Top 10 this week" | Posters with their place as a large numeral | `/browse?list=trending` |
+| "Top 10 this week" | Posters with their place as a large numeral | `/browse` |
 | "Airing today from your list" | Posters with "Ep N in 2 hours" or "Ep N aired" | `/schedule` |
 | "Because you watched <show>", up to two | Posters | |
 | "Ready to start" | Posters: planned, and on disk | |
-| "This season" | Posters with when the next episode airs | `/browse` |
-| The three genres watched most, each by its name | Posters | `/discover?genre=…` |
+| "This season" | Posters with when the next episode airs | `/browse?year=…&season=…` |
+| The three genres watched most, each by its name | Posters | `/browse?genre=…` |
 | "Finish the franchise" | Posters: sequels of what was completed | |
-| "Popular" | Posters | `/discover?sort=popularity` |
-| "Coming next season" | Posters with when they start | |
+| "Popular" | Posters | `/browse?sort=popularity` |
+| "Coming next season" | Posters with when they start | `/browse?year=…&season=…` |
 | "Watch again" | Posters | |
 
 - What each row holds is in [08](08-metadata-and-trackers.md#rows). A row is absent while it has
@@ -207,47 +204,74 @@ to index it read-only." with "Add folder"; a skeleton grid while loading; "No lo
 match your current filter." with "All". The reads and actions of this screen have no
 error message yet.
 
-## Discover
-
-`/discover`. AniList's catalogue (`catalog_discover`).
-
-- "Search AniList catalog…", applied 300 ms after typing stops.
-- Selects: genre ("All genres" and sixteen genres), format ("All formats", "TV", "Movie",
-  "OVA", "ONA", "Special"), sort ("Trending", "Most popular", "Highest rated", "Newest").
-- A grid of poster cards; the drive badge is in the accent colour here and reads "On disk
-  · N eps".
-- Under the grid: "Previous", "Page N", "Next".
-
-`?genre=` and `?sort=` (`trending`, `popularity`, `score`, `newest`) say what it begins with, for
-the rows of Home that lead here. What is changed on the screen is not in the address, so it
-begins again after leaving.
-States: skeleton, error box with "Retry", "No anime found for these filters." with "Reset
-filters".
-
 ## Browse
 
-`/browse`. Where two of Home's headings lead: tabs "Airing this season" and "Trending now"
-(`?list=trending`), and on the first the weekday tabs (`?day=0…6`). The lists
-(`catalog_home`, cached, asked again when stale) are grids, with the note "These lists hold only the most popular shows. Use
-the search for any other."
+`/browse`. AniList's catalogue (`catalog_discover`), without anything chosen what is trending.
+
+- **The line above the grid.** The text field "Title…", which is searched for 300 ms after the
+  last key; Enter also keeps the words as a recent search. Then "Genre", "Year", "Season" and
+  "Format", which are left out at `xs` and `sm`, "Sort", and "More filters".
+- **"More filters"** opens a drawer with all of them, each acting at once: on disk only, in my
+  list or not, genres, year, season, format, status, score, episodes, episode length, what it
+  was made from, country, and the tags by their category or by a name that is typed. The genres
+  and tags are those AniList has (`catalog_filters`).
+- **What is set** stands below as chips, each with a button that removes it, and "Clear all",
+  which leaves the words and the order as they are. A studio that was picked in the search is
+  such a chip too.
+- **Sort.** "Trending", "Most popular", "Highest rated", "Newest", "Title". While there are words
+  also "Best match", which is then the order without a choice.
+- **Results.** The number of shows ("More than N shows" while there are more), and a grid of
+  poster cards with the preview, the quick view and the menu they have on Home; or, with "List",
+  rows with format, year, episodes and score, the status on the watchlist and the drive badge.
+  The next page is asked for near the end of the last one.
+- **"Exact match"**, while there are words, keeps the shows on the first page whose title is
+  those words. It starts as the setting `search.exact` says.
+
+All of it is in the address, so Back from a show finds the same results at the same place, and a
+link can lead to any of them. A filter takes the place of the one before in the history.
+
+| Parameter | Value |
+|---|---|
+| `q`, `exact` | The words; `yes` or `no` |
+| `genre`, `tag`, `format`, `status`, `source` | AniList's word, once for each |
+| `year`, `season`, `country` | `2026`, `WINTER`, `JP` |
+| `score`, `episodes`, `minutes` | `60-90`, `12-` or `-30` |
+| `studio` | Its AniList ID and its name, `44-Name` |
+| `disk`, `list` | `yes`; `yes` or `no` |
+| `sort` | `trending`, `popularity`, `score`, `newest`, `title` |
+| `view` | `list` |
+
+States: skeleton cards; while a filter changes, the shows of before, dimmed; the error box with
+"Retry", also below the shows when only the next page failed; "No shows fit these filters." with
+"Clear all", and for words "Check the spelling or try the Japanese title."
 
 ## Search
 
-`/search`.
+A field that lies over the screen, with what it finds below it. It begins empty each time.
 
-- Without `q`: the recent searches, each to be searched again or removed
-  (`history_forget_search`), and "Clear all" (`history_clear('searches')`, after a
-  question). With none: "Type a title in the search field to find a show."
-- With `q`: "Results for “<query>”" (`catalog_search_metadata`), a grid of poster cards,
-  and the checkbox "Exact match" (`?exact=`), which keeps the results whose title equals
-  the query. Its starting value is the setting `search.exact`.
+- **Before anything is typed:** "Recent searches", each to be searched again or removed
+  (`history_forget_search`), and "Clear all" (`history_clear('searches')`, after a question).
+  With none, a sentence on what can be typed.
+- **While typing** the results stand in groups. A group with nothing in it is left out, and a
+  show is in the first one it belongs to.
 
-States: skeleton, "N results" for screen readers, error box with "Retry", "No results for
-“<query>”." with "Check the spelling or try the Japanese title."
+| Group | Holds | From |
+|---|---|---|
+| "On disk", "In your list" | Up to six shows each, by any of their titles | `catalog_search_own`, at every key |
+| "AniList" | Up to six other shows, and "All results for “<query>”" | `catalog_search`, 250 ms after the last key and from two letters on |
+| "Studios and people" | A studio leads to Browse with its shows; a person opens on AniList in the browser | The same request |
+| "Pages and actions" | The pages of the bar, "Accounts", "Settings", "Add folder", "Scan folders" | The names of these |
+
+- **Enter** in the field goes to Browse with the words. Up and Down go through the results.
+- Enter, and a result that is picked, keep the words as a recent search
+  (`history_record_search`).
+
+States: skeleton rows under "AniList"; the reason in one line there when AniList cannot be asked,
+with the other groups as they are; "N results" or "No results for “<query>”." for screen readers.
 
 ## Schedule
 
-`/schedule`. The season list of Browse, filtered by the weekday of each show's next
+`/schedule`. The shows of this season (`catalog_home`), filtered by the weekday of each show's next
 episode: tabs "All" and Monday to Sunday, and a switch "In my library only". Poster
 cards with "Ep N in 2 days". It is one day at a time, not a week's calendar.
 

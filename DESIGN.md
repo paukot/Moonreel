@@ -616,7 +616,7 @@ Rules:
 ### Layout classes
 
 There are five, by the width of the app in rem. The bar, the page padding, the settings and the
-number of cards in a row go by them. *Planned.* The number of cards in a grid; until then see
+number of cards in a row or a grid go by them; which grids do is said
 [below](#cards-in-rows-and-grids).
 
 | Class | Content from | Page padding | Posters in a row | Landscape cards in a row |
@@ -637,9 +637,9 @@ number of cards in a row go by them. *Planned.* The number of cards in a grid; u
 
 ### Cards in rows and grids
 
-*Planned.* What is said here of a grid. On the screens a poster card in a grid still has a fixed
-width for each width of the window, from 148 px to 232 px, and the grid spreads what is left of
-its width over its gaps.
+*Planned.* What is said here of a grid, but on Browse, which has it. On the other screens a poster
+card in a grid still has a fixed width for each width of the window, from 148 px to 232 px, and the
+grid spreads what is left of its width over its gaps.
 
 - Cards share the width there is, and stand 16 px apart (`card-gap`), beside and below.
 - A poster is 132 to 232 px wide, a landscape card 240 to 400 px. The count of the class
@@ -806,11 +806,11 @@ has it in this form yet.
 |---|---|---|---|
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
-| Input, search field | one line, several lines | rest, hover, focus, invalid, disabled | A pill; a field of several lines has `rounded.lg`. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
+| Input | one line, several lines, for a search | rest, hover, focus, invalid, disabled | A pill; a field of several lines has `rounded.lg`. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. One for a search has its icon at the start and a button that empties it |
 | Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.lg`, 4 px padding, items 36 px tall with `rounded.md`. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
-| Slider | plain, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
-| Tabs | underline (in-page, and the lists of Browse, which have a filter of their own below), segmented (the views of one page, the status lists of the Watchlist, a day filter) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
+| Slider | plain, range, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. A range has two thumbs, which may meet and do not pass each other, with its name before and what is chosen after it on the line above; "Any" while both stand at the ends. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
+| Tabs | underline (in-page), segmented (the views of one page, the status lists of the Watchlist, a day filter) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
 | Segmented switch | | rest, hover, current, focus | A few short choices side by side in one pill, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
 | Chip | choice (one of a group, or several), removable | rest, hover, focus, selected, disabled | Choices that narrow what is shown, any of which can be off. A pill as tall as any control, outlined in `control-border` on `surface-1`. A selected one is `accent` on `accent-subtle` with an `accent` outline and leads with a tick, for which every chip has the room, so that none moves. A group has a label and is one stop for the Tab key, with the arrow keys inside it. A removable chip stands for a filter that is set: `surface-3`, a cross behind the word, and a press anywhere on it takes it away |
 | Badge | status, accent | | Icon plus word, in `caption`. It only tells; what can be pressed is a chip |
@@ -828,7 +828,8 @@ has it in this form yet.
 | Rail | poster, landscape and rank cards | loading (skeleton cards), scrolled, empty (left out, or one sentence) | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades. It shows whole cards and [a part of the next](#cards-in-rows-and-grids). An arrow moves it by as many cards as are whole, and it comes to rest at the edge of a card. Small marks at the end of the title tell how many such pages there are, seen but not pressed, and left out above twelve. It is one stop for the Tab key: Left and Right move inside it, Home and End to its ends, and it remembers its card |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. A title that ends in the name of a show has at most two lines, so that a long name leaves the choices their room, and a tooltip holds the whole of it |
 | Drawer | with actions, without | open, scrolled | Controls that belong to the page beside it and act at once, such as filters: there is nothing to confirm. It slides in from the end edge over the scrim. Title, close button, controls 24 px apart, and at the foot such actions as "Clear all". The focus starts on the first control; Escape, the button and a click outside close it and return the focus |
-| Filter bar | | nothing set, some set, narrow | *Planned.* One line above a grid: the text field, the filters used most as selects, the sort, and "More filters", which opens a drawer. Below it stand the filters that are set, as removable chips with "Clear all" at the end. At `xs` and `sm` only the text field, the sort and "More filters" stay, and that button says how many are set |
+| Filter bar | | nothing set, some set, narrow | One line above a grid: the text field, the filters used most as menus, the sort, and "More filters", which opens a drawer. Below it stand the filters that are set, as removable chips with "Clear all" at the end. At `xs` and `sm` only the text field, the sort and "More filters" stay, and that button says how many are set |
+| Search over the page | | before typing, results, waiting for some of them, nothing found | One field on `surface-4` near the top of the window, 640 px wide, with a scrim behind it, and what it finds below a hairline: groups with their name in `caption`, each result a link or a button of one or two lines with a picture or an icon before it. The arrows go through the results and the focus shows where they are. It is never taller than five sixths of the window, and scrolls inside |
 | Calendar cell | rest, today | rest, hover, focus, past, loading | *Planned.* One day of the schedule: its name and date in `label`, then its episodes, each with time, title and number. `surface-2`, `rounded.lg`; today is `accent-subtle` and says "Today", and nothing in it is `text-muted`. Past episodes are `text-secondary`. "In your list" and "on disk" are icons with words in a tooltip. Seven columns from `lg`, one day with tabs above it below that |
 | Notification row | with a picture, with an icon | unread, read, hover, focus | *Planned.* As a list row of two lines: what happened, and when in `caption`. The unread ones have an `accent` dot and "Unread" for a screen reader, and their first line is in `label` |
 | List editor | with an account, without | open, saving, error, conflict | *Planned.* A dialog of the 640 px width: status, score, progress with "+1", dates, rewatches, notes, collections, in two columns from `sm` and in one below. What only an account has is left out without one, not disabled. Save is its gold button; Remove stands apart from it at the start of the row |
@@ -837,7 +838,7 @@ has it in this form yet.
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
-| Top bar item | page, menu | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. The [bar](#parts-of-a-page) goes by the layout class: at `xs` one "Browse" menu with all pages, at `sm` icons and the label of the current page, from `md` all labels. An item without its label has it as a tooltip. Where a language needs more room than there is, the search field narrows first, then labels are cut and have a tooltip. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
+| Top bar item | page, menu | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. The [bar](#parts-of-a-page) goes by the layout class: at `xs` one "Menu" with all pages, at `sm` icons and the label of the current page, from `md` all labels. An item without its label has it as a tooltip. Where a language needs more room than there is, the button of the search narrows first, then labels are cut and have a tooltip. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |

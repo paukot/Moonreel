@@ -101,6 +101,21 @@ pub fn by_titles(count: usize) -> String {
     format!("query ({}) {{ {} }}", variables.join(", "), pages.join(" "))
 }
 
+/// Shows, studios and people under the same words, `count` of each.
+pub fn search(count: usize) -> String {
+    format!(
+        "query ($text: String) {{ \
+         shows: Page(perPage: {count}) \
+         {{ media(search: $text, type: ANIME, isAdult: false) {{ {} }} }} \
+         studios: Page(perPage: {count}) \
+         {{ studios(search: $text, sort: SEARCH_MATCH) {{ id name }} }} \
+         people: Page(perPage: {count}) \
+         {{ staff(search: $text, sort: SEARCH_MATCH) \
+         {{ id name {{ full }} image {{ medium }} }} }} }}",
+        *LIST_FIELDS
+    )
+}
+
 /// Several named lists in one request. Each part brings the variables it names.
 pub fn combined(parts: &[(String, String)]) -> String {
     let declared: Vec<&str> = parts

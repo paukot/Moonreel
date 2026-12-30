@@ -44,6 +44,22 @@ pub struct StudioInfo {
     pub has_next_page: bool,
 }
 
+/// A studio where it is named beside something else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StudioRef {
+    pub id: u32,
+    pub name: String,
+}
+
+/// What a search of everything finds.
+#[derive(Debug)]
+pub struct Found {
+    pub shows: Vec<ShowData>,
+    pub studios: Vec<StudioRef>,
+    pub people: Vec<PersonRef>,
+}
+
 /// A person or a character on a page of their own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -217,6 +233,43 @@ fn work(node: Option<Media>, shows: &mut Vec<ShowData>) -> Option<AnilistId> {
 }
 
 impl AnilistClient {
+    /// Up to `count` shows, studios and people under the same words, in one request.
+    pub async fn search(
+        &self,
+        text: &str,
+        count: usize,
+        priority: Priority,
+    ) -> Result<Found, CatalogError> {
+        #[derive(Deserialize)]
+        struct Shows {
+            media: Vec<Media>,
+        }
+        #[derive(Deserialize)]
+        struct Studios {
+            studios: Vec<StudioRef>,
+        }
+        #[derive(Deserialize)]
+        struct People {
+            staff: Vec<PersonNode>,
+        }
+        #[derive(Deserialize)]
+        struct Data {
+            shows: Shows,
+            studios: Studios,
+            people: People,
+        }
+        let data: Data = self
+            .ask(&queries::search(count), json!({ "text": text }), priority)
+            .await?;
+        let shows = data.shows.media.into_iter();
+        let people = data.people.staff.into_iter();
+        Ok(Found {
+            shows: shows.filter_map(Media::into_listed).collect(),
+            studios: data.studios.studios,
+            people: people.filter_map(person_ref).collect(),
+        })
+    }
+
     pub(super) async fn studio_media(
         &self,
         id: u32,

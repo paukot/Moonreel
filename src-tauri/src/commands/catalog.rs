@@ -5,7 +5,8 @@
 use moonreel_catalog::anilist::Priority;
 use moonreel_catalog::{
     CatalogHome, CatalogRow, CatalogSchedule, CatalogTaste, CharacterPage, Filters, LibraryState,
-    Rematch, RowId, ShowInfo, StaffPage, StudioPage, VoicedCharacter, WorksSort,
+    OwnResults, Rematch, RowId, SearchResults, ShowInfo, StaffPage, StudioPage, VoicedCharacter,
+    WorksSort,
 };
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
@@ -268,6 +269,24 @@ pub async fn catalog_cast(
     anilist_id: AnilistId,
 ) -> Result<Vec<VoicedCharacter>, CommandError> {
     guarded(async { Ok(state.catalog()?.cast(anilist_id).await?) }).await
+}
+
+/// The user's own shows whose titles have these words. Asks nobody.
+#[tauri::command]
+pub async fn catalog_search_own(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<OwnResults, CommandError> {
+    guarded(async { Ok(state.catalog()?.search_own(&text).await?) }).await
+}
+
+/// Shows, studios and people of AniList. None when a later search took its place.
+#[tauri::command]
+pub async fn catalog_search(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<Option<SearchResults>, CommandError> {
+    guarded(async { Ok(state.catalog()?.search(&text).await?) }).await
 }
 
 /// AniList's entries for a title, for "Wrong show?".

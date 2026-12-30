@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What stands on the search screen before anything is searched (docs/02, Search).
+// What stands in the search before anything is typed (docs/02, Search).
 import { useQueryClient } from '@tanstack/react-query';
 import { History, Trash2, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -12,9 +12,11 @@ import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { IconButton } from '../../components/ui/IconButton';
 import { showToast } from '../../components/ui/toasts';
-import { recentSearchesQuery, searchFor, useKeepSearch } from '../../features/search/recent';
+import { browsePath } from '../browse/filters';
+import { recentSearchesQuery, useKeepSearch } from './recent';
+import { RESULT } from './result';
 
-export function RecentSearches({ queries }: { queries: string[] }) {
+export function RecentSearches({ queries, onPick }: { queries: string[]; onPick: () => void }) {
   const { t } = useTranslation(['search', 'common']);
   const client = useQueryClient();
   const keep = useKeepSearch();
@@ -40,11 +42,11 @@ export function RecentSearches({ queries }: { queries: string[] }) {
   };
 
   return (
-    <section aria-labelledby="recent" className="flex max-w-112 flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 id="recent" className="text-title">
+    <section aria-labelledby="recent" className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-4 ps-3">
+        <h3 id="recent" className="text-caption text-text-muted">
           {t('recent')}
-        </h2>
+        </h3>
         <Button variant="ghost" icon={<Trash2 />} onClick={() => setClearing(true)}>
           {t('clear_all')}
         </Button>
@@ -53,9 +55,13 @@ export function RecentSearches({ queries }: { queries: string[] }) {
         {queries.map((query, at) => (
           <li key={query} className="flex items-center gap-1">
             <Link
-              to={searchFor(query)}
-              onClick={() => keep(query)}
-              className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-sm px-3 wrap-anywhere text-text hover:bg-surface-3 controller:min-h-14"
+              to={browsePath({ text: query })}
+              data-result=""
+              onClick={() => {
+                keep(query);
+                onPick();
+              }}
+              className={RESULT}
             >
               <History className="shrink-0 text-text-muted" />
               {query}

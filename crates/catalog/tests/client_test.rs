@@ -480,7 +480,7 @@ async fn discover_leaves_out_the_filters_that_are_not_set() {
     let sent = &world.queries().await[0];
     assert_eq!(
         sent["variables"],
-        json!({ "page": 1, "perPage": 24, "sort": ["SEARCH_MATCH"], "search": "frieren" })
+        json!({ "page": 1, "perPage": 50, "sort": ["SEARCH_MATCH"], "search": "frieren" })
     );
     assert!(
         text(sent).contains("media(type: ANIME, isAdult: false, sort: $sort, search: $search)")
@@ -529,7 +529,7 @@ async fn discover_sends_every_filter_with_both_ends_of_a_range_in_it() {
         world.queries().await[0]["variables"],
         json!({
             "page": 3,
-            "perPage": 24,
+            "perPage": 50,
             "sort": ["START_DATE_DESC"],
             "genre_in": ["Drama", "Mystery"],
             "tag_in": ["Ships"],

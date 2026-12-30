@@ -68,7 +68,7 @@ export function GeneralPage() {
           options={[
             { value: 'home', label: t('nav:home') },
             { value: 'library', label: t('nav:library') },
-            { value: 'discover', label: t('nav:discover') },
+            { value: 'discover', label: t('nav:browse') },
             { value: 'watchlist', label: t('nav:watchlist') },
           ]}
         />

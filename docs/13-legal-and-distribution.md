@@ -239,13 +239,13 @@ other host, also as the target of a redirect, and a test holds this table to its
 
 | Host | Contacted by | When | Learns |
 |---|---|---|---|
-| `graphql.anilist.co` | Moonreel | Home, Discover, Schedule, show pages, search, matching local folders, shows of the library with no details yet (by itself, once the first-run notice is accepted), Retry of the offline banner; with an AniList account, sign-in and sync | Titles and IDs looked up; with an account, the user's list and the changes to it |
+| `graphql.anilist.co` | Moonreel | Home, Browse, Schedule, show pages, search, matching local folders, shows of the library with no details yet (by itself, once the first-run notice is accepted), Retry of the offline banner; with an AniList account, sign-in and sync | Titles and IDs looked up; with an account, the user's list and the changes to it |
 | `s4.anilist.co` (AniList's image host) | Moonreel | Posters, banners and portraits, cached afterwards | Which pictures |
 | `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | The show's MyAnimeList ID, the episode number and the length of the file |
 | `kitsu.app` | Moonreel | When a show's page or the player lists its episodes, at most once in 7 days for a show that Kitsu knows. No account | The show's AniList ID |
 | `myanimelist.net`, `api.myanimelist.net` | Moonreel | Only with a MyAnimeList account: the first for the tokens of a sign-in and their renewal, the second for the list | The user's list and the changes to it |
 | `github.com`, `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | Moonreel | The check for a new version, and the download of one on a click ([12](12-updates.md#the-app)). Only a build with an updater key asks at all | That a copy of Moonreel looked for a new version |
-| The user's browser → `anilist.co`, `github.com`, `myanimelist.net` | The browser | Tracker sign-in; a show's page at AniList; the page of a new version; from About the source, the releases and the form for a problem. On GitHub only pages of Moonreel's own repository are opened | Whatever the user enters there, and which page was opened |
+| The user's browser → `anilist.co`, `github.com`, `myanimelist.net` | The browser | Tracker sign-in; the page of a show or a person at AniList; the page of a new version; from About the source, the releases and the form for a problem. On GitHub only pages of Moonreel's own repository are opened | Whatever the user enters there, and which page was opened |
 
 Of the five hosts of GitHub, the app names two: `github.com` for the list of the stable
 channel and `raw.githubusercontent.com` for that of the beta channel. The other three are

@@ -12,7 +12,7 @@ import { Popover } from './Popover';
 import { RadioGroup } from './RadioGroup';
 import { Segmented } from './Segmented';
 import { Select } from './Select';
-import { Slider } from './Slider';
+import { RangeSlider, Slider } from './Slider';
 import { Switch } from './Switch';
 
 it('ticks and clears a checkbox by its words, and not when disabled', async () => {
@@ -137,6 +137,37 @@ it('counts each key press from what was asked for, until the value moves', async
   expect(slider.value).toBe('13');
   rerender(seek(20));
   expect(slider.value).toBe('20');
+});
+
+it('moves each end of a stretch, says both, and keeps them in their order', async () => {
+  const onCommit = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <RangeSlider
+      label="Score"
+      thumbs={['Score, at least', 'Score, at most']}
+      min={0}
+      max={100}
+      step={5}
+      value={[60, 65]}
+      text={(from, to) => `${from} to ${to}`}
+      onCommit={onCommit}
+    />,
+  );
+  await expectAccessible();
+
+  screen.getByRole('slider', { name: 'Score, at most' }).focus();
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByText('60 to 70')).toBeTruthy();
+  screen.getByRole('slider', { name: 'Score, at least' }).focus();
+  await user.keyboard('{ArrowRight>4/}');
+
+  expect(onCommit.mock.calls.every(([from, to]) => from <= to)).toBe(true);
+  expect(onCommit.mock.calls.slice(0, 3)).toEqual([
+    [60, 70],
+    [65, 70],
+    [70, 70],
+  ]);
 });
 
 it('leaves Alt and the arrows to the history', async () => {

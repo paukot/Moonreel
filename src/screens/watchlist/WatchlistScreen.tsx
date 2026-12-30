@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { commands } from '../../api/commands';
-import { focusSearch } from '../../app/search';
+import { openSearch } from '../../app/search';
 import { keyIsTaken, layerIsOpen } from '../../app/useShortcuts';
 import { CARD } from '../../components/card';
 import { LoadError } from '../../components/LoadError';
@@ -213,7 +213,7 @@ export function WatchlistScreen() {
       <EmptyState
         message={t('empty_tab')}
         action={
-          <Button variant="primary" onClick={() => focusSearch()}>
+          <Button variant="primary" onClick={() => openSearch()}>
             {t('nav:search')}
           </Button>
         }

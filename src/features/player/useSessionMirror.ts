@@ -114,6 +114,9 @@ export function useSessionMirror(): void {
         // The rows of Home, and which there are, are worked out from the same.
         void client.invalidateQueries({ queryKey: ['catalog_rows'] });
         void client.invalidateQueries({ queryKey: ['catalog_taste'] });
+        // The cards of Browse say what is here and on a list. The host still has their pages, so
+        // AniList is not asked.
+        void client.invalidateQueries({ queryKey: ['catalog_discover'] });
         // And so are the lists and the history.
         void client.invalidateQueries({ queryKey: ['library_list'] });
         void client.invalidateQueries({ queryKey: ['history_list'] });

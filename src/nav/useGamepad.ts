@@ -9,7 +9,7 @@ import { commands } from '../api/commands';
 import { onHostEvent } from '../api/events';
 import { isFullscreen, setFullscreen, toggleFullscreen } from '../api/window';
 import { PAGES } from '../app/pages';
-import { focusSearch } from '../app/search';
+import { openSearch } from '../app/search';
 import { layerIsOpen } from '../app/useShortcuts';
 import { usePlayerStore } from '../features/player/store';
 import { useInputModeStore } from './inputMode';
@@ -169,7 +169,7 @@ export function useGamepad(
           break;
         }
         case 'y':
-          if (!store.oskTarget) focusSearch();
+          if (!store.oskTarget && !layerIsOpen()) openSearch();
           break;
         case 'start':
           if (store.oskTarget) {

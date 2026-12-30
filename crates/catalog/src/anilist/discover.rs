@@ -15,7 +15,7 @@ use super::queries;
 use crate::CatalogError;
 
 /// Shows on one page of the filtered catalog.
-const PER_PAGE: u32 = 24;
+const PER_PAGE: u32 = 50;
 /// AniList lists this genre beside the others. Shows of it are flagged as adult.
 const ADULT_GENRE: &str = "Hentai";
 

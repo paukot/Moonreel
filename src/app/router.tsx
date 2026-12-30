@@ -5,6 +5,7 @@ import { Root } from './Root';
 import { ScreenError } from './ScreenError';
 import { FULL_SCREENS, loadScreen, SHELL_SCREENS, type Screen } from './screens';
 import { Shell } from './Shell';
+import { ToBrowse } from './ToBrowse';
 
 /** Until the first screen is there, what surrounds it is drawn without it. */
 const nothing: RouteObject = { HydrateFallback: () => null };
@@ -16,6 +17,8 @@ const route = (screen: Screen): RouteObject => ({
   ...nothing,
   ErrorBoundary: ScreenError,
 });
+
+const former = ['/discover', '/search'].map((path): RouteObject => ({ path, Component: ToBrowse }));
 
 // Development builds only: a build drops the branch, and with it the gallery's code.
 const gallery: RouteObject[] = import.meta.env.DEV
@@ -36,7 +39,12 @@ export const routes: RouteObject[] = [
     children: [
       {
         Component: Shell,
-        children: [...SHELL_SCREENS.map(route), ...gallery, { path: '*', element: <Navigate to="/" replace /> }],
+        children: [
+          ...SHELL_SCREENS.map(route),
+          ...former,
+          ...gallery,
+          { path: '*', element: <Navigate to="/" replace /> },
+        ],
       },
       ...FULL_SCREENS.map(route),
     ],

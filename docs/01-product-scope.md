@@ -80,10 +80,9 @@ the older row goes and its number stays unused.
 | F-HOME-6 | built | Rows from the user's own library: up next on disk, new on disk, ready to start, airing today from the list, finish the franchise, watch again |
 | F-HOME-7 | built | Rows for finding something: top 10 of the week, "Because you watched", the genres watched most |
 | F-HOME-8 | built | Rows can be shown, hidden and put in order in the settings |
-| F-DISC-1 | built | Discover: AniList search with genre, format and sort, and badges for what is on disk |
 | F-DISC-2 | built | Schedule: the shows of this season by weekday, or only those on disk |
-| F-DISC-3 | planned | Browse: one catalogue in place of Browse, Search and Discover (F-DISC-1), with filters for genres, tags, year, season, format, status, score, episodes, duration, source, country, what is on disk and what is on the list. Back finds the same results at the same place |
-| F-DISC-4 | planned | Search from anywhere, with results while typing: on disk, on the list, on AniList, studios and people, pages of the app |
+| F-DISC-3 | built | Browse: one catalogue of AniList with badges for what is on disk, and filters for genres, tags, year, season, format, status, score, episodes, duration, source, country, what is on disk and what is on the list. Back finds the same results at the same place |
+| F-DISC-4 | built | Search from anywhere, with results while typing: on disk, on the list, on AniList, studios and people, pages of the app |
 | F-DISC-5 | planned | A calendar of the week with times, countdowns and marks for what is on the list and on disk. Takes the place of F-DISC-2 |
 | F-DISC-6 | planned | Pages for studios, staff and characters, with their works and what of them is on disk |
 

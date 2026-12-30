@@ -120,8 +120,7 @@ export function QuickView({
           </p>
         )}
         {genres && genres.length > 0 && (
-          // AniList's words, which are English.
-          <p lang="en" className="flex flex-wrap text-caption text-text-muted">
+          <p className="flex flex-wrap text-caption text-text-muted">
             <Facts facts={genres} />
           </p>
         )}

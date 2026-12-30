@@ -17,14 +17,22 @@ import { useShortcuts } from './useShortcuts';
 afterEach(() => clearMocks());
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
-// Hidden from assistive technology while a dialog is open, and still the field.
-const search = () => screen.getByRole('combobox', { name: 'Search', hidden: true });
+/** The field of the search that lies over the page. */
+const search = () => screen.findByRole('searchbox', { name: 'Search' });
+const noSearch = () => expect(screen.queryByRole('searchbox', { name: 'Search' })).toBeNull();
+/** Has it open, with the focus in its field. */
+async function openSearch() {
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  const field = await search();
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  return field;
+}
 
-/** The app at `path`, with the search screen behind it in the history. */
+/** The app at `path`, with the schedule behind it in the history. */
 async function openOver(path: string, name: string) {
   installMocks();
   const router = openApp();
-  await heading('Search');
+  await heading('Schedule');
   await act(() => router.navigate(path));
   await heading(name);
   return router;
@@ -50,7 +58,7 @@ it('closes a focused toast with Escape and stays on the screen', async () => {
   expect(router.state.location.pathname).toBe('/history');
 });
 
-it.each(['Dialog', 'Menu'])('keeps the screen under an open %s: no search focus, Back closes it', async (section) => {
+it.each(['Dialog', 'Menu'])('keeps the screen under an open %s: no search, Back closes it', async (section) => {
   const user = userEvent.setup();
   const router = await openOver('/dev/gallery', 'Gallery');
   const layer = section === 'Dialog' ? 'dialog' : 'menu';
@@ -65,7 +73,7 @@ it.each(['Dialog', 'Menu'])('keeps the screen under an open %s: no search focus,
     await user.keyboard('/');
     await user.keyboard('{Control>}k{/Control}');
     await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
-    expect(document.activeElement).not.toBe(search());
+    noSearch();
     expect(open.contains(document.activeElement)).toBe(true);
 
     await goBack();
@@ -110,33 +118,33 @@ it('does not leave a screen under a dialog that is busy', async () => {
 });
 
 it('leaves Alt and the arrows to a text field, where they move the caret', async () => {
-  const user = userEvent.setup();
-  const router = await openOver('/history', 'History');
-  await user.click(search());
+  const router = await openOver('/browse', 'Browse');
+  const field = screen.getByRole('searchbox', { name: 'Search the catalog' });
+  act(() => field.focus());
 
   // True when nothing cancelled the key, so the field gets to use it.
-  expect(fireEvent.keyDown(search(), { key: 'ArrowLeft', altKey: true })).toBe(true);
-  expect(fireEvent.keyDown(search(), { key: 'ArrowRight', altKey: true })).toBe(true);
+  expect(fireEvent.keyDown(field, { key: 'ArrowLeft', altKey: true })).toBe(true);
+  expect(fireEvent.keyDown(field, { key: 'ArrowRight', altKey: true })).toBe(true);
   await act(() => Promise.resolve());
 
-  expect(router.state.location.pathname).toBe('/history');
+  expect(router.state.location.pathname).toBe('/browse');
 });
 
-it('focuses the search field on Ctrl+K with Caps Lock on', async () => {
+it('opens the search on Ctrl+K with Caps Lock on', async () => {
   await openOver('/history', 'History');
 
   fireEvent.keyDown(document.body, { key: 'K', ctrlKey: true });
 
-  expect(document.activeElement).toBe(search());
+  expect(await search()).toBeTruthy();
 });
 
 it('leaves Escape to an input method that is composing, which cancels its own text', async () => {
-  const user = userEvent.setup();
-  await openOver('/history', 'History');
-  await user.click(search());
+  await openOver('/browse', 'Browse');
+  const field = screen.getByRole('searchbox', { name: 'Search the catalog' });
+  act(() => field.focus());
 
-  expect(fireEvent.keyDown(search(), { key: 'Escape', isComposing: true })).toBe(true);
-  expect(document.activeElement).toBe(search());
+  expect(fireEvent.keyDown(field, { key: 'Escape', isComposing: true })).toBe(true);
+  expect(document.activeElement).toBe(field);
 });
 
 it('goes to the pages of the bar on Ctrl and their number', async () => {
@@ -148,7 +156,7 @@ it('goes to the pages of the bar on Ctrl and their number', async () => {
   await user.keyboard('{Control>}2{/Control}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/library'));
   await user.keyboard('{Control>}3{/Control}');
-  await waitFor(() => expect(router.state.location.pathname).toBe('/discover'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/browse'));
   await user.keyboard('{Control>}4{/Control}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
   await user.keyboard('{Control>}5{/Control}');
@@ -170,8 +178,8 @@ it('fills the screen on F11 and gives it back, from a text field too', async () 
   });
   const user = userEvent.setup();
   openApp();
-  await heading('Search');
-  await user.click(search());
+  await heading('Schedule');
+  await openSearch();
 
   await user.keyboard('{F11}');
   await waitFor(() => expect(set).toHaveBeenLastCalledWith(true));
@@ -201,7 +209,7 @@ it('adds nothing to the history for the screen it already is on', async () => {
 
   expect(router.state.historyAction).toBe('REPLACE');
   await act(() => router.navigate(-1));
-  expect(router.state.location.pathname).toBe('/search');
+  expect(router.state.location.pathname).toBe('/schedule');
 });
 
 it('adds nothing to the history on the library screen either, by the keys or by the bar', async () => {

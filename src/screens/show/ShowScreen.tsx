@@ -76,7 +76,7 @@ export function ShowScreen() {
   const [seen, setSeen] = useState<string>();
   if (show && 'local' in show && named === undefined && seen !== showKey(show)) setSeen(showKey(show));
 
-  if (!show) return <Navigate to="/search" replace />;
+  if (!show) return <Navigate to="/browse" replace />;
   // It has its AniList ID by now, and no place in the history for the address without one.
   const stays = named !== undefined && seen === showKey(show);
   if (named !== undefined && !stays) return <Navigate to={`/show/${named}`} replace />;

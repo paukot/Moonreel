@@ -17,7 +17,6 @@
     "rewatch": "Watch again"
   },
   "season": "Airing this season",
-  "trending": "Trending now",
   "episode": "Episode {{episode}}",
   "minutes_left_one": "{{count}} min left",
   "minutes_left_other": "{{count}} min left",
@@ -26,8 +25,6 @@
   "airs": "Ep {{episode}} {{when}}",
   "aired": "Ep {{episode}} aired",
   "waiting": "No date yet",
-  "list": "List",
-  "not_all": "These lists hold only the most popular shows. Use the search for any other.",
   "day": "Day of the week",
   "all_days": "All",
   "nothing_airs": "Nothing airs on {{day}}.",
@@ -37,7 +34,6 @@
     "previous": "Previous show",
     "next": "Next show"
   },
-  "empty": "Search for a show to start",
   "invite": {
     "message": "Add the folder with your anime, and what is in it shows up here. Moonreel only reads it.",
     "browse": "Browse"

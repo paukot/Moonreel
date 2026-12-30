@@ -5,6 +5,7 @@ import { cn } from '../components/ui/cn';
 import { useHeightVariable } from '../components/useHeightVariable';
 import { useScanProgressListener } from '../features/local/scanStore';
 import { MiniPlayer } from '../features/player/MiniPlayer';
+import { SearchOverlay } from '../features/search/SearchOverlay';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
 import { usePlayerStore } from '../features/player/store';
 import { BannerSlot } from './BannerSlot';
@@ -65,6 +66,7 @@ export function Shell() {
           </Suspense>
         </main>
       </div>
+      <SearchOverlay />
       <Suspense>
         <PlayerBar />
         <MiniPlayer />

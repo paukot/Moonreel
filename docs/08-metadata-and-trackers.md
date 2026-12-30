@@ -40,7 +40,7 @@ The catalog's limiter:
 - There is no other retry: a failed connection, a 5xx or an answer that cannot be read
   fails at once.
 - A request times out after 15 s. A request otherwise waits out a stop, with two
-  exceptions that give up: a title search after 10 s, and the title lookup of "Wrong
+  exceptions that give up: a search after 10 s, and the title lookup of "Wrong
   show?" after 5 s.
 
 The limiter serves the catalog only. Requests of the AniList tracker do not pass through
@@ -53,7 +53,7 @@ perhaps no budget.
 
 ### What is fetched
 
-Every listing and title search includes `isAdult: false` in its filter
+Every listing and every search for shows includes `isAdult: false` in its filter
 ([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
 answer, so they read the `isAdult` flag instead: nothing AniList says of an adult-flagged
 entry is stored, and a watchlist import that points at one is dropped from what is shown.
@@ -98,8 +98,9 @@ The queries:
 | Shows by AniList ID | `Page(perPage: 50) { media(id_in: $ids, type: ANIME) {…} }` | In the background, for shows the watchlist, a position or the history names that AniList has not described |
 | Shows by MyAnimeList ID | `Page(perPage: 50) { media(idMal_in: $ids, type: ANIME) {…} }` | In the background, when a sync meets a MyAnimeList entry whose AniList ID is not known |
 | Title searches | `Page(perPage: 8) { media(search: $title, type: ANIME, isAdult: false) {…} }`, up to 10 aliased per request | `catalog_search_metadata` (one title); the local matcher (ten titles) |
+| Search from anywhere | `shows: Page(perPage: 6) {media(search: $text, type: ANIME, isAdult: false) {…}} studios: Page(perPage: 6) {studios(search: $text, …) {id name}} people: Page(perPage: 6) {staff(search: $text, …) {id name{full} image{medium}}}`, in one request | `catalog_search` |
 | Rows of Home | One aliased `Page` for each row, up to six per request ([Rows](#rows)) | Home is opened, for the rows that are out of date |
-| Filtered list | `Page(page: $page, perPage: 24) { pageInfo{currentPage hasNextPage total} media(type: ANIME, isAdult: false, sort:, …) {…} }`, with an argument for each filter that is set ([Filters](#filters)) | `catalog_discover` |
+| Filtered list | `Page(page: $page, perPage: 50) { pageInfo{currentPage hasNextPage total} media(type: ANIME, isAdult: false, sort:, …) {…} }`, with an argument for each filter that is set ([Filters](#filters)) | `catalog_discover` |
 | What can be filtered by | `GenreCollection MediaTagCollection{name category description isAdult}`, without what is for adults | `catalog_filters` |
 | Schedule | `Page(page: $page, perPage: 50) { pageInfo{hasNextPage} airingSchedules(airingAt_greater:, airingAt_lesser:, sort: TIME) {episode airingAt media{…}} }`, page by page, at most eight. It takes no adult filter, so the flag is read | `catalog_schedule` |
 | A studio | `Studio(id: $id) { id name isAnimationStudio media(sort:, page:, perPage: 25) {…} }` | `catalog_studio`; `catalog_discover` with a studio |
@@ -186,6 +187,8 @@ of a range, so each is sent one further out than the user chose.
 | `catalog_schedule` | What airs from one time until before another, at most a week, by time | Once an hour for the same times |
 | `catalog_studio`, `catalog_staff`, `catalog_character` | One page about it, by popularity or the newest first, with its shows | Once in 7 days for each page |
 | `catalog_cast` | The characters of a show with their voices in every language | Once in 7 days |
+| `catalog_search` | Up to six shows, studios and people for a text; nothing when a later search began before it was answered. One that was not sent by then is not sent | Always |
+| `catalog_search_own` | Up to six shows on disk and six others on a list, by any title they have, those that begin with the words first | Never |
 | `catalog_search_metadata` | Up to eight shows for a title, best first | Always |
 | `catalog_show` | The show: its data from AniList, its episodes with positions and marks, its watchlist entry, when it was fetched and whether it is out of date | Only with `refresh`, and only when out of date |
 | `catalog_episode_metadata` | Titles, synopses and air dates of a show's episodes | Kitsu, when nothing is stored or it is older than 7 days |

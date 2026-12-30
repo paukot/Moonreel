@@ -2,7 +2,7 @@
 // The app as a whole: what the shell shows, where it goes and what it tells the host.
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -19,6 +19,7 @@ import {
   listingsFixture,
   searchFixture,
 } from '../api/mocks/catalog';
+import { filtersFixture, foundFixture } from '../api/mocks/rows';
 import { settingsFixture } from '../api/mocks/settings';
 import { systemCopiesFixture } from '../api/mocks/setup';
 import { opening } from '../features/home/opening';
@@ -44,15 +45,16 @@ const bootstrap = (more: object = {}) => ({
   ...more,
 });
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
-const search = () => screen.getByRole('combobox', { name: 'Search' });
+const search = () => screen.findByRole('searchbox', { name: 'Search' });
 
 const SCREENS = [
   ['/', 'Home'],
   ['/library', 'My Library'],
-  ['/discover', 'Discover'],
+  ['/browse', 'Browse'],
   ['/schedule', 'Schedule'],
-  ['/search', 'Search'],
-  ['/search?q=lantern', 'Results for “lantern”'],
+  // The names of before, which lead to Browse.
+  ['/discover', 'Browse'],
+  ['/search?q=lantern', 'Browse'],
   ['/show/1', 'The Lantern Keeper'],
   ['/watchlist', 'Watchlist'],
   ['/history', 'History'],
@@ -84,7 +86,7 @@ it('leads from an unknown address to home', async () => {
   expect(router.state.location.pathname).toBe('/');
 });
 
-it.each(['/setup', '/watch'])('has no navigation or search field at %s', async (path) => {
+it.each(['/setup', '/watch'])('has no navigation or search at %s', async (path) => {
   const completed = path !== '/setup';
   installMocks({
     app_bootstrap: () => bootstrap({ setup: { completed, notice_accepted: completed } }),
@@ -93,8 +95,9 @@ it.each(['/setup', '/watch'])('has no navigation or search field at %s', async (
 
   await screen.findByRole('heading', { level: 1 });
   expect(screen.queryByRole('navigation')).toBeNull();
-  // The setup has a list of languages, which is no search field.
-  expect(screen.queryByRole('combobox', { name: 'Search' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Search anime…' })).toBeNull();
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull();
 });
 
 const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', '!../locales/en/_notes.json'], {
@@ -146,6 +149,10 @@ const DATA = new Set([
       new Date(`${entry.date}T00:00:00Z`),
     ),
   ]),
+  // AniList's own names of its genres, tags and people.
+  ...filtersFixture.genres,
+  ...filtersFixture.tags.flatMap(({ name, category }) => [name, category!.replace('-', ': ')]),
+  ...foundFixture('').people.map(({ name }) => name),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
   // The programs: their own names, where they are and the command that installs them.
@@ -200,6 +207,24 @@ it('draws every text of the player from the locale files', async () => {
   await user.click(more[more.length - 1]);
   await screen.findByRole('dialog');
 
+  expect(untranslated()).toEqual([]);
+});
+
+it('draws every text of the search and of the filters from the locale files', async () => {
+  installPseudo({ history_recent_searches: () => [] });
+  const user = userEvent.setup();
+  openApp('/browse?genre=Drama&source=ORIGINAL&score=60-90&minutes=-30&list=no');
+  await user.click(await screen.findByRole('button', { name: /Móré fíltérš/ }));
+  await screen.findByRole('dialog');
+  expect(untranslated()).toEqual([]);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+  const palette = await screen.findByRole('dialog');
+  expect(untranslated()).toEqual([]);
+  await user.type(within(palette).getByRole('searchbox'), 'mori');
+  await within(palette).findByText('Hana Mori');
   expect(untranslated()).toEqual([]);
 });
 
@@ -282,7 +307,7 @@ it('shows in the banner that the host did not answer', async () => {
 it('shows a toast that the host raises', async () => {
   installMocks();
   openApp();
-  await heading('Search');
+  await heading('Schedule');
 
   await act(() => emit('moonreel://notify/toast', { code: 'app.internal', level: 'warning' }));
 
@@ -292,7 +317,7 @@ it('shows a toast that the host raises', async () => {
 it('has words for a toast that is not an error', async () => {
   installMocks();
   openApp();
-  await heading('Search');
+  await heading('Schedule');
 
   await act(() => emit('moonreel://notify/toast', { code: 'player.progress_not_saved', level: 'warning' }));
 
@@ -393,42 +418,42 @@ it('follows the system for the theme and for motion, also when the system change
   vi.restoreAllMocks();
 });
 
-it('reaches the pages, the search field, and the menu with Settings with Tab, in that order', async () => {
+it('reaches the pages, the search, and the menu with Settings with Tab, in that order', async () => {
   installMocks();
   const user = userEvent.setup();
   openApp('/history');
   await heading('History');
 
-  for (const name of ['Home', 'My Library', 'Discover', 'Schedule', 'Watchlist', 'History']) {
+  for (const name of ['Home', 'My Library', 'Browse', 'Schedule', 'Watchlist', 'History']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }
   // jsdom has no container queries, so what stands for the pages in a narrow window is drawn too.
   await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Browse' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Menu' }));
   await user.tab();
-  expect(document.activeElement).toBe(search());
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search anime…' }));
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Accounts and settings' }));
 });
 
-it('searches from the field, and Back returns with the field as it was', async () => {
+it('searches from the bar, and Back returns to where that was', async () => {
   installMocks();
   const user = userEvent.setup();
   const router = openApp();
-  await heading('Search');
+  await heading('Schedule');
 
-  await user.type(search(), 'sea & sky{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Search anime…' }));
+  await user.type(await search(), 'sea & sky{Enter}');
   await waitFor(() => expect(router.state.location.search).toBe('?q=sea+%26+sky'));
+  const field = await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search the catalog' });
+  expect(field.value).toBe('sea & sky');
 
-  // The keys belong to the field until it is left.
-  await user.keyboard('{Escape}');
   await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
-  await waitFor(() => expect(router.state.location.search).toBe(''));
-  expect((search() as HTMLInputElement).value).toBe('');
-
+  await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
   await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
-  await waitFor(() => expect((search() as HTMLInputElement).value).toBe('sea & sky'));
+  const again = await screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search the catalog' });
+  expect(again.value).toBe('sea & sky');
 });
 
 it('leaves focus alone on the first screen', async () => {
@@ -446,39 +471,34 @@ it('focuses the heading of a new screen, and goes back with Escape and the mouse
   installMocks();
   const user = userEvent.setup();
   const router = openApp();
-  await heading('Search');
+  await heading('Schedule');
   await act(() => router.navigate('/show/1'));
   const title = await heading('The Lantern Keeper');
   expect(document.activeElement).toBe(title);
 
   await user.keyboard('{Escape}');
-  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
 
   await act(() => router.navigate('/history'));
   await act(() => fireEvent.mouseUp(window, { button: 3 }));
-  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
 });
 
 it('focuses the current page in the bar on Escape, and leaves a text field first', async () => {
   installMocks();
   const user = userEvent.setup();
-  openApp();
-  await heading('Search');
+  openApp('/browse');
+  await heading('Browse');
 
-  await user.click(search());
-  // What was searched before lies over the field, and closes first.
-  await screen.findByRole('listbox', { name: 'Recent searches' });
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('listbox')).toBeNull();
+  await user.click(screen.getByRole('searchbox', { name: 'Search the catalog' }));
   await user.keyboard('{Escape}');
   expect(document.activeElement).toBe(document.body);
 
   await user.keyboard('{Escape}');
-  // What is searched for is a part of discovering.
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Discover' }));
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Browse' }));
 });
 
-it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search field on %s', async (keys) => {
+it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('opens the search on %s', async (keys) => {
   installMocks();
   const user = userEvent.setup();
   openApp('/history');
@@ -486,8 +506,9 @@ it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search f
 
   await user.keyboard(keys);
 
-  expect(document.activeElement).toBe(search());
-  expect((search() as HTMLInputElement).value).toBe('');
+  const field = await search();
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect((field as HTMLInputElement).value).toBe('');
 });
 
 it('goes to My Library on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
@@ -508,12 +529,13 @@ it('goes to My Library on Ctrl+2 and asks the host to quit on Ctrl+Q', async () 
 it('types a slash into the field that has focus', async () => {
   installMocks();
   const user = userEvent.setup();
-  openApp();
-  await heading('Search');
+  openApp('/browse');
+  await heading('Browse');
+  const field = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search the catalog' });
 
-  await user.type(search(), 'fate/zero');
+  await user.type(field, 'fate/zero');
 
-  expect((search() as HTMLInputElement).value).toBe('fate/zero');
+  expect(field.value).toBe('fate/zero');
 });
 
 it('closes a dialog and a menu with Escape and stays on the screen', async () => {
@@ -551,7 +573,7 @@ it('holds the chosen theme and size in the gallery, and gives them back on leavi
   expect([root.theme, root.input]).toEqual(['light', 'controller']);
   await expectAccessible();
 
-  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/schedule'));
   await waitFor(() => expect([root.theme, root.input]).toEqual(['dark', undefined]));
 });
 

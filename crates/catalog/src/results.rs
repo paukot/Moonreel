@@ -17,7 +17,7 @@ use crate::shows::LIST_LIFETIME;
 use crate::{Catalog, CatalogError, ShowInfo};
 
 /// How long the results wait for AniList before they are shown without it.
-const RESULTS_WAIT: Duration = Duration::from_secs(10);
+pub(crate) const RESULTS_WAIT: Duration = Duration::from_secs(10);
 
 /// The IDs AniList has no show for that may be shown, and whether that is because it is flagged as
 /// adult. Kept as long as what a list shows, so that they are not asked about in every search.

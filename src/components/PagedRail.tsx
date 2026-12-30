@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, type To } from 'react-router';
 import { CardPlace, useCardRoom, type CardKind, type CardRoom } from './cardRoom';
 import { bringIntoView, CARD_MARGIN_Y } from './intoView';
 import { LandscapeCardSkeleton } from './LandscapeCard';
@@ -44,7 +44,7 @@ export interface PagedRailProps<T> {
   id: string;
   title: string;
   /** Where the title leads: the whole list. */
-  to?: string;
+  to?: To;
   /** Nothing while they are not known yet: the row then has skeletons of its cards. */
   items: readonly T[] | undefined;
   keyOf: (item: T) => string;

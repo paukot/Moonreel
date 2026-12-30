@@ -9,7 +9,7 @@ import { commands } from '../../api/commands';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../components/ui/cn';
-import { titleLang } from '../../features/show/facts';
+import { genreName, SEASONS, SOURCES, titleLang } from '../../features/show/facts';
 
 const SIDEBAR_FORMATS = {
   TV: 'format.tv',
@@ -26,26 +26,6 @@ const SIDEBAR_STATUSES = {
   NOT_YET_RELEASED: 'status.not_yet_released',
   CANCELLED: 'status.cancelled',
   HIATUS: 'status.hiatus',
-} as const;
-
-const SIDEBAR_SEASONS = {
-  WINTER: 'meta.seasons.WINTER',
-  SPRING: 'meta.seasons.SPRING',
-  SUMMER: 'meta.seasons.SUMMER',
-  FALL: 'meta.seasons.FALL',
-} as const;
-
-const SIDEBAR_SOURCES = {
-  ORIGINAL: 'meta.sources.ORIGINAL',
-  MANGA: 'meta.sources.MANGA',
-  LIGHT_NOVEL: 'meta.sources.LIGHT_NOVEL',
-  VISUAL_NOVEL: 'meta.sources.VISUAL_NOVEL',
-  VIDEO_GAME: 'meta.sources.VIDEO_GAME',
-  NOVEL: 'meta.sources.NOVEL',
-  WEB_NOVEL: 'meta.sources.WEB_NOVEL',
-  DOUJINSHI: 'meta.sources.DOUJINSHI',
-  ANIME: 'meta.sources.ANIME',
-  OTHER: 'meta.sources.OTHER',
 } as const;
 
 function formatIsoDate(iso: string | null, lang: string): string | null {
@@ -78,8 +58,8 @@ export function MetadataSidebar({
 
   const formatKey = info?.format ? SIDEBAR_FORMATS[info.format as keyof typeof SIDEBAR_FORMATS] : undefined;
   const statusKey = info?.status ? SIDEBAR_STATUSES[info.status as keyof typeof SIDEBAR_STATUSES] : undefined;
-  const seasonKey = info?.season ? SIDEBAR_SEASONS[info.season as keyof typeof SIDEBAR_SEASONS] : undefined;
-  const sourceKey = info?.source ? SIDEBAR_SOURCES[info.source as keyof typeof SIDEBAR_SOURCES] : undefined;
+  const seasonKey = info?.season ? SEASONS[info.season as keyof typeof SEASONS] : undefined;
+  const sourceKey = info?.source ? SOURCES[info.source as keyof typeof SOURCES] : undefined;
   const seasonLabel =
     seasonKey && info?.season_year
       ? `${t(seasonKey)} ${info.season_year}`
@@ -174,10 +154,10 @@ export function MetadataSidebar({
           {info && info.genres.length > 0 && (
             <div className="flex flex-col gap-1">
               <dt className="text-caption font-medium text-text-secondary">{t('genres')}</dt>
-              <dd lang="en" className="flex flex-wrap gap-1.5">
+              <dd className="flex flex-wrap gap-1.5">
                 {info.genres.map((genre) => (
                   <span key={genre} className="rounded-full bg-surface-3 px-2 py-0.5 text-caption text-text-secondary">
-                    {genre}
+                    {genreName(genre)}
                   </span>
                 ))}
               </dd>

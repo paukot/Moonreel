@@ -3,6 +3,7 @@
 import i18next, { type BackendModule, type FlatNamespace, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type a11y from '../locales/en/a11y.json';
+import type browse from '../locales/en/browse.json';
 import type common from '../locales/en/common.json';
 import type errors from '../locales/en/errors.json';
 import type history from '../locales/en/history.json';
@@ -23,6 +24,7 @@ declare module 'i18next' {
     defaultNS: 'common';
     resources: {
       a11y: typeof a11y;
+      browse: typeof browse;
       common: typeof common;
       errors: typeof errors;
       history: typeof history;

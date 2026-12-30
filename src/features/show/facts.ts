@@ -30,7 +30,8 @@ export const LIST_STATUSES = {
   dropped: 'common:list_status.dropped',
 } as const satisfies Record<LibraryStatus, string>;
 
-const FORMATS = {
+// AniList's words, in the order a choice of them is offered.
+export const FORMATS = {
   TV: 'show:format.tv',
   MOVIE: 'show:format.movie',
   OVA: 'show:format.ova',
@@ -39,13 +40,63 @@ const FORMATS = {
   TV_SHORT: 'show:format.tv_short',
 } as const;
 
-const STATUSES = {
+export const STATUSES = {
   FINISHED: 'show:status.finished',
   RELEASING: 'show:status.releasing',
   NOT_YET_RELEASED: 'show:status.not_yet_released',
   CANCELLED: 'show:status.cancelled',
   HIATUS: 'show:status.hiatus',
 } as const;
+
+export const SEASONS = {
+  WINTER: 'show:meta.seasons.WINTER',
+  SPRING: 'show:meta.seasons.SPRING',
+  SUMMER: 'show:meta.seasons.SUMMER',
+  FALL: 'show:meta.seasons.FALL',
+} as const;
+
+export const SOURCES = {
+  ORIGINAL: 'show:meta.sources.ORIGINAL',
+  MANGA: 'show:meta.sources.MANGA',
+  LIGHT_NOVEL: 'show:meta.sources.LIGHT_NOVEL',
+  VISUAL_NOVEL: 'show:meta.sources.VISUAL_NOVEL',
+  VIDEO_GAME: 'show:meta.sources.VIDEO_GAME',
+  NOVEL: 'show:meta.sources.NOVEL',
+  WEB_NOVEL: 'show:meta.sources.WEB_NOVEL',
+  DOUJINSHI: 'show:meta.sources.DOUJINSHI',
+  ANIME: 'show:meta.sources.ANIME',
+  OTHER: 'show:meta.sources.OTHER',
+} as const;
+
+const GENRES = {
+  Action: 'show:genre.action',
+  Adventure: 'show:genre.adventure',
+  Comedy: 'show:genre.comedy',
+  Drama: 'show:genre.drama',
+  Ecchi: 'show:genre.ecchi',
+  Fantasy: 'show:genre.fantasy',
+  Horror: 'show:genre.horror',
+  'Mahou Shoujo': 'show:genre.mahou_shoujo',
+  Mecha: 'show:genre.mecha',
+  Music: 'show:genre.music',
+  Mystery: 'show:genre.mystery',
+  Psychological: 'show:genre.psychological',
+  Romance: 'show:genre.romance',
+  'Sci-Fi': 'show:genre.sci_fi',
+  'Slice of Life': 'show:genre.slice_of_life',
+  Sports: 'show:genre.sports',
+  Supernatural: 'show:genre.supernatural',
+  Thriller: 'show:genre.thriller',
+} as const;
+
+/** While AniList cannot say which there are. */
+export const GENRE_NAMES: readonly string[] = Object.keys(GENRES);
+
+/** AniList may have a genre that is not among them, and is then taken at its word. */
+export function genreName(genre: string): string {
+  const key = GENRES[genre as keyof typeof GENRES];
+  return key ? i18next.t(key) : genre;
+}
 
 const year = (info: ShowInfo) => info.season_year ?? (info.start_date ? Number(info.start_date.slice(0, 4)) : null);
 

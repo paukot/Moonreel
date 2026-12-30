@@ -3,11 +3,10 @@
 // of which is there only when it has something.
 import { useQuery } from '@tanstack/react-query';
 import { FolderPlus } from 'lucide-react';
-import { Fragment, useLayoutEffect, useState } from 'react';
+import { Fragment, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { RowId } from '../../api/bindings/RowId';
-import type { ShowCard } from '../../api/bindings/ShowCard';
 import { useSettings } from '../../app/queries';
 import { BillboardSkeleton } from '../../components/Billboard';
 import { LoadError } from '../../components/LoadError';
@@ -20,10 +19,10 @@ import { arranged, idsOf } from '../../features/home/arrange';
 import { billboardShows, HomeBillboard } from '../../features/home/HomeBillboard';
 import { HomeRow } from '../../features/home/HomeRow';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
+import { useQuickView } from '../../features/home/showCards';
 import { useHomeRows } from '../../features/home/useHomeRows';
 import { localAvailabilityQuery, localRootsQuery } from '../../features/local/queries';
 import { useAddFolder } from '../../features/local/useAddFolder';
-import { ShowQuickView } from '../../features/show/ShowQuickView';
 
 /** Rows that may be in the window at once when the page opens. */
 const AT_ONCE = 2;
@@ -81,9 +80,7 @@ export function HomeScreen() {
     />
   );
 
-  // The card stays while the dialog fades out.
-  const [looked, setLooked] = useState<{ card: ShowCard; open: boolean }>();
-  const look = (card: ShowCard) => setLooked({ card, open: true });
+  const { look, quickView } = useQuickView();
 
   // A card or a whole row can go while it has the focus, such as after "Remove". A row gives
   // it to a neighbour itself. With the row gone, the heading has it.
@@ -138,14 +135,7 @@ export function HomeScreen() {
       })}
       {!firstOfAniList && failure}
 
-      {looked && (
-        <ShowQuickView
-          key={looked.card.show.anilist_id}
-          card={looked.card}
-          open={looked.open}
-          onClose={() => setLooked({ ...looked, open: false })}
-        />
-      )}
+      {quickView}
     </div>
   );
 }

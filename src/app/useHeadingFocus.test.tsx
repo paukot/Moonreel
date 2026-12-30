@@ -9,7 +9,7 @@ import { openApp } from '../test/app';
 afterEach(() => clearMocks());
 
 it.each([
-  ['/search', 'Search'],
+  ['/schedule', 'Schedule'],
   ['/watch', 'Player'],
 ])('focuses the heading on the way from %s, also where it comes later', async (from, name) => {
   let answer = () => {};

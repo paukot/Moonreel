@@ -348,7 +348,7 @@ it('waits for no airing once Home is left', async () => {
   const { read, router } = openContinuing(() => [{ ...waits!, airing: { episode: 6, at } }]);
   await rail('Continue watching');
 
-  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/schedule'));
   await act(() => vi.advanceTimersByTimeAsync(7_200_000));
   expect(read).toHaveBeenCalledTimes(1);
 });
@@ -430,15 +430,15 @@ it('leads from the title of a row to the whole list', async () => {
   const router = open();
   const user = userEvent.setup();
 
-  expect((await screen.findByRole('link', { name: 'Drama' })).getAttribute('href')).toBe('/discover?genre=Drama');
+  expect((await screen.findByRole('link', { name: 'Drama' })).getAttribute('href')).toBe('/browse?genre=Drama');
   // A row that no screen shows whole leads nowhere.
   expect(screen.queryByRole('link', { name: 'Watch again' })).toBeNull();
   await user.click(screen.getByRole('link', { name: 'Top 10 this week' }));
 
-  await waitFor(() => expect(router.state.location.search).toBe('?list=trending'));
-  expect(router.state.location.pathname).toBe('/browse');
-  expect(await screen.findByRole('heading', { level: 1, name: 'Browse' })).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Trending now' }).getAttribute('aria-selected')).toBe('true');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/browse'));
+  expect(router.state.location.search).toBe('');
+  expect(await screen.findByRole('list', { name: 'Shows' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Sort: Trending' })).toBeTruthy();
   await expectAccessible();
 });
 

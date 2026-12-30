@@ -31,7 +31,6 @@
   "show.offer.many": "Asked after an episode was marked while earlier ones are not.",
   "common.check_match": "Mark on a show whose entry was guessed from its title.",
   "common.list_status.planning": "A list of shows meant to be watched later.",
-  "home.list": "Name of the switch between \"Airing this season\" and \"Trending now\", read by screen readers.",
   "nav.browse": "The page with the lists of shows that can be looked through. Keep it short: it stands in the top bar.",
   "home.airs": "{{when}} is a relative time, such as \"in 2 days\".",
   "home.waits": "On the card of a show whose next episode is waited for. {{when}} is a relative time, such as \"in 3 days\".",
@@ -47,5 +46,17 @@
   "notices.app_update.failed": "{{reason}} is a whole sentence, the text of an error message.",
   "notices.app_update.progress": "Name of the progress bar, for screen readers.",
   "common.whats_new.release": "Heading of one version in \"What's new\". {{version}} is a number such as 1.2.0, {{date}} a day written out.",
-  "settings.about.source_code": "Button that opens the repository, where the build is not of a published version."
+  "settings.about.source_code": "Button that opens the repository, where the build is not of a published version.",
+  "browse.set": "A filter and what it is set to, on a button or a chip, such as \"Score: 60% to 90%\".",
+  "browse.chosen": "A filter and how many of its choices are set, such as \"Genre (2)\".",
+  "browse.source": "What a show was made from: a manga, a novel, a game.",
+  "browse.minutes": "How long one episode is.",
+  "browse.lowest": "Read by screen readers for the left end of a scale, such as \"Score, at least\". \"browse.highest\" is the right end.",
+  "browse.between": "Two ends of a scale, such as \"60% to 90%\". \"browse.from\" and \"browse.to\" are one end alone.",
+  "browse.other_tags": "The tags that AniList has in no category.",
+  "browse.more_than": "How many shows are read so far, while there are more.",
+  "search.groups.makers": "Heading over the studios and people that a search found.",
+  "search.groups.places": "Heading over pages of Moonreel and things it can do, such as \"Add folder\".",
+  "search.all": "Goes to the page with every result.",
+  "search.person": "Under the name of a voice actor or a member of the staff."
 }
