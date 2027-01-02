@@ -90,7 +90,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-deny@0.22.3
       - run: cargo deny check
@@ -113,7 +113,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libmpv-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config busybox dash
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-nextest@0.9.154
       - run: cargo nextest run --workspace --all-features --locked --profile ci
