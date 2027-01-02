@@ -31,7 +31,7 @@ libmpv2 = { version = "7.0", features = ["render"] }
 minisign = "0.11"
 minisign-verify = "0.3"
 # Strictly read-only filesystem watcher for local anime library roots (docs/04-local-library.md).
-notify = { version = "8.2", default-features = false }
+notify = { version = "9.0", default-features = false }
 open = "5.4"
 process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "process-group", "kill-on-drop"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "rustls", "stream", "socks"] }
